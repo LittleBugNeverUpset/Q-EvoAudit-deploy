@@ -1,0 +1,36 @@
+{
+  "tickets": 120,
+  "outcomes": {
+    "accepted": 78,
+    "abstain": 42
+  },
+  "usage_resolution": {
+    "policy": 66,
+    "none": 10,
+    "test_rule": 17,
+    "unknown": 27
+  },
+  "resolution_status": {
+    "resolved": 66,
+    "abstain": 42,
+    "manual_review": 12
+  },
+  "scaffold_config": null,
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false
+  },
+  "errors": [],
+  "elapsed_s": 985.29,
+  "out": "../results/m4_w4_s0_smoke120_d12_27b_v2/results.jsonl"
+}

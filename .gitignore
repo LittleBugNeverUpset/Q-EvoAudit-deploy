@@ -1,0 +1,9 @@
+# Local environments and caches
+.DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Cloned source repositories stay local; fetch them from data/repos.yaml
+m2-server/repos/

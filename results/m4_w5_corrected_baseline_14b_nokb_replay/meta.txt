@@ -1,0 +1,9 @@
+date: 2026-12-18T00:00:00Z
+run_mode: deterministic_replay
+model: 14b
+source_results: deploy/results/m4_w4_d13s_14b_nokb/results.jsonl
+source_results_sha256: cd1783138aca5537cd8d271faef19a60869f4a587ef73b176fdefa812c5881fb
+tickets: data/tickets_w4_power120.jsonl
+labels: data-module/annotations/pilot/w5_v1/adjudicated_real_w5_v1.jsonl
+model_rerun: false
+server_rerun_required: true

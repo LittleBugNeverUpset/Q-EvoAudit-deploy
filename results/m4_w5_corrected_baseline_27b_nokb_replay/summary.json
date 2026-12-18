@@ -1,0 +1,27 @@
+{
+  "tickets": 120,
+  "run_mode": "deterministic_replay",
+  "outcomes": {
+    "accepted": 86,
+    "abstain": 34
+  },
+  "resolution_status": {
+    "resolved": 74,
+    "abstain": 34,
+    "manual_review": 12
+  },
+  "usage_resolution": {
+    "policy": 65,
+    "none": 11,
+    "test_rule": 17,
+    "unknown": 27
+  },
+  "correction_counts": {
+    "derived_self_named_curve": 8,
+    "dropped_derived_curve_gap": 8,
+    "recomputed_resolution": 12,
+    "dropped_non_required_key_size_gap": 4
+  },
+  "changed_rows": 12,
+  "errors": []
+}

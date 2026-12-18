@@ -1,0 +1,7 @@
+source: deploy/results/dev_v4_14b/traces.jsonl (E12)
+subset: RSI-heldout = unseen_python_jose, unseen_jjwt
+tickets: 66
+traces: 66
+model: qwen2.5-coder:14b q4_K_M (ollama)
+code: m2.v4 prompt (deploy commit a9e60c2)
+note: trace.prompt_version field says m2.v3 because run_batch.sh defaulted to m2.v3 at the time; the runner at a9e60c2 already had the m2.v4 prompt. See m4-w2-results.md.

@@ -1,0 +1,10 @@
+{
+  "tickets": 20,
+  "outcomes": {
+    "success": 20,
+    "verifier_passed": 20
+  },
+  "errors": [],
+  "elapsed_s": 16.63,
+  "out": "../results/pilot2/traces.jsonl"
+}

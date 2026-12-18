@@ -1,0 +1,13 @@
+{
+  "tickets": 2,
+  "outcomes": {
+    "success": 2,
+    "verifier_passed": 2
+  },
+  "errors": [],
+  "elapsed_s": 7.97,
+  "out": "../results/m4_r1_smoke/traces.jsonl",
+  "prompt_version": "m2.v5",
+  "cards_loaded": 3,
+  "playbooks_loaded": 2
+}

@@ -1,0 +1,28 @@
+{
+  "tickets": 10,
+  "outcomes": {
+    "accepted": 5,
+    "abstain": 5
+  },
+  "usage_resolution": {
+    "policy": 3,
+    "unknown": 5,
+    "test_rule": 2
+  },
+  "resolution_status": {
+    "resolved": 5,
+    "abstain": 5
+  },
+  "scaffold_config": "data/w4_candidate_configs_d7/scaffold_s2_gap_unclosed_jwt.json",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 3,
+    "from_file_required": true,
+    "retry_alternate_tool": true,
+    "require_inspect_on_required_gap": true
+  },
+  "errors": [],
+  "elapsed_s": 59.0,
+  "out": "../results/m4_w4_d7_scaffold_s2_gap_unclosed_jwt/rep2/results.jsonl"
+}

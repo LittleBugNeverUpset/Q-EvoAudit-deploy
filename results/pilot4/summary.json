@@ -1,0 +1,12 @@
+{
+  "tickets": 20,
+  "outcomes": {
+    "success": 19,
+    "verifier_passed": 19,
+    "abstain": 1,
+    "verifier_not_checked": 1
+  },
+  "errors": [],
+  "elapsed_s": 18.53,
+  "out": "../results/pilot4/traces.jsonl"
+}

@@ -1,0 +1,50 @@
+{"context": {"calls": ["jwt.encode"], "context": "JWT token", "imports": ["jwt"]}, "expected_kb_id": "kb_jwt_token_signing", "expected_usage": "Token_Signing", "query": "jwt.encode", "query_id": "q001"}
+{"context": {"calls": ["jws.sign"], "context": "JWS"}, "expected_kb_id": "kb_jwt_token_signing", "expected_usage": "Token_Signing", "query": "jws.sign", "query_id": "q002"}
+{"context": {"context": "jwt.encode HS256"}, "expected_kb_id": "kb_jwt_hs_primitive", "expected_usage": "Token_Signing", "query": "HS256", "query_id": "q003"}
+{"context": {"context": "jwt.encode RS256"}, "expected_kb_id": "kb_jwt_rs_primitive", "expected_usage": "Token_Signing", "query": "RS256", "query_id": "q004"}
+{"context": {"context": "jwt.encode ES256"}, "expected_kb_id": "kb_jwt_es_primitive", "expected_usage": "Token_Signing", "query": "ES256", "query_id": "q005"}
+{"context": {"context": "jwt.encode EdDSA"}, "expected_kb_id": "kb_jwt_eddsa_primitive", "expected_usage": "Token_Signing", "query": "EdDSA", "query_id": "q006"}
+{"context": {"calls": ["jwe.encrypt"], "context": "JWE"}, "expected_kb_id": "kb_jwe_transport", "expected_usage": "Data_In_Transit_Encryption", "query": "jwe.encrypt", "query_id": "q007"}
+{"context": {"context": "TLS record layer"}, "expected_kb_id": "kb_tls_transport", "expected_usage": "Data_In_Transit_Encryption", "query": "tls handshake", "query_id": "q008"}
+{"context": {"context": "asyncssh transport"}, "expected_kb_id": "kb_ssh_transport", "expected_usage": "Data_In_Transit_Encryption", "query": "paramiko", "query_id": "q009"}
+{"context": {"context": "CTAP authenticator"}, "expected_kb_id": "kb_fido_authsig", "expected_usage": "Authentication_Signature", "query": "fido2 sign", "query_id": "q010"}
+{"context": {"calls": ["hmac.new"], "context": "RFC6979"}, "expected_kb_id": "kb_rfc6979_aux_hmac", "expected_usage": "Authentication_Signature", "query": "rfc6979 hmac", "query_id": "q011"}
+{"context": {"context": "password hash"}, "expected_kb_id": "kb_password_kdf", "expected_usage": "Password_Hashing", "query": "pbkdf2", "query_id": "q012"}
+{"context": {"context": "checksum etag"}, "expected_kb_id": "kb_checksum", "expected_usage": "Non_Security_Checksum", "query": "etag", "query_id": "q013"}
+{"context": {"context": "cache_key bucket"}, "expected_kb_id": "kb_cache_key", "expected_usage": "Cache_Key", "query": "cache key", "query_id": "q014"}
+{"context": {"context": "tests/ fixture"}, "expected_kb_id": "kb_test_vector", "expected_usage": "Test_Vector", "query": "pytest test", "query_id": "q015"}
+{"context": {"context": "docs/ readme"}, "expected_kb_id": "kb_documentation", "expected_usage": "Documentation", "query": "documentation", "query_id": "q016"}
+{"context": {"context": "is supported probe"}, "expected_kb_id": "kb_capability_probe", "expected_usage": "Capability_Probe", "query": "capability probe", "query_id": "q017"}
+{"context": {"context": "encrypt to disk"}, "expected_kb_id": "kb_at_rest", "expected_usage": "Data_At_Rest_Encryption", "query": "keystore", "query_id": "q018"}
+{"context": {"context": "mlkem encaps"}, "expected_kb_id": "kb_pqc_kem", "expected_usage": "Key_Exchange", "query": "ML-KEM encaps", "query_id": "q019"}
+{"context": {"context": "mldsa verify"}, "expected_kb_id": "kb_pqc_signature", "expected_usage": "Authentication_Signature", "query": "ML-DSA sign", "query_id": "q020"}
+{"context": {"context": "Cipher.getInstance"}, "expected_kb_id": "kb_jca_aes_gcm", "expected_usage": null, "query": "AES/GCM/NoPadding", "query_id": "q021"}
+{"context": {"context": "Cipher.getInstance"}, "expected_kb_id": "kb_jca_aes_cbc", "expected_usage": null, "query": "AES/CBC/PKCS5Padding", "query_id": "q022"}
+{"context": {"context": "Cipher.getInstance"}, "expected_kb_id": "kb_jca_rsa_pkcs1", "expected_usage": null, "query": "RSA/ECB/PKCS1Padding", "query_id": "q023"}
+{"context": {"context": "Cipher.getInstance"}, "expected_kb_id": "kb_jca_rsa_oaep", "expected_usage": null, "query": "RSA/ECB/OAEPWithSHA-256AndMGF1Padding", "query_id": "q024"}
+{"context": {"calls": ["KeyPairGenerator.getInstance"], "context": "\"RSA\""}, "expected_kb_id": "kb_jca_kpg_rsa", "expected_usage": null, "query": "KeyPairGenerator RSA", "query_id": "q025"}
+{"context": {"calls": ["KeyPairGenerator.getInstance"], "context": "\"DH\""}, "expected_kb_id": "kb_jca_kpg_dh", "expected_usage": "Key_Exchange", "query": "KeyPairGenerator DH", "query_id": "q026"}
+{"context": {"calls": ["KeyGenerator.getInstance"], "context": "\"AES\""}, "expected_kb_id": "kb_jca_keygen_aes", "expected_usage": null, "query": "KeyGenerator AES", "query_id": "q027"}
+{"context": {"calls": ["SecretKeySpec"], "context": "\"AES\""}, "expected_kb_id": "kb_jca_secretkeyspec_aes", "expected_usage": null, "query": "SecretKeySpec AES", "query_id": "q028"}
+{"context": {"calls": ["MessageDigest.getInstance"], "context": "SHA-256"}, "expected_kb_id": "kb_jca_messagedigest_sha256", "expected_usage": null, "query": "MessageDigest SHA-256", "query_id": "q029"}
+{"context": {"calls": ["Mac.getInstance"], "context": "HmacSHA256"}, "expected_kb_id": "kb_jca_mac_hmacsha256", "expected_usage": null, "query": "Mac HmacSHA256", "query_id": "q030"}
+{"context": {"calls": ["Signature.getInstance"], "context": "SHA256withRSA"}, "expected_kb_id": "kb_jca_signature_rsa", "expected_usage": null, "query": "Signature SHA256withRSA", "query_id": "q031"}
+{"context": {"calls": ["Signature.getInstance"], "context": "SHA256withECDSA"}, "expected_kb_id": "kb_jca_signature_ecdsa", "expected_usage": null, "query": "Signature SHA256withECDSA", "query_id": "q032"}
+{"context": {"calls": ["KeyFactory.getInstance"], "context": "\"RSA\""}, "expected_kb_id": "kb_jca_keyfactory_rsa", "expected_usage": null, "query": "KeyFactory RSA", "query_id": "q033"}
+{"context": {"calls": ["KeyAgreement.getInstance"], "context": "ECDH"}, "expected_kb_id": "kb_jca_keyagreement_ecdh", "expected_usage": "Key_Exchange", "query": "KeyAgreement ECDH", "query_id": "q034"}
+{"context": {"calls": ["KeyAgreement.getInstance"], "context": "\"DH\""}, "expected_kb_id": "kb_jca_keyagreement_dh", "expected_usage": "Key_Exchange", "query": "KeyAgreement DH", "query_id": "q035"}
+{"context": {"calls": ["jwt.encode"], "imports": ["jose"]}, "expected_kb_id": "kb_jose_jwt_encode", "expected_usage": "Token_Signing", "query": "jose jwt encode", "query_id": "q036"}
+{"context": {"calls": ["jws.sign"], "imports": ["jose"]}, "expected_kb_id": "kb_jose_jws_sign", "expected_usage": "Token_Signing", "query": "jose jws sign", "query_id": "q037"}
+{"context": {"calls": ["jwe.encrypt"], "imports": ["jose"]}, "expected_kb_id": "kb_jose_jwe_encrypt", "expected_usage": "Data_In_Transit_Encryption", "query": "jose jwe encrypt", "query_id": "q038"}
+{"context": {"calls": ["AESGCM"], "imports": ["cryptography"]}, "expected_kb_id": "kb_pyca_aesgcm", "expected_usage": null, "query": "cryptography AESGCM", "query_id": "q039"}
+{"context": {"calls": ["ChaCha20Poly1305"], "imports": ["cryptography"]}, "expected_kb_id": "kb_pyca_chacha20poly1305", "expected_usage": null, "query": "cryptography ChaCha20Poly1305", "query_id": "q040"}
+{"context": {"calls": ["rsa.generate_private_key"], "imports": ["cryptography"]}, "expected_kb_id": "kb_pyca_rsa_generate", "expected_usage": null, "query": "cryptography rsa generate", "query_id": "q041"}
+{"context": {"calls": ["hashes.SHA256"], "imports": ["cryptography"]}, "expected_kb_id": "kb_pyca_hashes_sha256", "expected_usage": null, "query": "cryptography hashes SHA256", "query_id": "q042"}
+{"context": {"calls": ["hmac.HMAC"], "imports": ["cryptography"]}, "expected_kb_id": "kb_pyca_hmac", "expected_usage": null, "query": "cryptography hmac", "query_id": "q043"}
+{"context": {"context": "OpenSSL EVP"}, "expected_kb_id": "kb_openssl_aes_256_gcm", "expected_usage": null, "query": "EVP_aes_256_gcm", "query_id": "q044"}
+{"context": {"context": "OpenSSL EVP"}, "expected_kb_id": "kb_openssl_sha256", "expected_usage": null, "query": "EVP_sha256", "query_id": "q045"}
+{"context": {"context": "OpenSSL"}, "expected_kb_id": "kb_openssl_rsa_generate", "expected_usage": null, "query": "RSA_generate_key_ex", "query_id": "q046"}
+{"context": {"context": "BouncyCastle"}, "expected_kb_id": "kb_bc_aesengine", "expected_usage": null, "query": "AESEngine", "query_id": "q047"}
+{"context": {"context": "BouncyCastle"}, "expected_kb_id": "kb_bc_rsa_kpg", "expected_usage": null, "query": "RSAKeyPairGenerator", "query_id": "q048"}
+{"context": {"calls": ["hashlib.sha256"]}, "expected_kb_id": "kb_hashlib_sha256", "expected_usage": null, "query": "hashlib.sha256", "query_id": "q049"}
+{"context": {"calls": ["hmac.new"], "context": "HMAC"}, "expected_kb_id": "kb_hmac_new", "expected_usage": null, "query": "hmac.new", "query_id": "q050"}

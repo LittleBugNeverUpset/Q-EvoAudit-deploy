@@ -1,0 +1,100 @@
+RSAKeyPairGenerator (prov 1.87 API)
+JavaScript is disabled on your browser.
+
+Class RSAKeyPairGenerator
+
+java.lang.Object
+org.bouncycastle.crypto.generators.RSAKeyPairGenerator
+
+All Implemented Interfaces:AsymmetricCipherKeyPairGenerator
+
+public class RSAKeyPairGeneratorextends Object
+implements AsymmetricCipherKeyPairGenerator
+
+an RSA key pair generator.
+
+Constructor Summary
+
+Constructors
+
+Constructor
+
+Description
+
+RSAKeyPairGenerator()
+
+Method Summary
+
+All MethodsInstance MethodsConcrete Methods
+
+Modifier and Type
+
+Method
+
+Description
+
+protected BigInteger
+
+chooseRandomPrime(int bitlength,
+ BigInteger e,
+ BigInteger sqrdBound)
+
+Choose a random prime value for use with RSA
+
+AsymmetricCipherKeyPair
+
+generateKeyPair()
+
+return an AsymmetricCipherKeyPair containing the generated keys.
+
+void
+
+init(KeyGenerationParameters param)
+
+intialise the key pair generator.
+
+protected boolean
+
+isProbablePrime(BigInteger x)
+
+Methods inherited from class Object
+clone, equals, finalize, getClass, hashCode, notify, notifyAll, toString, wait, wait, wait
+
+Constructor Details
+
+RSAKeyPairGenerator
+
+publicRSAKeyPairGenerator()
+
+Method Details
+
+init
+
+publicvoidinit(KeyGenerationParameters param)
+
+Description copied from interface: AsymmetricCipherKeyPairGenerator
+
+intialise the key pair generator.
+Specified by:init in interface AsymmetricCipherKeyPairGeneratorParameters:param - the parameters the key pair is to be initialised with.
+
+generateKeyPair
+
+publicAsymmetricCipherKeyPairgenerateKeyPair()
+
+Description copied from interface: AsymmetricCipherKeyPairGenerator
+
+return an AsymmetricCipherKeyPair containing the generated keys.
+Specified by:generateKeyPair in interface AsymmetricCipherKeyPairGeneratorReturns:an AsymmetricCipherKeyPair containing the generated keys.
+
+chooseRandomPrime
+
+protectedBigIntegerchooseRandomPrime(int bitlength,
+ BigInteger e,
+ BigInteger sqrdBound)
+
+Choose a random prime value for use with RSA
+Parameters:bitlength - the bit-length of the returned primee - the RSA public exponentReturns:A prime p, with (p-1) relatively prime to e
+
+isProbablePrime
+
+protectedbooleanisProbablePrime(BigInteger x)

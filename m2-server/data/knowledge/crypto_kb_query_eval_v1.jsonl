@@ -1,0 +1,50 @@
+{"context": {"context": "JWT alg HS256"}, "expected_kb_id": "kb_v1_jwa_hs256", "expected_usage": null, "query": "HS256", "query_id": "v1q001"}
+{"context": {"context": "JWT alg HS384"}, "expected_kb_id": "kb_v1_jwa_hs384", "expected_usage": null, "query": "HS384", "query_id": "v1q002"}
+{"context": {"context": "JWT alg HS512"}, "expected_kb_id": "kb_v1_jwa_hs512", "expected_usage": null, "query": "HS512", "query_id": "v1q003"}
+{"context": {"context": "JWT alg RS256"}, "expected_kb_id": "kb_v1_jwa_rs256", "expected_usage": null, "query": "RS256", "query_id": "v1q004"}
+{"context": {"context": "JWT alg RS384"}, "expected_kb_id": "kb_v1_jwa_rs384", "expected_usage": null, "query": "RS384", "query_id": "v1q005"}
+{"context": {"context": "JWT alg RS512"}, "expected_kb_id": "kb_v1_jwa_rs512", "expected_usage": null, "query": "RS512", "query_id": "v1q006"}
+{"context": {"context": "JWT alg PS256"}, "expected_kb_id": "kb_v1_jwa_ps256", "expected_usage": null, "query": "PS256", "query_id": "v1q007"}
+{"context": {"context": "JWT alg PS384"}, "expected_kb_id": "kb_v1_jwa_ps384", "expected_usage": null, "query": "PS384", "query_id": "v1q008"}
+{"context": {"context": "JWT alg PS512"}, "expected_kb_id": "kb_v1_jwa_ps512", "expected_usage": null, "query": "PS512", "query_id": "v1q009"}
+{"context": {"context": "JWT alg ES256"}, "expected_kb_id": "kb_v1_jwa_es256", "expected_usage": null, "query": "ES256", "query_id": "v1q010"}
+{"context": {"context": "JWT alg ES384"}, "expected_kb_id": "kb_v1_jwa_es384", "expected_usage": null, "query": "ES384", "query_id": "v1q011"}
+{"context": {"context": "JWT alg ES512"}, "expected_kb_id": "kb_v1_jwa_es512", "expected_usage": null, "query": "ES512", "query_id": "v1q012"}
+{"context": {"calls": ["Cipher.getInstance"], "context": "AES/GCM/NoPadding"}, "expected_kb_id": "kb_v1_jca_aes_gcm_nopadding", "expected_usage": null, "query": "Cipher.getInstance AES/GCM/NoPadding", "query_id": "v1q013"}
+{"context": {"calls": ["Cipher.getInstance"], "context": "AES/CBC/PKCS5Padding"}, "expected_kb_id": "kb_v1_jca_aes_cbc_pkcs5padding", "expected_usage": null, "query": "Cipher.getInstance AES/CBC/PKCS5Padding", "query_id": "v1q014"}
+{"context": {"calls": ["Cipher.getInstance"], "context": "AES/ECB/PKCS5Padding"}, "expected_kb_id": "kb_v1_jca_aes_ecb_pkcs5padding", "expected_usage": null, "query": "Cipher.getInstance AES/ECB/PKCS5Padding", "query_id": "v1q015"}
+{"context": {"calls": ["Cipher.getInstance"], "context": "AES/CBC/NoPadding"}, "expected_kb_id": "kb_v1_jca_aes_cbc_nopadding", "expected_usage": null, "query": "Cipher.getInstance AES/CBC/NoPadding", "query_id": "v1q016"}
+{"context": {"calls": ["Cipher.getInstance"], "context": "AES/ECB/NoPadding"}, "expected_kb_id": "kb_v1_jca_aes_ecb_nopadding", "expected_usage": null, "query": "Cipher.getInstance AES/ECB/NoPadding", "query_id": "v1q017"}
+{"context": {"calls": ["Cipher.getInstance"], "context": "DESede/CBC/PKCS5Padding"}, "expected_kb_id": "kb_v1_jca_desede_cbc_pkcs5padding", "expected_usage": null, "query": "Cipher.getInstance DESede/CBC/PKCS5Padding", "query_id": "v1q018"}
+{"context": {"calls": ["Cipher.getInstance"], "context": "DESede/ECB/PKCS5Padding"}, "expected_kb_id": "kb_v1_jca_desede_ecb_pkcs5padding", "expected_usage": null, "query": "Cipher.getInstance DESede/ECB/PKCS5Padding", "query_id": "v1q019"}
+{"context": {"calls": ["Cipher.getInstance"], "context": "DESede/CBC/NoPadding"}, "expected_kb_id": "kb_v1_jca_desede_cbc_nopadding", "expected_usage": null, "query": "Cipher.getInstance DESede/CBC/NoPadding", "query_id": "v1q020"}
+{"context": {"calls": ["Cipher.getInstance"], "context": "DESede/ECB/NoPadding"}, "expected_kb_id": "kb_v1_jca_desede_ecb_nopadding", "expected_usage": null, "query": "Cipher.getInstance DESede/ECB/NoPadding", "query_id": "v1q021"}
+{"context": {"calls": ["Cipher.getInstance"], "context": "RSA/ECB/PKCS1Padding"}, "expected_kb_id": "kb_v1_jca_rsa_ecb_pkcs1padding", "expected_usage": null, "query": "Cipher.getInstance RSA/ECB/PKCS1Padding", "query_id": "v1q022"}
+{"context": {"calls": ["KeyPairGenerator.getInstance"], "context": "RSA"}, "expected_kb_id": "kb_v1_jca_kpg_rsa", "expected_usage": null, "query": "KeyPairGenerator.getInstance RSA", "query_id": "v1q023"}
+{"context": {"calls": ["KeyPairGenerator.getInstance"], "context": "DSA"}, "expected_kb_id": "kb_v1_jca_kpg_dsa", "expected_usage": null, "query": "KeyPairGenerator.getInstance DSA", "query_id": "v1q024"}
+{"context": {"calls": ["KeyPairGenerator.getInstance"], "context": "DiffieHellman"}, "expected_kb_id": "kb_v1_jca_kpg_diffiehellman", "expected_usage": null, "query": "KeyPairGenerator.getInstance DiffieHellman", "query_id": "v1q025"}
+{"context": {"calls": ["KeyGenerator.getInstance"], "context": "AES"}, "expected_kb_id": "kb_v1_jca_kg_aes", "expected_usage": null, "query": "KeyGenerator.getInstance AES", "query_id": "v1q026"}
+{"context": {"calls": ["KeyGenerator.getInstance"], "context": "DESede"}, "expected_kb_id": "kb_v1_jca_kg_desede", "expected_usage": null, "query": "KeyGenerator.getInstance DESede", "query_id": "v1q027"}
+{"context": {"calls": ["KeyGenerator.getInstance"], "context": "HmacSHA1"}, "expected_kb_id": "kb_v1_jca_kg_hmacsha1", "expected_usage": null, "query": "KeyGenerator.getInstance HmacSHA1", "query_id": "v1q028"}
+{"context": {"calls": ["KeyGenerator.getInstance"], "context": "HmacSHA256"}, "expected_kb_id": "kb_v1_jca_kg_hmacsha256", "expected_usage": null, "query": "KeyGenerator.getInstance HmacSHA256", "query_id": "v1q029"}
+{"context": {"calls": ["Mac.getInstance"], "context": "HmacSHA1"}, "expected_kb_id": "kb_v1_jca_mac_hmacsha1", "expected_usage": null, "query": "Mac.getInstance HmacSHA1", "query_id": "v1q030"}
+{"context": {"calls": ["Mac.getInstance"], "context": "HmacSHA256"}, "expected_kb_id": "kb_v1_jca_mac_hmacsha256", "expected_usage": null, "query": "Mac.getInstance HmacSHA256", "query_id": "v1q031"}
+{"context": {"calls": ["MessageDigest.getInstance"], "context": "SHA-1"}, "expected_kb_id": "kb_v1_jca_md_sha_1", "expected_usage": null, "query": "MessageDigest.getInstance SHA-1", "query_id": "v1q032"}
+{"context": {"calls": ["MessageDigest.getInstance"], "context": "SHA-256"}, "expected_kb_id": "kb_v1_jca_md_sha_256", "expected_usage": null, "query": "MessageDigest.getInstance SHA-256", "query_id": "v1q033"}
+{"context": {"calls": ["Signature.getInstance"], "context": "SHA256withRSA"}, "expected_kb_id": "kb_v1_jca_sig_sha256withrsa", "expected_usage": null, "query": "Signature.getInstance SHA256withRSA", "query_id": "v1q034"}
+{"context": {"calls": ["KeyAgreement.getInstance"], "context": "DH"}, "expected_kb_id": "kb_v1_jca_keyagreement_dh", "expected_usage": null, "query": "KeyAgreement.getInstance DH", "query_id": "v1q035"}
+{"context": {"calls": ["KeyFactory.getInstance"], "context": "DSA"}, "expected_kb_id": "kb_v1_jca_keyfactory_dsa", "expected_usage": null, "query": "KeyFactory.getInstance DSA", "query_id": "v1q036"}
+{"context": {"calls": ["AESGCM"], "context": "AES-GCM", "imports": ["cryptography"]}, "expected_kb_id": "kb_v1_pyca_aesgcm", "expected_usage": null, "query": "cryptography AESGCM", "query_id": "v1q037"}
+{"context": {"calls": ["AESGCMSIV"], "context": "AES-GCM-SIV", "imports": ["cryptography"]}, "expected_kb_id": "kb_v1_pyca_aesgcmsiv", "expected_usage": null, "query": "cryptography AESGCMSIV", "query_id": "v1q038"}
+{"context": {"calls": ["ChaCha20Poly1305"], "imports": ["cryptography"]}, "expected_kb_id": "kb_v1_pyca_chacha20poly1305", "expected_usage": null, "query": "cryptography ChaCha20Poly1305", "query_id": "v1q039"}
+{"context": {"calls": ["hashes.SHA1"], "imports": ["cryptography"]}, "expected_kb_id": "kb_v1_pyca_hash_sha1", "expected_usage": null, "query": "cryptography hashes.SHA1", "query_id": "v1q040"}
+{"context": {"calls": ["hashes.SHA256"], "imports": ["cryptography"]}, "expected_kb_id": "kb_v1_pyca_hash_sha256", "expected_usage": null, "query": "cryptography hashes.SHA256", "query_id": "v1q041"}
+{"context": {"calls": ["hashes.SHA384"], "imports": ["cryptography"]}, "expected_kb_id": "kb_v1_pyca_hash_sha384", "expected_usage": null, "query": "cryptography hashes.SHA384", "query_id": "v1q042"}
+{"context": {"calls": ["hashes.SHA512"], "imports": ["cryptography"]}, "expected_kb_id": "kb_v1_pyca_hash_sha512", "expected_usage": null, "query": "cryptography hashes.SHA512", "query_id": "v1q043"}
+{"context": {"context": "OpenSSL EVP_aes_256_cbc()"}, "expected_kb_id": "kb_v1_openssl_aes256cbc", "expected_usage": null, "query": "EVP_aes_256_cbc", "query_id": "v1q044"}
+{"context": {"context": "OpenSSL EVP_aes_128_gcm"}, "expected_kb_id": "kb_v1_openssl_evp_aes_128_gcm_3", "expected_usage": null, "query": "EVP_aes_128_gcm", "query_id": "v1q045"}
+{"context": {"context": "OpenSSL EVP_sha256"}, "expected_kb_id": "kb_v1_openssl_evp_sha256_3", "expected_usage": null, "query": "EVP_sha256", "query_id": "v1q046"}
+{"context": {"context": "FIPS 203 parameter set ML-KEM-768"}, "expected_kb_id": "kb_v1_ml_kem_768", "expected_usage": null, "query": "ML-KEM-768", "query_id": "v1q047"}
+{"context": {"context": "FIPS 204 parameter set ML-DSA-44"}, "expected_kb_id": "kb_v1_ml_dsa_44_security", "expected_usage": null, "query": "ML-DSA-44", "query_id": "v1q048"}
+{"context": {"context": "RFC6979 deterministic DSA/ECDSA"}, "expected_kb_id": "kb_v1_rfc6979_deterministic", "expected_usage": "Authentication_Signature", "query": "RFC 6979 deterministic signature", "query_id": "v1q049"}
+{"context": {"context": "RFC 8037 EdDSA JWS"}, "expected_kb_id": "kb_v1_rfc8037_eddsa", "expected_usage": "Token_Signing", "query": "EdDSA JWS signing", "query_id": "v1q050"}

@@ -1,0 +1,32 @@
+{
+  "tickets": 10,
+  "outcomes": {
+    "accepted": 5,
+    "abstain": 5
+  },
+  "usage_resolution": {
+    "policy": 7,
+    "test_rule": 2,
+    "unknown": 1
+  },
+  "resolution_status": {
+    "resolved": 5,
+    "abstain": 5
+  },
+  "scaffold_config": "data/w4_candidate_configs_d10/scaffold_s2_gap_unclosed_jose.json",
+  "num_ctx": 8192,
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 6,
+    "from_file_required": true,
+    "retry_alternate_tool": true,
+    "require_inspect_on_required_gap": true,
+    "trace_constants": true,
+    "trace_modulus": true,
+    "trace_recursive_constants": true
+  },
+  "errors": [],
+  "elapsed_s": 52.75,
+  "out": "../results/m4_w4_d10_scaffold_s2_gap_unclosed_jose/rep1/results.jsonl"
+}

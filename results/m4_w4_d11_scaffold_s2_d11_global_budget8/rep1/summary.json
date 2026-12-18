@@ -1,0 +1,35 @@
+{
+  "tickets": 120,
+  "outcomes": {
+    "accepted": 68,
+    "abstain": 52
+  },
+  "usage_resolution": {
+    "policy": 65,
+    "unknown": 36,
+    "test_rule": 14,
+    "none": 4,
+    "candidate_vote": 1
+  },
+  "resolution_status": {
+    "resolved": 54,
+    "abstain": 52,
+    "manual_review": 14
+  },
+  "scaffold_config": "data/w4_candidate_configs_d11/scaffold_s2_d11_global_budget8.json",
+  "num_ctx": 8192,
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 8,
+    "from_file_required": true,
+    "retry_alternate_tool": true,
+    "require_inspect_on_required_gap": true,
+    "trace_constants": true,
+    "trace_modulus": true,
+    "trace_recursive_constants": true
+  },
+  "errors": [],
+  "elapsed_s": 633.04,
+  "out": "../results/m4_w4_d11_scaffold_s2_d11_global_budget8/rep1/results.jsonl"
+}

@@ -1,0 +1,47 @@
+{
+  "tickets": 120,
+  "outcomes": {
+    "accepted": 72,
+    "abstain": 48
+  },
+  "usage_resolution": {
+    "policy": 65,
+    "none": 12,
+    "test_rule": 17,
+    "unknown": 26
+  },
+  "resolution_status": {
+    "resolved": 62,
+    "abstain": 48,
+    "manual_review": 10
+  },
+  "knowledge_counts": {
+    "0": 76,
+    "1": 37,
+    "2": 7
+  },
+  "knowledge_base": "/home/littlebug/Workspace/Projects/Q-EvoAudit-M2-Agent/m2-server/data/knowledge/crypto_kb_v1.jsonl",
+  "knowledge_base_sha256": "7a9dd027ca6f072a86589846720e5f6ea89f17dd4290ed33966c62c48f79bb07",
+  "knowledge_entries": 103,
+  "knowledge_top_k": 3,
+  "knowledge_kind": "any",
+  "scaffold_config": null,
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false
+  },
+  "knowledge_enabled": true,
+  "errors": [],
+  "elapsed_s": 915.36,
+  "out": "../results/m4_w4_d13r_27b_kb/results.jsonl"
+}

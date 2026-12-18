@@ -1,0 +1,7 @@
+date: 2026-12-13T16:06:37+08:00
+host: fe0422d6fed3
+model: qwen2.5-coder:14b
+constructor_model: deterministic
+tickets: data/tickets_w4_smoke40.jsonl
+limit: 0
+backend: ollama

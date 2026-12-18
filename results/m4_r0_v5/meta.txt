@@ -1,0 +1,17 @@
+date: 2026-12-09T20:11:08+08:00
+host: fe0422d6fed3
+gpu: NVIDIA GeForce RTX 4090, 24564 MiB
+model: qwen2.5-coder:14b
+model_hash: 9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849
+model_quant: q4_K_M
+backend: ollama
+base_url: http://localhost:11434
+tickets: data/tickets_rsi_heldout.jsonl
+limit: 0
+json_mode: schema
+max_tool_steps: 6
+prompt_version: m2.v5
+cards: data/experience_cards.jsonl (no_cards=1)
+playbooks: data/playbooks.jsonl
+git_commit: 6c7ee19add9a57cb6634f7fc6bbaaa39b81fc895
+git_dirty_files: 4

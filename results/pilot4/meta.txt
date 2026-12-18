@@ -1,0 +1,14 @@
+date: 2026-12-09T15:06:23+08:00
+host: fe0422d6fed3
+gpu: NVIDIA GeForce RTX 4090, 24564 MiB
+model: qwen2.5-coder:7b
+model_hash: unknown
+model_quant: unknown
+backend: ollama
+base_url: http://localhost:11434
+tickets: data/tickets_dev.jsonl
+limit: 20
+json_mode: schema
+max_tool_steps: 6
+git_commit: 113a746cc82d180b255e0e5434b2a4174bdd05cc
+git_dirty_files: 1

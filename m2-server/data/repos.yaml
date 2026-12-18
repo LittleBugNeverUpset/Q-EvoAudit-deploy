@@ -1,0 +1,272 @@
+# Repository registry for the Q-EvoAudit minimal closed loop.
+#
+# IMPORTANT
+# - Real repos are pinned to a SHA (2026-12-07 HEAD). If you add a new repo,
+#   set `commit` to the SHA at ingest time; never use a moving branch.
+# - `training_cutoff_risk` records whether the repo is likely in SLM pretraining
+#   data. "high" repos are still useful, but results must be read with
+#   contamination checks (13-gram overlap + commit date vs model cutoff).
+# - Corpus: 16 real repos (3 seed + 13 unseen) + 2 controlled micro-benchmark repos.
+#   The 2026-12-08 additions (javacard/firmware + Spring business layer) broaden the
+#   domains beyond JOSE/JWT libraries.
+
+version: "2026-12-08"
+
+repos:
+  - repo_id: seed_pyjwt
+    url: https://github.com/jpadilla/pyjwt
+    commit: 0d231bfe088fc9af9a102ad04533daa50cbb2ac5
+    pin_status: pinned
+    license_spdx: MIT
+    language: python
+    role: seed
+    training_cutoff_risk: high
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-07 (HEAD). JWT signing/verification; RS256/ES256/HS256; good for L2/L3."
+
+  - repo_id: seed_python_rsa
+    url: https://github.com/sybrenstuvel/python-rsa
+    commit: 42b0e14ffbeeb9d99d1037e6440a2cc61780e4ea
+    pin_status: pinned
+    license_spdx: Apache-2.0
+    language: python
+    role: seed
+    training_cutoff_risk: high
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-07 (HEAD). Pure-Python RSA; key generation, PKCS#1 v1.5; good for L1/L2."
+
+  - repo_id: seed_python_ecdsa
+    url: https://github.com/tlsfuzzer/python-ecdsa
+    commit: 71e3fc7240cf31584fb0e10bd58e2830f2fc5afc
+    pin_status: pinned
+    license_spdx: MIT
+    language: python
+    role: seed
+    training_cutoff_risk: medium
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-07 (HEAD). ECDSA key/signature APIs; curves NIST256p/secp256k1; L1/L2."
+
+  - repo_id: unseen_python_jose
+    url: https://github.com/mpdavis/python-jose
+    commit: 018b310ddb8b50dcfd09a0c152117835a21dd656
+    pin_status: pinned
+    license_spdx: MIT
+    language: python
+    role: unseen
+    training_cutoff_risk: medium
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-07 (HEAD). JOSE/JWS/JWE; algorithm selection via constants; L2/L3."
+
+  - repo_id: unseen_jjwt
+    url: https://github.com/jwtk/jjwt
+    commit: fb71496164c71442d08adec4571d9616ed5e1b8d
+    pin_status: pinned
+    license_spdx: Apache-2.0
+    language: java
+    role: unseen
+    training_cutoff_risk: high
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-07 (HEAD). Java JWT builder; SignatureAlgorithm aliases (RS256/ES256); L2/L3."
+
+  - repo_id: unseen_jwskate
+    url: https://github.com/guillp/jwskate
+    commit: 474a3ea33e6b43033f387293ad9c679d6ae40bdc
+    pin_status: pinned
+    license_spdx: MIT
+    language: python
+    role: unseen
+    training_cutoff_risk: low
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-07 (HEAD). Pythonic JOSE/JWS/JWK/JWA/JWT/JWE; low-star, recent."
+
+  - repo_id: unseen_otr4j
+    url: https://github.com/jitsi/otr4j
+    commit: 3d157e768e4b7541649a3cada7f817404de16705
+    pin_status: pinned
+    license_spdx: Apache-2.0
+    language: java
+    role: unseen
+    training_cutoff_risk: low
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-07 (HEAD). Off-The-Record messaging encryption; AES/DH/SHA."
+
+  - repo_id: unseen_hybrid_jose
+    url: https://github.com/PQBlocks/hybrid-jose
+    commit: 21777956c2d8f88abd8dd9b292bf46c7218d3248
+    pin_status: pinned
+    license_spdx: Apache-2.0
+    language: python
+    role: unseen
+    training_cutoff_risk: low
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-07 (HEAD). Post-quantum hybrid JOSE (ML-KEM/ML-DSA); low-star, recent."
+
+  - repo_id: unseen_kafka_e2ee
+    url: https://github.com/otto-de/kafka-messaging-e2ee
+    commit: ae337ac55c190d023bf27dec49c57894b40c9f19
+    pin_status: pinned
+    license_spdx: Apache-2.0
+    language: java
+    role: unseen
+    training_cutoff_risk: low
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-07 (HEAD). Kafka client-side end-to-end encryption; AES/RSA."
+
+  - repo_id: unseen_jeap_crypto
+    url: https://github.com/jeap-admin-ch/jeap-crypto
+    commit: 6b6bdc92590805bc5ac31bd77b4eb601e1cf9510
+    pin_status: pinned
+    license_spdx: Apache-2.0
+    language: java
+    role: unseen
+    training_cutoff_risk: low
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-07 (HEAD). Client-side data-at-rest encryption library; low-star."
+
+  - repo_id: controlled_python
+    url: local://controlled_suite/python
+    commit: n/a
+    pin_status: n/a
+    license_spdx: Apache-2.0
+    language: python
+    role: controlled
+    training_cutoff_risk: low
+    contamination_action: synthetic_no_contamination
+    notes: "Hand-written L3/L4 micro-benchmark samples (config-driven, decoys, quantum-safe)."
+
+  - repo_id: controlled_java
+    url: local://controlled_suite/java
+    commit: n/a
+    pin_status: n/a
+    license_spdx: Apache-2.0
+    language: java
+    role: controlled
+    training_cutoff_risk: low
+    contamination_action: synthetic_no_contamination
+    notes: "Hand-written Java L3/L4 samples (JCA provider, config-driven key size)."
+
+  # --- 2026-12-08 additions: different domains (secure-element firmware, Spring business) ---
+  - repo_id: unseen_javacard_myst
+    url: https://github.com/OpenCryptoProject/Myst
+    commit: a75a14dde644e4aa5e7e5e1276599b8d878b5714
+    pin_status: pinned
+    license_spdx: MIT
+    language: java
+    role: unseen
+    training_cutoff_risk: low
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-08 (HEAD). JavaCard secure-element applet: MPC key generation/signature/decryption; ECDSA/RSA/SHA/ECDH. Firmware domain."
+
+  - repo_id: unseen_javacard_fido2
+    url: https://github.com/BryanJacobs/FIDO2Applet
+    commit: dfcad19083cf7fe5281bcd1874b29cbcefbb98a4
+    pin_status: pinned
+    license_spdx: MIT
+    language: java
+    role: unseen
+    training_cutoff_risk: low
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-08 (HEAD). FIDO2 JavaCard applet; ECDSA/ECDH/AES/SHA-256 on a secure element. Firmware domain."
+
+  - repo_id: unseen_spring_ruoyi
+    url: https://github.com/yangzongzhuan/RuoYi-Vue-Oracle
+    commit: 9999f92f28aa7f97631402ebfca9c2002bffbdec
+    pin_status: pinned
+    license_spdx: MIT
+    language: java
+    role: unseen
+    training_cutoff_risk: medium
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-08 (HEAD). Spring Boot admin/business framework; JWT HS512, password hashing, MD5/SHA utilities. Business-layer domain. Widely used in CN, treat contamination as medium."
+
+  # --- 2026-12-09 additions: clean test set (test_v1), new domains ---
+  - repo_id: unseen_mina_sshd
+    url: https://github.com/apache/mina-sshd
+    commit: 19b0977d48f964a08aab8116298d24b717ad02fa
+    pin_status: pinned
+    license_spdx: Apache-2.0
+    language: java
+    role: unseen
+    training_cutoff_risk: medium
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-09. Apache MINA SSHD: SSH server/client; JCA Cipher/Signature/KDF. SSH-server domain."
+
+  - repo_id: unseen_tlslite_ng
+    url: https://github.com/tlsfuzzer/tlslite-ng
+    commit: 7e95ea1a86c0d42d8d931ff14134d31f01ce1d76
+    pin_status: pinned
+    license_spdx: NOASSERTION
+    language: python
+    role: unseen
+    training_cutoff_risk: low
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-09. Pure-Python TLS implementation (TLS server/client). Mixed license: public domain / BSD / LGPL-2.0; see LICENSE. TLS domain."
+
+  - repo_id: unseen_pycoin
+    url: https://github.com/richardkiss/pycoin
+    commit: a3a5cafd7741d7ed3e506907a22c3ed7c8f443ce
+    pin_status: pinned
+    license_spdx: MIT
+    language: python
+    role: unseen
+    training_cutoff_risk: medium
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-09. Python Bitcoin wallet library; hashes/HMAC/ECDSA helpers. Wallet domain."
+
+  # --- 2026-12-13 additions: W4 clean heldout (new domains) ---
+
+  - repo_id: heldout_conscrypt
+    url: https://github.com/google/conscrypt
+    commit: dbd45d1b1d69eaacaa2027660ea857a43b230e28
+    pin_status: pinned
+    license_spdx: Apache-2.0
+    language: java
+    role: unseen
+    training_cutoff_risk: medium
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-13 (HEAD). Google Conscrypt: Java TLS provider; cipher suites, certificates, key exchange. TLS domain."
+
+  - repo_id: heldout_authlib
+    url: https://github.com/authlib/authlib
+    commit: 8c3143458ca38858ffea258ea1d5f22702f99da2
+    pin_status: pinned
+    license_spdx: BSD-3-Clause
+    language: python
+    role: unseen
+    training_cutoff_risk: medium
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-13 (HEAD). Authlib: JOSE/OAuth/JWT/JWS/JWE. JOSE domain; algorithm selection via config/params."
+
+  - repo_id: heldout_spring_security
+    url: https://github.com/spring-projects/spring-security
+    commit: 2d74e6b24b7fd0423faf2fd76afa28cf160ab8a6
+    pin_status: pinned
+    license_spdx: Apache-2.0
+    language: java
+    role: unseen
+    training_cutoff_risk: high
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-13 (HEAD). Spring Security: Java JWT/OAuth/password encoding; widely used, treat contamination as high. JWT domain."
+
+
+  - repo_id: heldout_paramiko
+    url: https://github.com/paramiko/paramiko
+    commit: e93073265bd7d3347ccf9f04fc1d37708edf5ea2
+    pin_status: pinned
+    license_spdx: LGPL-2.1
+    language: python
+    role: unseen
+    training_cutoff_risk: high
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-13 (HEAD). Python SSH client/server: host keys, KEX, transport ciphers/MAC. LGPL-2.1: scan-only, no source redistribution."
+
+  - repo_id: heldout_asyncssh
+    url: https://github.com/ronf/asyncssh
+    commit: be3d3c20146c87259486600b6d0905ed6b4c2336
+    pin_status: pinned
+    license_spdx: EPL-2.0
+    language: python
+    role: unseen
+    training_cutoff_risk: medium
+    contamination_action: check_13gram_and_report
+    notes: "Pinned 2026-12-13 (HEAD). AsyncSSH: Python async SSH; host keys, KEX, ciphers/MAC. EPL-2.0: scan-only, short evidence quotes only."

@@ -1,0 +1,18 @@
+{
+  "tickets": 109,
+  "outcomes": {
+    "success": 78,
+    "verifier_passed": 78,
+    "abstain": 28,
+    "verifier_not_checked": 28,
+    "fail": 3,
+    "verifier_failed": 3
+  },
+  "errors": [],
+  "elapsed_s": 176.6,
+  "out": "../results/m4_w3_r0_dev/traces.jsonl",
+  "prompt_version": "m2.v6",
+  "cards_loaded": 0,
+  "playbooks_loaded": 0,
+  "policies_loaded": 0
+}

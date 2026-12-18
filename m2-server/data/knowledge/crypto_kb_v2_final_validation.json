@@ -1,0 +1,38 @@
+{
+  "entries": 244,
+  "excluded": 10,
+  "decisions": {
+    "accept": 238,
+    "needs_source": 10,
+    "revise": 6
+  },
+  "revised_ids": [
+    "kb_v1_pyca_aesgcmsiv",
+    "kb_v1_rfc6979_deterministic",
+    "kb_v1_rfc8037_eddsa",
+    "kb_v2_jca_cipher_oaep_sha1",
+    "kb_v2_jca_cipher_oaep_sha256",
+    "kb_v2_openssl_rsa_e_param"
+  ],
+  "kinds": {
+    "api": 162,
+    "parameter": 29,
+    "protocol": 38,
+    "standard": 15
+  },
+  "supports": {
+    "primitive": 160,
+    "mode": 73,
+    "curve": 3,
+    "key_size": 1,
+    "usage": 10
+  },
+  "usage_support_entries": 10,
+  "exact_quotes": 244,
+  "errors": [],
+  "status": "ok",
+  "kb_sha256": "07fd402798aa9769dabf4a7aa4029c9eec08ba01f7396824c2c2e8f08856aaf6",
+  "rejected_sha256": "3840e716023972f159612624407db3a932911fe7642468060779ca7becaaa59c",
+  "review_sha256": "19dccc06fb1065b15c8c4020a83711ad238cbba625fe4411c13b6208eb9608b3",
+  "candidate_sha256": "278ef13e3a522a84a06a92cb24aeb60780adbdeba0183689217ce343fd8f1f32"
+}

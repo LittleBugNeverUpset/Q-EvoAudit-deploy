@@ -1,0 +1,203 @@
+"""Model adapters for local inference servers.
+
+The runner only needs `info: ModelInfo` and `generate(messages) -> str`.
+Two backends are provided:
+
+* `OpenAICompatModel` — vLLM / llama.cpp server / any OpenAI-compatible endpoint
+  (`POST {base_url}/chat/completions`).
+* `OllamaModel` — `POST {base_url}/api/chat` with `format="json"`.
+
+Both keep code on the local network; nothing is sent to a hosted API unless you
+point `--base-url` at one yourself.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Optional
+
+from .schemas import ModelInfo
+
+OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "action": {"type": "string", "enum": ["tool", "final"]},
+        "tool": {"type": "string"},
+        "args": {"type": "object"},
+        "primitive": {"type": ["string", "null"]},
+        "mode": {"type": ["string", "null"]},
+        "curve": {"type": ["string", "null"]},
+        "key_size": {"type": ["integer", "null"]},
+        "usage": {"type": ["string", "null"]},
+        "confidence": {"type": ["number", "null"]},
+        "resolution": {"type": ["string", "null"]},
+        "abstain_reason": {"type": ["string", "null"]},
+        "evidence_file_line": {"type": ["string", "null"]},
+        "evidence_quote": {"type": ["string", "null"]},
+    },
+    "required": ["action"],
+}
+
+
+class ModelError(RuntimeError):
+    pass
+
+
+def _model_info(name: str, backend: str, *, model_hash: Optional[str], quant: Optional[str]) -> ModelInfo:
+    return ModelInfo(
+        name=name,
+        hash=model_hash or os.environ.get("MODEL_HASH") or "unknown",
+        quant=quant or os.environ.get("MODEL_QUANT") or "unknown",
+        backend=backend,
+        backend_version=os.environ.get("BACKEND_VERSION") or "unknown",
+    )
+
+
+class DummyModel:
+    """Scripted model for harness tests; returns canned responses in order."""
+
+    def __init__(self, responses: list[str], info: Optional[ModelInfo] = None) -> None:
+        self.responses = list(responses)
+        self.index = 0
+        self.info = info or _model_info("dummy", "scripted", model_hash="sha256:dummy", quant="none")
+
+    def generate(self, messages: list[dict[str, str]]) -> str:
+        if self.index >= len(self.responses):
+            raise RuntimeError("DummyModel ran out of scripted responses")
+        response = self.responses[self.index]
+        self.index += 1
+        return response
+
+
+class OpenAICompatModel:
+    """vLLM / OpenAI-compatible chat completions."""
+
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        *,
+        api_key: str = "EMPTY",
+        temperature: float = 0.0,
+        max_tokens: int = 2048,
+        timeout: int = 180,
+        json_mode: str = "schema",  # schema | object | none
+        format_schema: Optional[dict] = None,
+        model_hash: Optional[str] = None,
+        quant: Optional[str] = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.api_key = api_key
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.timeout = timeout
+        self.json_mode = json_mode
+        self.format_schema = format_schema
+        self.info = _model_info(model, "openai-compat", model_hash=model_hash, quant=quant)
+
+    def _body(self, messages: list[dict[str, str]]) -> dict:
+        body: dict = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+        }
+        if self.json_mode == "schema":
+            body["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "m2_output",
+                                "schema": self.format_schema or OUTPUT_SCHEMA,
+                                "strict": False},
+            }
+        elif self.json_mode == "object":
+            body["response_format"] = {"type": "json_object"}
+        return body
+
+    def generate(self, messages: list[dict[str, str]]) -> str:
+        import requests
+
+        url = f"{self.base_url}/chat/completions"
+        headers = {"Authorization": f"Bearer {self.api_key}"}
+        response = requests.post(
+            url, json=self._body(messages), headers=headers, timeout=self.timeout
+        )
+        # Some servers reject json_schema; fall back to json_object once.
+        if response.status_code == 400 and self.json_mode == "schema":
+            self.json_mode = "object"
+            response = requests.post(
+                url, json=self._body(messages), headers=headers, timeout=self.timeout
+            )
+        if response.status_code >= 400:
+            raise ModelError(f"{response.status_code} from {url}: {response.text[:500]}")
+        try:
+            return response.json()["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, ValueError) as exc:
+            raise ModelError(f"unexpected response shape from {url}: {exc}") from exc
+
+
+class OllamaModel:
+    """Ollama `/api/chat` with JSON mode."""
+
+    def __init__(
+        self,
+        base_url: str = "http://localhost:11434",
+        model: str = "qwen2.5-coder:7b",
+        *,
+        temperature: float = 0.0,
+        max_tokens: int = 2048,
+        num_ctx: int = 8192,
+        format_schema: Optional[dict] = None,
+        think: Optional[bool] = None,
+        timeout: int = 180,
+        model_hash: Optional[str] = None,
+        quant: Optional[str] = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.num_ctx = num_ctx
+        self.format_schema = format_schema
+        self.think = think
+        self.timeout = timeout
+        self.info = _model_info(model, "ollama", model_hash=model_hash, quant=quant)
+        if model_hash is None:
+            # Ask the local Ollama daemon for the model digest; best effort.
+            try:
+                import requests
+
+                tags = requests.get(f"{self.base_url}/api/tags", timeout=5).json()
+                for item in tags.get("models", []):
+                    names = {item.get("name"), item.get("model")}
+                    if model in names and item.get("digest"):
+                        self.info.hash = item["digest"]
+                        break
+            except Exception:
+                pass
+
+    def generate(self, messages: list[dict[str, str]]) -> str:
+        import requests
+
+        url = f"{self.base_url}/api/chat"
+        body = {
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
+            "format": self.format_schema or "json",
+            "options": {
+                "temperature": self.temperature,
+                "num_predict": self.max_tokens,
+                "num_ctx": self.num_ctx,
+            },
+        }
+        if self.think is not None:
+            body["think"] = self.think
+        response = requests.post(url, json=body, timeout=self.timeout)
+        if response.status_code >= 400:
+            raise ModelError(f"{response.status_code} from {url}: {response.text[:500]}")
+        try:
+            return response.json()["message"]["content"]
+        except (KeyError, ValueError) as exc:
+            raise ModelError(f"unexpected response shape from {url}: {exc}") from exc

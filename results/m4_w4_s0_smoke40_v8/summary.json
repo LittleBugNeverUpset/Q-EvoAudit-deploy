@@ -1,0 +1,20 @@
+{
+  "tickets": 40,
+  "outcomes": {
+    "accepted": 20,
+    "abstain": 20
+  },
+  "usage_resolution": {
+    "policy": 22,
+    "test_rule": 6,
+    "unknown": 12
+  },
+  "resolution_status": {
+    "resolved": 18,
+    "abstain": 20,
+    "manual_review": 2
+  },
+  "errors": [],
+  "elapsed_s": 191.4,
+  "out": "../results/m4_w4_s0_smoke40_v8/results.jsonl"
+}

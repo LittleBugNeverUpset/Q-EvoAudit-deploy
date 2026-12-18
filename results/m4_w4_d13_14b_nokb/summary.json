@@ -1,0 +1,46 @@
+{
+  "tickets": 120,
+  "outcomes": {
+    "accepted": 64,
+    "abstain": 56
+  },
+  "usage_resolution": {
+    "policy": 63,
+    "unknown": 38,
+    "test_rule": 14,
+    "none": 4,
+    "candidate_vote": 1
+  },
+  "resolution_status": {
+    "resolved": 53,
+    "abstain": 56,
+    "manual_review": 11
+  },
+  "knowledge_counts": {
+    "0": 120
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": null,
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "think": "auto",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false
+  },
+  "knowledge_enabled": false,
+  "errors": [],
+  "elapsed_s": 505.41,
+  "out": "../results/m4_w4_d13_14b_nokb/results.jsonl"
+}

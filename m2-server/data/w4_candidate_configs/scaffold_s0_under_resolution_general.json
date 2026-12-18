@@ -1,0 +1,71 @@
+{
+  "candidate_id": "scaffold_s0_under_resolution_general",
+  "layer": "S0",
+  "context": {
+    "domain": "General"
+  },
+  "applied": [
+    "scaffold_s0_under_resolution_general"
+  ],
+  "config": {
+    "version": "w4-scaffold-v1",
+    "ring0": {
+      "frozen": true,
+      "components": [
+        "evidence_verifier",
+        "nist_matrix",
+        "annotation_protocol",
+        "eval_scripts"
+      ]
+    },
+    "S0": {
+      "e0": {
+        "local_window": 25,
+        "include_imports": true,
+        "include_callers": true,
+        "include_config": true
+      },
+      "max_rounds": 4,
+      "max_tool_calls": 10,
+      "max_tasks_per_round": 2,
+      "resynthesis": "from_scratch",
+      "field_rules": {
+        "unknown_requires_tool_evidence": true,
+        "pqc_mode_required": true,
+        "l4_usage": "Test_Vector"
+      }
+    },
+    "S1": {
+      "unresolved": "manual_review",
+      "zero_step_unknown": "abstain",
+      "output_protocol": "v7"
+    },
+    "S2": {
+      "task_templates": {
+        "usage": [
+          "find_calls",
+          "inspect_code_window"
+        ],
+        "key_size": [
+          "lookup_config",
+          "inspect_code_window"
+        ],
+        "curve": [
+          "trace_symbol_def",
+          "inspect_code_window"
+        ]
+      },
+      "max_tasks": 2,
+      "from_file_required": true
+    },
+    "S3": {
+      "require_field_evidence": true,
+      "unresolved_usage": "manual_review",
+      "verifier_mode": "field"
+    },
+    "S4": {
+      "asset_conditions": [],
+      "shape_conditions": []
+    }
+  }
+}

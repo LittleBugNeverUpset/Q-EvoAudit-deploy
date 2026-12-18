@@ -1,0 +1,283 @@
+SHA256Digest (prov 1.87 API)
+JavaScript is disabled on your browser.
+
+Class SHA256Digest
+
+java.lang.Object
+org.bouncycastle.crypto.digests.GeneralDigest
+org.bouncycastle.crypto.digests.SHA256Digest
+
+All Implemented Interfaces:Digest, EncodableDigest, EncodableService, ExtendedDigest, SavableDigest, Memoable
+
+public class SHA256Digestextends GeneralDigest
+implements SavableDigest
+
+FIPS 180-2 implementation of SHA-256.
+
+ block word digest
+SHA-1 512 32 160
+SHA-256 512 32 256
+SHA-384 1024 64 384
+SHA-512 1024 64 512
+
+Field Summary
+
+Fields inherited from class GeneralDigest
+purpose
+
+Constructor Summary
+
+Constructors
+
+Constructor
+
+Description
+
+SHA256Digest()
+
+Standard constructor
+
+SHA256Digest(byte[] encodedState)
+
+State constructor - create a digest initialised with the state of a previous one.
+
+SHA256Digest(CryptoServicePurpose purpose)
+
+Standard constructor, with purpose
+
+SHA256Digest(SHA256Digest t)
+
+Copy constructor.
+
+Method Summary
+
+All MethodsStatic MethodsInstance MethodsConcrete Methods
+
+Modifier and Type
+
+Method
+
+Description
+
+Memoable
+
+copy()
+
+Produce a copy of this object with its configuration and in its current state.
+
+protected CryptoServiceProperties
+
+cryptoServiceProperties()
+
+int
+
+doFinal(byte[] out,
+ int outOff)
+
+close the digest, producing the final digest value.
+
+String
+
+getAlgorithmName()
+
+return the algorithm name
+
+int
+
+getDigestSize()
+
+return the size, in bytes, of the digest produced by this message digest.
+
+byte[]
+
+getEncodedState()
+
+Return an encoded byte array for the digest's internal state
+
+static SavableDigest
+
+newInstance()
+
+static SavableDigest
+
+newInstance(byte[] encoded)
+
+static SavableDigest
+
+newInstance(CryptoServicePurpose purpose)
+
+static SavableDigest
+
+newInstance(Digest digest)
+
+protected void
+
+processBlock()
+
+protected void
+
+processLength(long bitLength)
+
+protected void
+
+processWord(byte[] in,
+ int inOff)
+
+void
+
+reset()
+
+reset the chaining variables
+
+void
+
+reset(Memoable other)
+
+Restore a copied object state into this object.
+
+Methods inherited from class GeneralDigest
+copyIn, finish, getByteLength, populateState, update, update
+
+Methods inherited from class Object
+clone, equals, finalize, getClass, hashCode, notify, notifyAll, toString, wait, wait, wait
+
+Methods inherited from interface Digest
+update, update
+
+Methods inherited from interface ExtendedDigest
+getByteLength
+
+Constructor Details
+
+SHA256Digest
+
+publicSHA256Digest()
+
+Standard constructor
+
+SHA256Digest
+
+publicSHA256Digest(CryptoServicePurpose purpose)
+
+Standard constructor, with purpose
+
+SHA256Digest
+
+publicSHA256Digest(SHA256Digest t)
+
+Copy constructor. This will copy the state of the provided
+message digest.
+
+SHA256Digest
+
+publicSHA256Digest(byte[] encodedState)
+
+State constructor - create a digest initialised with the state of a previous one.
+Parameters:encodedState - the encoded state from the originating digest.
+
+Method Details
+
+newInstance
+
+public staticSavableDigestnewInstance()
+
+newInstance
+
+public staticSavableDigestnewInstance(CryptoServicePurpose purpose)
+
+newInstance
+
+public staticSavableDigestnewInstance(Digest digest)
+
+newInstance
+
+public staticSavableDigestnewInstance(byte[] encoded)
+
+getAlgorithmName
+
+publicStringgetAlgorithmName()
+
+Description copied from interface: Digest
+
+return the algorithm name
+Specified by:getAlgorithmName in interface DigestReturns:the algorithm name
+
+getDigestSize
+
+publicintgetDigestSize()
+
+Description copied from interface: Digest
+
+return the size, in bytes, of the digest produced by this message digest.
+Specified by:getDigestSize in interface DigestReturns:the size, in bytes, of the digest produced by this message digest.
+
+processWord
+
+protectedvoidprocessWord(byte[] in,
+ int inOff)
+Specified by:processWord in class GeneralDigest
+
+processLength
+
+protectedvoidprocessLength(long bitLength)
+Specified by:processLength in class GeneralDigest
+
+doFinal
+
+publicintdoFinal(byte[] out,
+ int outOff)
+
+Description copied from interface: Digest
+
+close the digest, producing the final digest value. The doFinal
+call leaves the digest reset.
+Specified by:doFinal in interface DigestParameters:out - the array the digest is to be copied into.outOff - the offset into the out array the digest is to start at.
+
+reset
+
+publicvoidreset()
+
+reset the chaining variables
+Specified by:reset in interface DigestOverrides:reset in class GeneralDigest
+
+processBlock
+
+protectedvoidprocessBlock()
+Specified by:processBlock in class GeneralDigest
+
+copy
+
+publicMemoablecopy()
+
+Description copied from interface: Memoable
+
+Produce a copy of this object with its configuration and in its current state.
+
+The returned object may be used simply to store the state, or may be used as a similar object
+starting from the copied state.
+Specified by:copy in interface Memoable
+
+reset
+
+publicvoidreset(Memoable other)
+
+Description copied from interface: Memoable
+
+Restore a copied object state into this object.
+
+Implementations of this method should try to avoid or minimise memory allocation to perform the reset.
+Specified by:reset in interface MemoableParameters:other - an object originally copied from an object of the same type as this instance.
+
+getEncodedState
+
+publicbyte[]getEncodedState()
+
+Description copied from interface: EncodableDigest
+
+Return an encoded byte array for the digest's internal state
+Specified by:getEncodedState in interface EncodableDigestSpecified by:getEncodedState in interface EncodableServiceReturns:an encoding of the digests internal state.
+
+cryptoServiceProperties
+
+protectedCryptoServicePropertiescryptoServiceProperties()
+Specified by:cryptoServiceProperties in class GeneralDigest

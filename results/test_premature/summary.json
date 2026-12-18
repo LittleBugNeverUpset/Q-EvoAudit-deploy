@@ -1,0 +1,14 @@
+{
+  "tickets": 162,
+  "outcomes": {
+    "success": 139,
+    "verifier_passed": 139,
+    "fail": 16,
+    "verifier_failed": 16,
+    "abstain": 7,
+    "verifier_not_checked": 7
+  },
+  "errors": [],
+  "elapsed_s": 181.71,
+  "out": "traces_test.jsonl"
+}

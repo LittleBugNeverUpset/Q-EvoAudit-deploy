@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "m2-agent"
+version = "0.1.0"
+description = "Q-EvoAudit M2 local SLM agent (server bundle)"
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2.5", "requests>=2.31", "PyYAML>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+m2-agent = "m2agent.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["m2agent*"]

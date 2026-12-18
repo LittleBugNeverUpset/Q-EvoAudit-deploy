@@ -1,0 +1,75 @@
+{
+  "batch_id": "w4_heldout_2026-12-13",
+  "quota": {
+    "heldout_paramiko": {
+      "production": null,
+      "l4": null
+    },
+    "heldout_asyncssh": {
+      "production": null,
+      "l4": null
+    },
+    "heldout_conscrypt": {
+      "production": 30,
+      "l4": 10
+    },
+    "heldout_authlib": {
+      "production": 29,
+      "l4": 11
+    },
+    "heldout_spring_security": {
+      "production": 40,
+      "l4": 10
+    }
+  },
+  "per_repo": {
+    "heldout_paramiko": {
+      "scan_total": 10,
+      "scan_production": 7,
+      "scan_l4": 3,
+      "picked_total": 10,
+      "picked_production": 7,
+      "picked_l4": 3
+    },
+    "heldout_asyncssh": {
+      "scan_total": 12,
+      "scan_production": 11,
+      "scan_l4": 1,
+      "picked_total": 12,
+      "picked_production": 11,
+      "picked_l4": 1
+    },
+    "heldout_conscrypt": {
+      "scan_total": 926,
+      "scan_production": 70,
+      "scan_l4": 856,
+      "picked_total": 40,
+      "picked_production": 30,
+      "picked_l4": 10
+    },
+    "heldout_authlib": {
+      "scan_total": 167,
+      "scan_production": 29,
+      "scan_l4": 138,
+      "picked_total": 40,
+      "picked_production": 29,
+      "picked_l4": 11
+    },
+    "heldout_spring_security": {
+      "scan_total": 86,
+      "scan_production": 40,
+      "scan_l4": 46,
+      "picked_total": 50,
+      "picked_production": 40,
+      "picked_l4": 10
+    }
+  },
+  "total": 152,
+  "production": 117,
+  "l4_decoys": 35,
+  "languages": {
+    "python": 62,
+    "java": 90
+  },
+  "dev_tickets": 300
+}

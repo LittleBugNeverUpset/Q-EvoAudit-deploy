@@ -1,0 +1,227 @@
+"""CLI for the S0 minimal evidence-induction loop.
+
+Example:
+    python -m m2agent.s0_cli --tickets data/tickets_w4_dev.jsonl \
+      --repo-root repos --out ../results/s0_smoke/results.jsonl \
+      --model qwen2.5-coder:14b --backend ollama --limit 10
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+from .knowledge import ALLOWED_KINDS, KnowledgeBase, KnowledgeError
+from .models import ModelError, OllamaModel, OpenAICompatModel
+from .s0 import S0_OUTPUT_SCHEMA, run_s0, RepoMap
+
+
+def _load(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def _kb_hit_count(result) -> int:
+    """Knowledge hints live on S0Result.knowledge_hints since R4."""
+    return len(getattr(result, "knowledge_hints", []) or [])
+
+
+def _load_scaffold_config(path: str | Path) -> dict:
+    """Accept both a bare config and an exported candidate wrapper."""
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(raw, dict) and isinstance(raw.get("config"), dict):
+        return raw["config"]
+    return raw
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="S0 minimal evidence-induction loop")
+    ap.add_argument("--tickets", required=True)
+    ap.add_argument("--repo-root", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--backend", choices=["ollama", "openai"], default="ollama")
+    ap.add_argument("--base-url", default=None)
+    ap.add_argument("--model", default="qwen2.5-coder:14b")
+    ap.add_argument("--constructor-model", default=None,
+                    help="optional 7B model for evidence summaries; default deterministic")
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--max-rounds", type=int, default=None)
+    ap.add_argument("--max-tool-calls", type=int, default=None)
+    ap.add_argument("--max-tasks-per-round", type=int, default=None)
+    ap.add_argument("--scaffold-config", default=None,
+                    help="resolved scaffold JSON; S0/S2 keys configure the loop")
+    ap.add_argument("--num-ctx", type=int, default=8192,
+                    help="Ollama context window (num_ctx)")
+    ap.add_argument("--max-tokens", type=int, default=4096,
+                    help="max generated tokens (num_predict)")
+    ap.add_argument("--think", choices=["auto", "true", "false"], default="auto",
+                    help="Ollama thinking mode; false for strict JSON")
+    ap.add_argument("--knowledge-base", default=None,
+                    help="path to reviewed KB JSONL (e.g. data/knowledge/crypto_kb_v1.jsonl)")
+    ap.add_argument("--knowledge-top-k", type=int, default=None,
+                    help="number of knowledge hits injected per ticket (default 3)")
+    ap.add_argument("--knowledge-kind", default=None,
+                    help="knowledge kind filter: any|api|protocol|standard|parameter")
+    args = ap.parse_args(argv)
+
+    config = {}
+    if args.scaffold_config:
+        config = _load_scaffold_config(args.scaffold_config)
+    s0_cfg = config.get("S0") or {}
+    s2_cfg = config.get("S2") or {}
+    s5_cfg = config.get("S5") or {}
+    max_rounds = args.max_rounds if args.max_rounds is not None else int(s0_cfg.get("max_rounds", 3))
+    max_tool_calls = (args.max_tool_calls if args.max_tool_calls is not None
+                      else int(s0_cfg.get("max_tool_calls", 8)))
+    max_tasks = (args.max_tasks_per_round if args.max_tasks_per_round is not None
+                 else int(s2_cfg.get("max_tasks")
+                          or s0_cfg.get("max_tasks_per_round", 2)))
+    gap_templates = s0_cfg.get("gap_task_templates") or s2_cfg.get("task_templates")
+    from_file_required = bool(s2_cfg.get("from_file_required", False))
+    retry_alternate_tool = bool(s2_cfg.get("retry_alternate_tool", False))
+    require_inspect = bool(s2_cfg.get("require_inspect_on_required_gap", False))
+    trace_constants = bool(s2_cfg.get("trace_constants", False))
+    trace_modulus = bool(s2_cfg.get("trace_modulus", False))
+    trace_recursive = bool(s2_cfg.get("trace_recursive_constants", False))
+    knowledge_path = (args.knowledge_base if args.knowledge_base is not None
+                      else (s5_cfg.get("knowledge_base") or None))
+    if args.knowledge_top_k is not None:
+        knowledge_top_k = args.knowledge_top_k
+    elif s5_cfg.get("max_hits") is not None:
+        knowledge_top_k = int(s5_cfg["max_hits"])
+    elif s5_cfg.get("top_k") is not None:
+        knowledge_top_k = int(s5_cfg["top_k"])
+    else:
+        knowledge_top_k = 3
+    knowledge_kind = (args.knowledge_kind if args.knowledge_kind is not None
+                      else str(s5_cfg.get("kind") or "any"))
+    if knowledge_kind not in ALLOWED_KINDS:
+        raise SystemExit(f"invalid knowledge kind: {knowledge_kind!r}")
+    if knowledge_top_k < 0:
+        raise SystemExit(f"knowledge top_k must be >= 0, got {knowledge_top_k}")
+    kb = None
+    kb_sha256 = None
+    if knowledge_path:
+        try:
+            kb = KnowledgeBase(knowledge_path)
+        except KnowledgeError as exc:
+            raise SystemExit(str(exc))
+        kb_errors = kb.validate_all()
+        if kb_errors:
+            preview = "; ".join(f"{kid}: {reason}" for kid, reason in kb_errors[:5])
+            raise SystemExit(
+                f"knowledge base verification failed for {len(kb_errors)} entries: {preview}")
+        kb_sha256 = hashlib.sha256(Path(knowledge_path).read_bytes()).hexdigest()
+
+    tickets = _load(Path(args.tickets))
+    if args.limit:
+        tickets = tickets[: args.limit]
+
+    think_value = None if args.think == "auto" else (args.think == "true")
+    if args.backend == "ollama":
+        model = OllamaModel(base_url=args.base_url or "http://localhost:11434",
+                            model=args.model, num_ctx=args.num_ctx,
+                            max_tokens=args.max_tokens,
+                            format_schema=S0_OUTPUT_SCHEMA, think=think_value)
+        constructor = (OllamaModel(base_url=args.base_url or "http://localhost:11434",
+                                   model=args.constructor_model, num_ctx=args.num_ctx)
+                       if args.constructor_model else None)
+    else:
+        model = OpenAICompatModel(base_url=args.base_url or "http://localhost:8000/v1",
+                                  model=args.model, max_tokens=args.max_tokens,
+                                  format_schema=S0_OUTPUT_SCHEMA)
+        constructor = (OpenAICompatModel(base_url=args.base_url or "http://localhost:8000/v1",
+                                         model=args.constructor_model)
+                       if args.constructor_model else None)
+
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    repo_root = Path(args.repo_root)
+    maps: dict[str, RepoMap] = {}
+    counts: Counter = Counter()
+    usage_counts: Counter = Counter()
+    resolution_counts: Counter = Counter()
+    knowledge_counts: Counter = Counter()
+    errors = []
+    started = time.monotonic()
+
+    with out.open("w", encoding="utf-8") as fh:
+        for i, ticket in enumerate(tickets, start=1):
+            repo = repo_root / ticket["repo_id"]
+            if not repo.is_dir():
+                counts["skipped_missing_repo"] += 1
+                continue
+            repo_map = maps.setdefault(ticket["repo_id"], RepoMap(repo))
+            try:
+                result = run_s0(
+                    ticket, repo, model,
+                    constructor_model=constructor,
+                    max_rounds=max_rounds,
+                    max_tool_calls=max_tool_calls,
+                    max_tasks_per_round=max_tasks,
+                    gap_task_templates=gap_templates,
+                    from_file_required=from_file_required,
+                    retry_alternate_tool=retry_alternate_tool,
+                    require_inspect_on_required_gap=require_inspect,
+                    trace_constants=trace_constants,
+                    trace_modulus=trace_modulus,
+                    trace_recursive_constants=trace_recursive,
+                    repository_map=repo_map,
+                    knowledge_base=kb,
+                    knowledge_top_k=knowledge_top_k,
+                    knowledge_kind=knowledge_kind,
+                )
+            except (ModelError, RuntimeError, OSError) as exc:
+                counts["error"] += 1
+                errors.append({"ticket_id": ticket["ticket_id"], "error": str(exc)})
+                print(f"[{i}/{len(tickets)}] error {ticket['ticket_id']}: {exc}", file=sys.stderr)
+                continue
+            row = {"ticket_id": ticket["ticket_id"], "repo_id": ticket["repo_id"], **result.to_dict()}
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            counts[result.status] += 1
+            method = result.usage_resolution.method if result.usage_resolution else "none"
+            usage_counts[method] += 1
+            resolution_counts[result.resolution_status()] += 1
+            # R4: knowledge lives in result.knowledge_hints, not evidence.
+            kb_hits = _kb_hit_count(result)
+            knowledge_counts[kb_hits] += 1
+            print(f"[{i}/{len(tickets)}] {ticket['ticket_id']} {result.status} "
+                  f"rounds={result.rounds} tools={result.tool_calls} "
+                  f"kb={kb_hits} usage={method}",
+                  file=sys.stderr)
+
+    summary = {"tickets": len(tickets), "outcomes": dict(counts),
+               "usage_resolution": dict(usage_counts),
+               "resolution_status": dict(resolution_counts),
+               "knowledge_counts": dict(knowledge_counts),
+               "knowledge_base": str(Path(knowledge_path).resolve()) if knowledge_path else None,
+               "knowledge_base_sha256": kb_sha256,
+               "knowledge_entries": len(kb) if kb is not None else 0,
+               "knowledge_top_k": knowledge_top_k if kb is not None else 0,
+               "knowledge_kind": knowledge_kind if kb is not None else None,
+               "scaffold_config": args.scaffold_config,
+               "num_ctx": args.num_ctx,
+               "max_tokens": args.max_tokens,
+               "think": args.think,
+               "loop_config": {"max_rounds": max_rounds,
+                               "max_tool_calls": max_tool_calls,
+                               "max_tasks_per_round": max_tasks,
+                               "from_file_required": from_file_required,
+                               "retry_alternate_tool": retry_alternate_tool,
+                               "require_inspect_on_required_gap": require_inspect,
+                               "trace_constants": trace_constants,
+                               "trace_modulus": trace_modulus,
+                               "trace_recursive_constants": trace_recursive},
+               "knowledge_enabled": kb is not None,
+               "errors": errors,
+               "elapsed_s": round(time.monotonic() - started, 2), "out": str(out)}
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0 if not errors else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

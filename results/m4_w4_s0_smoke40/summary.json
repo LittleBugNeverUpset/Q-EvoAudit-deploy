@@ -1,0 +1,10 @@
+{
+  "tickets": 40,
+  "outcomes": {
+    "accepted": 21,
+    "abstain": 19
+  },
+  "errors": [],
+  "elapsed_s": 162.89,
+  "out": "../results/m4_w4_s0_smoke40/results.jsonl"
+}

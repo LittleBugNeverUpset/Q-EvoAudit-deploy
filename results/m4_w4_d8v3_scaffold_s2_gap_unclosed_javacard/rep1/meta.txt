@@ -1,0 +1,9 @@
+date: 2026-12-13T19:14:50+08:00
+host: fe0422d6fed3
+model: qwen2.5-coder:14b
+constructor_model: deterministic
+tickets: data/tickets_w4_smoke40_javacard.jsonl
+limit: 0
+scaffold_config: data/w4_candidate_configs_d8/scaffold_s2_gap_unclosed_javacard.json
+num_ctx: 8192
+backend: ollama

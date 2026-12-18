@@ -1,0 +1,14 @@
+date: 2026-12-14T23:26:07+08:00
+host: fe0422d6fed3
+model: modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest
+constructor_model: deterministic
+tickets: data/tickets_w4_power120.jsonl
+limit: 0
+scaffold_config: none
+num_ctx: 8192
+max_tokens: 4096
+think: false
+knowledge_base: none
+knowledge_top_k: 3
+knowledge_kind: any
+backend: ollama

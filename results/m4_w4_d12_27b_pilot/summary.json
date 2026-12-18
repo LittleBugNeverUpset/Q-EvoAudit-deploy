@@ -1,0 +1,34 @@
+{
+  "tickets": 30,
+  "outcomes": {
+    "abstain": 22,
+    "accepted": 8
+  },
+  "usage_resolution": {
+    "none": 21,
+    "test_rule": 2,
+    "policy": 5,
+    "unknown": 2
+  },
+  "resolution_status": {
+    "abstain": 22,
+    "resolved": 7,
+    "manual_review": 1
+  },
+  "scaffold_config": null,
+  "num_ctx": 8192,
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false
+  },
+  "errors": [],
+  "elapsed_s": 1132.1,
+  "out": "../results/m4_w4_d12_27b_pilot/results.jsonl"
+}
