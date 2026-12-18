@@ -87,6 +87,10 @@ def main(argv: list[str] | None = None) -> int:
     trace_constants = bool(s2_cfg.get("trace_constants", False))
     trace_modulus = bool(s2_cfg.get("trace_modulus", False))
     trace_recursive = bool(s2_cfg.get("trace_recursive_constants", False))
+    multi_hypothesis = bool(
+        s2_cfg.get("multi_hypothesis", s0_cfg.get("multi_hypothesis", False)))
+    hypothesis_k = max(1, min(int(
+        s2_cfg.get("hypothesis_k", s0_cfg.get("hypothesis_k", 3))), 4))
     knowledge_path = (args.knowledge_base if args.knowledge_base is not None
                       else (s5_cfg.get("knowledge_base") or None))
     if args.knowledge_top_k is not None:
@@ -170,6 +174,8 @@ def main(argv: list[str] | None = None) -> int:
                     trace_constants=trace_constants,
                     trace_modulus=trace_modulus,
                     trace_recursive_constants=trace_recursive,
+                    multi_hypothesis=multi_hypothesis,
+                    hypothesis_k=hypothesis_k,
                     repository_map=repo_map,
                     knowledge_base=kb,
                     knowledge_top_k=knowledge_top_k,
@@ -215,7 +221,9 @@ def main(argv: list[str] | None = None) -> int:
                                "require_inspect_on_required_gap": require_inspect,
                                "trace_constants": trace_constants,
                                "trace_modulus": trace_modulus,
-                               "trace_recursive_constants": trace_recursive},
+                               "trace_recursive_constants": trace_recursive,
+                               "multi_hypothesis": multi_hypothesis,
+                               "hypothesis_k": hypothesis_k},
                "knowledge_enabled": kb is not None,
                "errors": errors,
                "elapsed_s": round(time.monotonic() - started, 2), "out": str(out)}

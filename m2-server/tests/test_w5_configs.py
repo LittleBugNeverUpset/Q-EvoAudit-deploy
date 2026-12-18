@@ -1,0 +1,42 @@
+import json
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1] / "data" / "w5_candidate_configs"
+
+
+def _config(name: str) -> dict:
+    return json.loads((ROOT / name).read_text(encoding="utf-8"))["config"]
+
+
+def test_a1_a2_configs_are_a_clean_ablation():
+    a1 = _config("a1_forced_evidence.json")
+    a2 = _config("a2_multi_hypothesis.json")
+
+    assert a1["S0"] == a2["S0"]
+    assert a1["S2"]["multi_hypothesis"] is False
+    assert a1["S2"]["hypothesis_k"] == 1
+    assert a2["S2"]["multi_hypothesis"] is True
+    assert a2["S2"]["hypothesis_k"] == 3
+
+    a1_s2 = dict(a1["S2"])
+    a2_s2 = dict(a2["S2"])
+    a1_s2.pop("multi_hypothesis")
+    a1_s2.pop("hypothesis_k")
+    a2_s2.pop("multi_hypothesis")
+    a2_s2.pop("hypothesis_k")
+    assert a1_s2 == a2_s2
+    assert a1["S2"]["trace_modulus"] is False
+    assert a1["S2"]["trace_recursive_constants"] is False
+
+
+def test_a0_config_matches_runtime_defaults():
+    a0 = _config("a0_corrected_baseline.json")
+    assert a0["S0"] == {
+        "max_rounds": 3,
+        "max_tool_calls": 8,
+        "max_tasks_per_round": 2,
+        "resynthesis": "from_scratch",
+    }
+    assert a0["S2"]["multi_hypothesis"] is False
+    assert a0["S2"]["hypothesis_k"] == 1

@@ -751,6 +751,78 @@ def test_s0_output_schema_contract():
     assert "trace_symbol_def" not in str(S0_OUTPUT_SCHEMA)  # schema is data shape only
 
 
+def test_pareto_front_and_hypothesis_scoring():
+    from m2agent.hypotheses import HypothesisPlan, pareto_front, score_hypothesis
+    from m2agent.s0 import EvidenceUnit
+
+    plan = HypothesisPlan(
+        hypothesis_id="h1", gap_field="key_size", strategy="config",
+        tool="lookup_config", args={"key_pattern": "key_size"},
+        expected_support=["key_size"],
+    )
+    unit = EvidenceUnit(
+        "ev_2", "local", "config value", "src/A.java", 1, 2,
+        "key_size: 256\nother: 1\n", "lookup_config",
+        supports=["key_size"], confidence=0.7,
+    )
+    good = score_hypothesis(plan, unit=unit, new_evidence=True,
+                            tool_already_used=False)
+    empty = score_hypothesis(plan, unit=None, new_evidence=False,
+                             tool_already_used=False)
+    assert good["feasible"] is True
+    assert good["objectives"]["support"] == 1.0
+    assert good["objectives"]["diversity"] == 1.0
+    assert empty["feasible"] is False
+
+    records = [
+        {"id": "good", "feasible": True,
+         "objectives": {"support": 1.0, "specificity": 1.0,
+                        "diversity": 1.0, "efficiency": 1.0}},
+        {"id": "dominated", "feasible": True,
+         "objectives": {"support": 1.0, "specificity": 0.5,
+                        "diversity": 1.0, "efficiency": 1.0}},
+        {"id": "infeasible", "feasible": False,
+         "objectives": {"support": 1.0, "specificity": 1.0,
+                        "diversity": 1.0, "efficiency": 1.0}},
+    ]
+    assert [r["id"] for r in pareto_front(records)] == ["good"]
+
+
+def test_s0_multi_hypothesis_executes_multiple_paths(tmp_path):
+    repo = _repo(tmp_path)
+    ticket = _ticket()
+    first = json.dumps({
+        "fact": {"primitive": "AES", "mode": "GCM", "curve": None,
+                 "key_size": None},
+        "field_evidence": {"primitive": ["ev_0"], "mode": ["ev_0"]},
+        "gaps": [{"field": "key_size", "gap_type": "missing_value",
+                  "tool": "lookup_config",
+                  "args": {"key_pattern": "key_size|bits"}}],
+    })
+    second = json.dumps({
+        "fact": {"primitive": "AES", "mode": "GCM", "curve": None,
+                 "key_size": 256},
+        "field_evidence": {"primitive": ["ev_0"], "mode": ["ev_0"],
+                            "key_size": ["ev_2", "ev_3", "ev_4"]},
+        "gaps": [],
+    })
+    result = run_s0(
+        ticket, repo, DummyModel([first, second]),
+        max_rounds=2, max_tool_calls=8, max_tasks_per_round=3,
+        multi_hypothesis=True, hypothesis_k=3,
+    )
+    assert result.status == "accepted"
+    assert result.fact["key_size"] == 256
+    assert result.tool_calls >= 2
+    audit = result.hypothesis_audit
+    assert audit["enabled"] is True
+    assert audit["k"] == 3
+    assert audit["rounds"]
+    plans = audit["rounds"][0]["plans"]
+    assert sum(1 for p in plans if p.get("executed")) >= 2
+    assert any(p.get("selected") for p in plans)
+
+
 def test_pqc_numeric_parameter_set_mode():
     from m2agent.s0 import normalize_fact
 

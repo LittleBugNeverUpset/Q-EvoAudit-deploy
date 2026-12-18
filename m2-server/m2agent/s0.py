@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
+from .hypotheses import HypothesisPlan, pareto_front, score_hypothesis
 from .knowledge import KnowledgeBase, KnowledgeEvidence, build_ticket_query
 from .tools import BudgetExceeded, ToolError, Toolbox
 from .usage_policy import (
@@ -297,6 +298,7 @@ class S0Result:
     usage_resolution: Optional[UsageResolution] = None
     knowledge_hints: list[Any] = field(default_factory=list)
     knowledge_audit: dict[str, Any] = field(default_factory=dict)
+    hypothesis_audit: dict[str, Any] = field(default_factory=dict)
 
     def resolution_status(self) -> str:
         if self.status != "accepted":
@@ -318,6 +320,7 @@ class S0Result:
             "evidence": [e.to_dict() for e in self.evidence],
             "knowledge_hints": [e.to_dict() for e in self.knowledge_hints],
             "knowledge_audit": dict(self.knowledge_audit),
+            "hypothesis_audit": dict(self.hypothesis_audit),
             "gaps": [g.to_dict() for g in self.gaps],
             "rounds": self.rounds,
             "tool_calls": self.tool_calls,
@@ -1030,6 +1033,42 @@ _ALTERNATE_TOOLS = {
     "inspect_code_window": ["grep_repo"],
 }
 
+_FIELD_HYPOTHESIS_ORDER = {
+    "usage": [
+        ("find_calls", "usage_callers"),
+        ("inspect_code_window", "usage_window"),
+        ("grep_repo", "usage_context"),
+    ],
+    "key_size": [
+        ("lookup_config", "key_size_config"),
+        ("inspect_code_window", "key_size_window"),
+        ("trace_symbol_def", "key_size_symbol"),
+    ],
+    "curve": [
+        ("inspect_code_window", "curve_window"),
+        ("trace_symbol_def", "curve_symbol"),
+        ("grep_repo", "curve_context"),
+    ],
+    "mode": [
+        ("inspect_code_window", "mode_window"),
+        ("trace_symbol_def", "mode_symbol"),
+        ("grep_repo", "mode_context"),
+    ],
+    "primitive": [
+        ("inspect_code_window", "primitive_window"),
+        ("grep_repo", "primitive_context"),
+        ("find_calls", "primitive_callers"),
+    ],
+}
+
+_FIELD_GREP_PATTERNS = {
+    "key_size": "key_size|keySize|key_bits|bits|KEY.*LEN|MODULUS",
+    "curve": "curve|secp|P-256|P256|LENGTH_EC_FP|ECNamedCurve|ECParameter",
+    "mode": "ML-KEM[-_]?768|ML-DSA[-_]?65|MLKEM|MLDSA|parameter.?set|mode",
+    "primitive": "AES|RSA|ECDSA|HMAC|ML-KEM|ML-DSA",
+    "usage": "sign|verify|encrypt|decrypt|keyagreement|keyAgreement|jwt|jws",
+}
+
 
 def _constant_symbols(text: str, field: str = "", primitive: str = "",
                       limit: int = 2) -> list[str]:
@@ -1065,6 +1104,85 @@ def _alternate_tool(tool: str) -> Optional[str]:
         if candidate in ALLOWED_TOOLS:
             return candidate
     return None
+
+
+def _hypothesis_args(tool: str, gap: EvidenceGap, ticket: Any) -> dict[str, Any]:
+    args = dict(_default_task_args(tool, gap, ticket))
+    if tool == "grep_repo":
+        args["pattern"] = _FIELD_GREP_PATTERNS.get(gap.field, gap.field or "AES|RSA")
+        args["max_hits"] = 20
+    elif tool == "inspect_code_window":
+        args.setdefault("file", _get(ticket, "file"))
+    elif tool == "trace_symbol_def":
+        args.setdefault("from_file", _get(ticket, "file"))
+    return args
+
+
+def _hypothesis_plans_for_gap(
+    gap: EvidenceGap,
+    ticket: Any,
+    evidence: list[Any],
+    *,
+    k: int,
+    prefix: str,
+    gap_task_templates: Any,
+    from_file_required: bool,
+    primitive: Optional[str],
+) -> list[HypothesisPlan]:
+    """Create up to K distinct executable evidence-acquisition plans."""
+    configured = EvidenceGap(
+        field=gap.field, gap_type=gap.gap_type, why=gap.why,
+        tool=gap.tool, args=dict(gap.args or {}),
+    )
+    _configure_gap(configured, ticket, gap_task_templates, from_file_required)
+
+    candidates: list[HypothesisPlan] = []
+    seen: set[str] = set()
+
+    def add(tool: Optional[str], strategy: str, args: Optional[dict[str, Any]] = None) -> None:
+        if not tool or tool not in ALLOWED_TOOLS:
+            return
+        plan_args = dict(args) if args else _hypothesis_args(tool, configured, ticket)
+        if from_file_required and tool == "inspect_code_window":
+            plan_args.setdefault("file", _get(ticket, "file"))
+        elif from_file_required and tool == "trace_symbol_def":
+            plan_args.setdefault("from_file", _get(ticket, "file"))
+        key = json.dumps({"tool": tool, "args": plan_args}, sort_keys=True)
+        if key in seen:
+            return
+        seen.add(key)
+        candidates.append(HypothesisPlan(
+            hypothesis_id=f"{prefix}_h{len(candidates) + 1}",
+            gap_field=gap.field,
+            strategy=strategy,
+            tool=tool,
+            args=plan_args,
+            expected_support=[gap.field],
+            cost_budget=1,
+        ))
+
+    if configured.tool:
+        add(configured.tool, "configured_gap_path", configured.args)
+
+    raw_text = "\n".join(
+        str(getattr(unit, "raw_code", "") or "")
+        for unit in evidence[-4:]
+        if str(getattr(unit, "source_tool", "") or "") != "repo_map"
+    )
+    for symbol in _constant_symbols(raw_text, field=gap.field,
+                                    primitive=primitive or "", limit=1):
+        add("trace_symbol_def", f"trace_constant_{symbol}", {
+            "symbol": symbol,
+            "from_file": _get(ticket, "file"),
+        })
+    for tool, strategy in _FIELD_HYPOTHESIS_ORDER.get(gap.field, []):
+        add(tool, strategy)
+    for tool in _template_tools(gap_task_templates, gap.field):
+        add(tool, f"template_{tool}")
+    for tool in _ALTERNATE_TOOLS.get(configured.tool or "", []):
+        add(tool, f"alternate_{tool}")
+    add("grep_repo", "fallback_grep")
+    return candidates[:max(1, int(k))]
 
 
 def _scope_file_line(args: dict[str, Any], ticket: Any) -> tuple[str, int, int]:
@@ -1209,11 +1327,14 @@ def run_s0(
     trace_constants: bool = False,
     trace_modulus: bool = False,
     trace_recursive_constants: bool = False,
+    multi_hypothesis: bool = False,
+    hypothesis_k: int = 3,
     repository_map: Optional[RepoMap] = None,
     knowledge_base: Optional[KnowledgeBase] = None,
     knowledge_top_k: int = 3,
     knowledge_kind: str = "any",
 ) -> S0Result:
+    hypothesis_k = max(1, min(int(hypothesis_k), 4))
     box = Toolbox(repo_root, max_calls=max_tool_calls,
                   knowledge_base=knowledge_base)
     repo_map = repository_map or RepoMap(repo_root)
@@ -1264,6 +1385,7 @@ def run_s0(
     rounds = 0
     feedback: list[str] = []
     attempted: set[str] = set()
+    hypothesis_rounds: list[dict[str, Any]] = []
     if knowledge_base is not None and knowledge_top_k > 0:
         kb_args = _knowledge_query_args(
             ticket, map_context, preview, seed,
@@ -1292,6 +1414,11 @@ def run_s0(
             usage_resolution=usage_resolution,
             knowledge_hints=list(knowledge_evidence),
             knowledge_audit=knowledge_audit,
+            hypothesis_audit={
+                "enabled": bool(multi_hypothesis),
+                "k": hypothesis_k,
+                "rounds": hypothesis_rounds,
+            },
         )
 
     for rounds in range(1, max_rounds + 1):
@@ -1420,7 +1547,7 @@ def run_s0(
 
         new_units: list[Any] = []
         executed = 0
-        for gap in gaps:
+        for gap_index, gap in enumerate(gaps):
             if executed >= max_tasks_per_round:
                 break
             _configure_gap(gap, ticket, gap_task_templates, from_file_required)
@@ -1463,6 +1590,77 @@ def run_s0(
                 new_units.append(unit)
                 evidence.append(unit)
                 return True
+
+            if multi_hypothesis:
+                remaining_slots = max_tasks_per_round - executed
+                remaining_gaps = len(gaps) - gap_index - 1
+                per_gap_budget = max(1, remaining_slots - remaining_gaps)
+                plan_budget = min(hypothesis_k, remaining_slots, per_gap_budget)
+                plans = _hypothesis_plans_for_gap(
+                    gap, ticket, evidence,
+                    k=plan_budget,
+                    prefix=f"r{rounds}_g{gap_index + 1}",
+                    gap_task_templates=gap_task_templates,
+                    from_file_required=from_file_required,
+                    primitive=fact.get("primitive"),
+                )
+                records: list[dict[str, Any]] = []
+                units_by_hypothesis: dict[str, EvidenceUnit] = {}
+                used_tools: set[str] = set()
+                for plan in plans:
+                    if executed >= max_tasks_per_round:
+                        break
+                    plan_gap = EvidenceGap(
+                        field=gap.field, gap_type=gap.gap_type, why=gap.why,
+                        tool=plan.tool, args=dict(plan.args),
+                    )
+                    before_new = len(new_units)
+                    executed += 1
+                    progressed = _execute(plan_gap)
+                    produced = new_units[before_new:] if len(new_units) > before_new else []
+                    unit = produced[0] if produced and isinstance(produced[0], EvidenceUnit) else None
+                    record = score_hypothesis(
+                        plan,
+                        unit=unit,
+                        new_evidence=bool(unit is not None and progressed),
+                        tool_already_used=plan.tool in used_tools,
+                    )
+                    record["executed"] = True
+                    record["args"] = plan.args
+                    record["expected_support"] = plan.expected_support
+                    record["unit_evidence_id"] = unit.evidence_id if unit is not None else None
+                    records.append(record)
+                    if unit is not None:
+                        units_by_hypothesis[plan.hypothesis_id] = unit
+                        used_tools.add(plan.tool)
+
+                front = pareto_front(records)
+                selected_ids = {record["hypothesis_id"] for record in front}
+                for record in records:
+                    record["selected"] = record["hypothesis_id"] in selected_ids
+                selected_evidence_ids = {
+                    units_by_hypothesis[hid].evidence_id
+                    for hid in selected_ids if hid in units_by_hypothesis
+                }
+                # Pareto selection decides which verified evidence units remain
+                # visible to the next synthesis round.
+                for record in records:
+                    if record.get("selected"):
+                        continue
+                    unit = units_by_hypothesis.get(record["hypothesis_id"])
+                    if unit is None or unit.evidence_id in selected_evidence_ids:
+                        continue
+                    new_units[:] = [u for u in new_units
+                                    if getattr(u, "evidence_id", None) != unit.evidence_id]
+                    evidence[:] = [u for u in evidence
+                                   if getattr(u, "evidence_id", None) != unit.evidence_id]
+                hypothesis_rounds.append({
+                    "round": rounds,
+                    "gap_field": gap.field,
+                    "budget": plan_budget,
+                    "plans": records,
+                })
+                continue
 
             inspect_required = (
                 require_inspect_on_required_gap

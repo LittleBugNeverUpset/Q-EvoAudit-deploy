@@ -1,0 +1,35 @@
+{
+  "candidate_id": "w5_a1_forced_evidence",
+  "layer": "S2",
+  "context": {},
+  "applied": ["w5_a1_forced_evidence"],
+  "config": {
+    "version": "w5-scaffold-v1",
+    "ring0": {
+      "frozen": true,
+      "components": ["evidence_verifier", "nist_matrix", "annotation_protocol", "eval_scripts"]
+    },
+    "S0": {
+      "max_rounds": 4,
+      "max_tool_calls": 8,
+      "max_tasks_per_round": 3,
+      "resynthesis": "from_scratch"
+    },
+    "S1": {"unresolved": "manual_review", "output_protocol": "v7"},
+    "S2": {
+      "from_file_required": true,
+      "retry_alternate_tool": true,
+      "require_inspect_on_required_gap": true,
+      "trace_constants": true,
+      "trace_modulus": false,
+      "trace_recursive_constants": false,
+      "multi_hypothesis": false,
+      "hypothesis_k": 1
+    },
+    "S3": {
+      "require_field_evidence": true,
+      "unresolved_usage": "manual_review",
+      "verifier_mode": "field"
+    }
+  }
+}
