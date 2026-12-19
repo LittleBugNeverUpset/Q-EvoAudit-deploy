@@ -1,0 +1,41 @@
+{
+  "tickets": 1,
+  "outcomes": {
+    "abstain": 1
+  },
+  "usage_resolution": {
+    "unknown": 1
+  },
+  "resolution_status": {
+    "abstain": 1
+  },
+  "knowledge_counts": {
+    "0": 1
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": null,
+  "num_ctx": 8192,
+  "max_tokens": 8192,
+  "think": "enabled",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 3
+  },
+  "knowledge_enabled": false,
+  "errors": [],
+  "elapsed_s": 100.43,
+  "out": "../results/m4_w5_upperbound_deepseek_v4pro_t420006_8192/results.jsonl"
+}

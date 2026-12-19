@@ -11,13 +11,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 from collections import Counter
 from pathlib import Path
 
 from .knowledge import ALLOWED_KINDS, KnowledgeBase, KnowledgeError
-from .models import ModelError, OllamaModel, OpenAICompatModel
+from .models import DeepSeekModel, ModelError, OllamaModel, OpenAICompatModel
 from .s0 import S0_OUTPUT_SCHEMA, run_s0, RepoMap
 
 
@@ -43,9 +44,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tickets", required=True)
     ap.add_argument("--repo-root", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--backend", choices=["ollama", "openai"], default="ollama")
+    ap.add_argument("--backend", choices=["ollama", "openai", "deepseek"], default="ollama")
     ap.add_argument("--base-url", default=None)
-    ap.add_argument("--model", default="qwen2.5-coder:14b")
+    ap.add_argument("--model", default=None)
     ap.add_argument("--constructor-model", default=None,
                     help="optional 7B model for evidence summaries; default deterministic")
     ap.add_argument("--limit", type=int, default=0)
@@ -126,21 +127,40 @@ def main(argv: list[str] | None = None) -> int:
         tickets = tickets[: args.limit]
 
     think_value = None if args.think == "auto" else (args.think == "true")
+    model_name = args.model or (
+        "deepseek-v4-pro" if args.backend == "deepseek" else "qwen2.5-coder:14b"
+    )
     if args.backend == "ollama":
         model = OllamaModel(base_url=args.base_url or "http://localhost:11434",
-                            model=args.model, num_ctx=args.num_ctx,
+                            model=model_name, num_ctx=args.num_ctx,
                             max_tokens=args.max_tokens,
                             format_schema=S0_OUTPUT_SCHEMA, think=think_value)
         constructor = (OllamaModel(base_url=args.base_url or "http://localhost:11434",
                                    model=args.constructor_model, num_ctx=args.num_ctx)
                        if args.constructor_model else None)
-    else:
+    elif args.backend == "openai":
         model = OpenAICompatModel(base_url=args.base_url or "http://localhost:8000/v1",
-                                  model=args.model, max_tokens=args.max_tokens,
+                                  model=model_name, max_tokens=args.max_tokens,
                                   format_schema=S0_OUTPUT_SCHEMA)
         constructor = (OpenAICompatModel(base_url=args.base_url or "http://localhost:8000/v1",
                                          model=args.constructor_model)
                        if args.constructor_model else None)
+    else:
+        model = DeepSeekModel(
+            base_url=args.base_url or "https://api.deepseek.com",
+            model=model_name,
+            max_tokens=args.max_tokens,
+            timeout=int(os.environ.get("DEEPSEEK_TIMEOUT", "180")),
+        )
+        constructor = (
+            DeepSeekModel(
+                base_url=args.base_url or "https://api.deepseek.com",
+                model=args.constructor_model,
+                max_tokens=args.max_tokens,
+                timeout=int(os.environ.get("DEEPSEEK_TIMEOUT", "180")),
+            )
+            if args.constructor_model else None
+        )
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -212,7 +232,8 @@ def main(argv: list[str] | None = None) -> int:
                "scaffold_config": args.scaffold_config,
                "num_ctx": args.num_ctx,
                "max_tokens": args.max_tokens,
-               "think": args.think,
+               "think": (os.environ.get("DEEPSEEK_THINKING", "enabled")
+                         if args.backend == "deepseek" else args.think),
                "loop_config": {"max_rounds": max_rounds,
                                "max_tool_calls": max_tool_calls,
                                "max_tasks_per_round": max_tasks,

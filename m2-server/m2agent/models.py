@@ -137,6 +137,102 @@ class OpenAICompatModel:
             raise ModelError(f"unexpected response shape from {url}: {exc}") from exc
 
 
+class DeepSeekModel:
+    """DeepSeek API backend using its OpenAI-compatible chat endpoint.
+
+    The API key is read from ``DEEPSEEK_API_KEY`` unless passed explicitly and
+    is never included in metadata or logs. DeepSeek supports JSON object output
+    and optional thinking/reasoning controls.
+    """
+
+    def __init__(
+        self,
+        base_url: str = "https://api.deepseek.com",
+        model: str = "deepseek-v4-pro",
+        *,
+        api_key: Optional[str] = None,
+        temperature: float = 0.0,
+        max_tokens: int = 4096,
+        timeout: int = 180,
+        thinking: Optional[str] = None,
+        reasoning_effort: Optional[str] = None,
+        model_hash: Optional[str] = None,
+    ) -> None:
+        key = api_key or os.environ.get("DEEPSEEK_API_KEY")
+        if not key:
+            raise ModelError("DEEPSEEK_API_KEY is not set")
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.api_key = key
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.timeout = timeout
+        self.thinking = (
+            thinking if thinking is not None
+            else os.environ.get("DEEPSEEK_THINKING", "enabled")
+        ).strip().lower()
+        self.reasoning_effort = (
+            reasoning_effort if reasoning_effort is not None
+            else os.environ.get("DEEPSEEK_REASONING_EFFORT", "high")
+        ).strip().lower()
+        self.info = _model_info(
+            model, "deepseek",
+            model_hash=model_hash or f"deepseek-api:{model}", quant="api",
+        )
+
+    def _body(self, messages: list[dict[str, str]]) -> dict:
+        body: dict = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+            "stream": False,
+            "response_format": {"type": "json_object"},
+        }
+        if self.thinking and self.thinking not in {"none", "off", "disabled"}:
+            body["thinking"] = {"type": self.thinking}
+        if self.reasoning_effort:
+            body["reasoning_effort"] = self.reasoning_effort
+        return body
+
+    def generate(self, messages: list[dict[str, str]]) -> str:
+        import urllib.error
+        import urllib.request
+
+        url = f"{self.base_url}/chat/completions"
+        payload = json.dumps(self._body(messages), ensure_ascii=False).encode("utf-8")
+        request = urllib.request.Request(
+            url,
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace")[:500]
+            raise ModelError(f"{exc.code} from {url}: {detail}") from exc
+        except Exception as exc:
+            raise ModelError(f"request to {url} failed: {exc}") from exc
+        try:
+            choice = data["choices"][0]
+            message = choice["message"]
+            content = message["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ModelError(f"unexpected response shape from {url}: {exc}") from exc
+        if not isinstance(content, str) or not content.strip():
+            reasoning = message.get("reasoning_content") or ""
+            raise ModelError(
+                f"empty content from {url}: finish_reason={choice.get('finish_reason')!r}, "
+                f"reasoning_chars={len(reasoning)}, message_keys={sorted(message)}"
+            )
+        return content
+
+
 class OllamaModel:
     """Ollama `/api/chat` with JSON mode."""
 

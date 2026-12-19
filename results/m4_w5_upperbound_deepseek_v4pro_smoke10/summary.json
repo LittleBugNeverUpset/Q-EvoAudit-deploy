@@ -1,0 +1,51 @@
+{
+  "tickets": 10,
+  "outcomes": {
+    "accepted": 7,
+    "abstain": 2,
+    "error": 1
+  },
+  "usage_resolution": {
+    "policy": 6,
+    "test_rule": 2,
+    "unknown": 1
+  },
+  "resolution_status": {
+    "resolved": 7,
+    "abstain": 2
+  },
+  "knowledge_counts": {
+    "0": 9
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": null,
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "think": "enabled",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 3
+  },
+  "knowledge_enabled": false,
+  "errors": [
+    {
+      "ticket_id": "T-2026-420006",
+      "error": "empty content from https://api.deepseek.com/chat/completions"
+    }
+  ],
+  "elapsed_s": 378.27,
+  "out": "../results/m4_w5_upperbound_deepseek_v4pro_smoke10/results.jsonl"
+}

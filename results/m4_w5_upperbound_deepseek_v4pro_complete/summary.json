@@ -1,0 +1,23 @@
+{
+  "tickets": 120,
+  "outcomes": {
+    "accepted": 95,
+    "abstain": 25
+  },
+  "resolution_status": {
+    "resolved": 79,
+    "abstain": 25,
+    "manual_review": 16
+  },
+  "usage_resolution": {
+    "policy": 67,
+    "unknown": 35,
+    "test_rule": 18
+  },
+  "errors": [],
+  "merged_from": [
+    "deploy/results/m4_w5_upperbound_deepseek_v4pro/results.jsonl",
+    "deploy/results/m4_w5_upperbound_deepseek_v4pro_retry2/results.jsonl"
+  ],
+  "retry_max_tokens": 16384
+}
