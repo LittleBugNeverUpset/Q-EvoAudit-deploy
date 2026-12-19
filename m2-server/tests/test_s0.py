@@ -995,3 +995,57 @@ def test_s0_evidence_v2_keeps_complete_fact_when_model_abstains_after_trace(tmp_
     assert result.fact["usage"] == "Unknown"
     assert result.tool_calls == 1
     assert "caller does not reveal key agreement" in (result.reason or "")
+
+
+def test_s0_evidence_v2_reresolves_after_last_round_tool_evidence(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "A.java").write_text(
+        "class A {\n"
+        "  void helper() throws Exception {\n"
+        '    KeyPairGenerator kg = KeyPairGenerator.getInstance("EC");\n'
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (repo / "src" / "B.java").write_text(
+        "class B {\n"
+        "  void use() throws Exception {\n"
+        "    new A().helper();\n"
+        '    Signature sig = Signature.getInstance("SHA256withECDSA");\n'
+        "    sig.initSign(privateKey);\n"
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    ticket = _ticket()
+    ticket.update({
+        "file": "src/A.java",
+        "line": 3,
+        "candidate": {
+            "primitive": "ECDSA", "call": "KeyPairGenerator.getInstance",
+            "unresolved_slots": ["usage"], "literal_params": {},
+        },
+    })
+    response = json.dumps({
+        "fact": {"primitive": "ECDSA", "mode": None, "curve": "P-256",
+                 "key_size": None},
+        "usage_candidates": [{
+            "usage": "Authentication_Signature",
+            "evidence_ids": ["ev_0"], "confidence": 0.7,
+        }],
+        "field_evidence": {"primitive": ["ev_0"], "curve": ["ev_0"]},
+        "gaps": [],
+    })
+    result = run_s0(
+        ticket, repo, DummyModel([response, response]),
+        usage_resolver="evidence_v2", max_usage_gaps=1,
+        max_rounds=2, max_tool_calls=2, max_tasks_per_round=1,
+    )
+    assert result.status == "accepted"
+    assert result.resolution_status() == "resolved"
+    assert result.fact["usage"] == "Authentication_Signature"
+    assert result.usage_resolution is not None
+    assert result.usage_resolution.method == "evidence_v2_direct"
+    assert result.rounds == 2
+    assert result.tool_calls == 2

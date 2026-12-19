@@ -1823,6 +1823,30 @@ def run_s0(
                 return _result("accepted", "usage evidence could not be extended")
             return _result("abstain", "no new evidence could be collected")
 
+        # Tool execution can add the decisive usage evidence in the last
+        # allowed round. Re-run the deterministic usage gate immediately so a
+        # fresh evidence unit is not ignored until a model re-synthesis that may
+        # never happen.
+        if (new_units
+                and usage_resolver == "evidence_v2"
+                and not _is_l4(ticket)):
+            usage_decision = resolve_usage_evidence(
+                ticket, fact, usage_candidates, evidence,
+                map_context=map_context,
+                knowledge_evidence=knowledge_evidence,
+                recall_threshold=usage_recall_threshold,
+            )
+            usage_resolution = usage_decision.resolution
+            usage_audit = usage_decision.to_audit()
+            fact["usage"] = usage_resolution.value or "Unknown"
+            crypto_complete = (
+                fact.get("primitive") not in {None, "UNKNOWN"}
+                and not plan_required_gaps(fact, ticket)
+            )
+            if usage_decision.status == "resolved" and crypto_complete:
+                gaps.clear()
+                return _result("accepted", None)
+
     if (usage_resolver == "evidence_v2"
             and not plan_required_gaps(fact, ticket)
             and any(fact.get(f) is not None for f in CRYPTO_FIELDS)):
