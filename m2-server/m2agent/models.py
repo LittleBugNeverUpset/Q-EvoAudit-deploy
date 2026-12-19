@@ -1,14 +1,19 @@
 """Model adapters for local inference servers.
 
 The runner only needs `info: ModelInfo` and `generate(messages) -> str`.
-Two backends are provided:
+Three backends are provided:
 
 * `OpenAICompatModel` — vLLM / llama.cpp server / any OpenAI-compatible endpoint
   (`POST {base_url}/chat/completions`).
 * `OllamaModel` — `POST {base_url}/api/chat` with `format="json"`.
+* `DeepSeekModel` — hosted DeepSeek API (`POST {base_url}/chat/completions`),
+  reading `DEEPSEEK_API_KEY` from the environment. Prompts sent to this backend
+  leave the local machine; use it only with public/synthetic data or explicit
+  authorization.
 
-Both keep code on the local network; nothing is sent to a hosted API unless you
-point `--base-url` at one yourself.
+The OpenAI-compatible and Ollama adapters keep traffic wherever their configured
+base URL points; they send nothing to a hosted API unless you point `--base-url`
+at one yourself.
 """
 
 from __future__ import annotations
