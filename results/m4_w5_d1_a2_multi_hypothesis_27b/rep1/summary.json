@@ -1,0 +1,47 @@
+{
+  "tickets": 120,
+  "outcomes": {
+    "accepted": 89,
+    "abstain": 31
+  },
+  "usage_resolution": {
+    "policy": 69,
+    "unknown": 29,
+    "test_rule": 18,
+    "none": 4
+  },
+  "resolution_status": {
+    "resolved": 77,
+    "abstain": 31,
+    "manual_review": 12
+  },
+  "knowledge_counts": {
+    "0": 120
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/a2_multi_hypothesis.json",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "think": "auto",
+  "loop_config": {
+    "max_rounds": 4,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 3,
+    "from_file_required": true,
+    "retry_alternate_tool": true,
+    "require_inspect_on_required_gap": true,
+    "trace_constants": true,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": true,
+    "hypothesis_k": 3
+  },
+  "knowledge_enabled": false,
+  "errors": [],
+  "elapsed_s": 8019.75,
+  "out": "../results/m4_w5_d1_a2_multi_hypothesis_27b/rep1/results.jsonl"
+}
