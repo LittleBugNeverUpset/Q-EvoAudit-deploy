@@ -52,3 +52,13 @@ def test_u2_usage_evidence_config_is_a0_plus_two_gate_resolver():
     assert u2["S3"]["usage_resolver"] == "evidence_v2"
     assert u2["S3"]["usage_recall_threshold"] == 0.10
     assert u2["S3"]["max_usage_gaps"] == 2
+
+
+def test_u2_1_direct_evidence_config_reuses_the_two_gate_with_new_id():
+    u2 = _config("u2_usage_evidence.json")
+    u21 = _config("u2_1_direct_evidence.json")
+
+    assert u21["S0"] == u2["S0"]
+    assert u21["S1"] == u2["S1"]
+    assert u21["S2"] == u2["S2"]
+    assert u21["S3"] == u2["S3"]

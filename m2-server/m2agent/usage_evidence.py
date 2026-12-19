@@ -125,10 +125,37 @@ def _matches(patterns: Iterable[str], text: str) -> bool:
 
 
 _TOKEN_SIGNING_PATTERNS = (
-    r"\b(?:jwt|jws|jsonwebtoken|pyjwt|jjwt)\s*\.\s*(?:encode|sign|create|serialize)\s*\(",
+    r"\b(?:jwt|jws|jsonwebtoken|pyjwt|jjwt)\s*\.\s*(?:encode|decode|sign|verify|create|serialize)\s*\(",
     r"\bjwt\s*\.\s*create\s*\(",
     r"\bsignedjwt\s*\(",
     r"\b(?:signjwt|createjwt)\s*\(",
+    r"\bjwts\s*\.\s*(?:builder|parser)\s*\(",
+    r"\b(?:jwtbuilder|defaultjwtbuilder|jwtparser|defaultjwtparser)\b",
+    r"\bresolve(?:r|rs|ing)?signingkey\s*\(",
+    r"\bsigningkeyresolver(?:adapter)?\b",
+    r"\bhmacsha(?:256|384|512)?keyfor\s*\(",
+    r"\bjwts\s*\.\s*sig\b",
+    r"\bsignwith\s*\([^;\n]{0,160}\b(?:jwtbuilder|jwts|signaturealgorithm|securedigestalgorithm)\b",
+    r"\bverifywith\s*\([^;\n]{0,160}\b(?:jwtbuilder|jwts|signaturealgorithm|securedigestalgorithm)\b",
+)
+
+_JWT_LIBRARY_CONTEXT_RE = re.compile(
+    r"(?:io\.jsonwebtoken\.|com\.nimbusds\.(?:jwt|jws|jose)\.|"
+    r"org\.jose4j\.(?:jwt|jws)\.|jwt\.algorithms|"
+    r"\bjose\.(?:backends|constants|exceptions|jws|jwt|utils)\b)",
+    re.I,
+)
+
+_JWT_OPERATION_PATTERNS = (
+    r"\bhmac\b",
+    r"\bsecretkeyspec\b",
+    r"\bmac\s*\.\s*getinstance\b",
+    r"\bsignature\s*\.\s*getinstance\b",
+    r"\bsignwith\s*\(",
+    r"\bverifywith\s*\(",
+    r"\brfc\s*7518\b",
+    r"\bjwts\b",
+    r"\bjwtbuilder\b",
 )
 
 _SIGNATURE_PATTERNS = (
@@ -136,23 +163,48 @@ _SIGNATURE_PATTERNS = (
     r"\.\s*initsign\s*\(",
     r"\.\s*initverify\s*\(",
     r"\b(?:signer|signature)\s*\.\s*(?:sign|verify)\s*\(",
-    r"\b(?:mldsa|mldsa65|mldsa87|ed25519|ed448|ecdsa|dsa)\w*\s*\.\s*(?:sign|verify)\s*\(",
+    r"(?:mldsa|mldsa65|mldsa87|ml_dsa|ed25519|ed448|ecdsa|dsa|rsa)\w*(?:[^;\n]{0,160})\.\s*(?:sign|verify)\s*\(",
+    r"\b(?:mldsa\w*|ml_dsa\w*)_(?:sign|verify)\b",
+    r"\beddsa[_-]?25519\w*_(?:sign|verify)\b",
     r"\b(?:private_key|privkey|privatekey)\s*\.\s*sign\s*\(",
     r"\b(?:public_key|pubkey|publickey)\s*\.\s*verify\s*\(",
     r"\b(?:ecdsa_sign|dsa_sign|ed25519_sign|fido_sign)\b",
 )
+
+_SINGLE_PURPOSE_SIGNATURE_PATTERNS: dict[str, tuple[str, ...]] = {
+    "DSA": (
+        r"\bdsa(?:private|public)key\b",
+        r"(?:keypairgenerator|keyfactory|signature)\s*\.\s*getinstance\s*\([^)]*[\"'][^\"']*dsa[^\"']*[\"']",
+        r"\bdsa[_-]?(?:keygen|generate|sign|verify)\b",
+    ),
+    "Ed25519": (
+        r"\bed25519(?:private|public)?key\b",
+        r"\beddsa[_-]?25519\b",
+    ),
+    "Ed448": (
+        r"\bed448(?:private|public)?key\b",
+        r"\beddsa[_-]?448\b",
+    ),
+    "ML-DSA": (
+        r"\b(?:mldsa|ml_dsa)\w*\b",
+    ),
+    "SLH-DSA": (
+        r"\b(?:slhdsa|slh_dsa)\w*\b",
+    ),
+}
 
 _KEY_EXCHANGE_PATTERNS = (
     r"\bkeyagreement\s*\.\s*getinstance\s*\(",
     r"\.\s*dophase\s*\(",
     r"\.\s*generatesecret\s*\(",
     r"\bcompute(?:sharedsecret|_shared_secret)\b",
-    r"\bx25519privatekey\s*\.\s*exchange\s*\(",
+    r"(?:x25519|x448)\w*(?:[^;\n]{0,160})\.\s*(?:generate|keygen|exchange|shared_secret)\s*\(",
+    r"(?:x25519|x448)\w*_(?:keygen|generate|exchange|shared_secret)\b",
 )
 
 _KEM_PATTERNS = (
     r"\.\s*(?:encapsulate|decapsulate)\s*\(",
-    r"\b(?:mlkem|ml-kem|kyber)\w*\s*\.\s*(?:encapsulate|decapsulate)\b",
+    r"\b(?:ml_?kem|mlkem|kyber)\w*(?:_|\.)\s*(?:encaps|encapsulate|decaps|decapsulate|keygen|keypair)\b",
 )
 
 _PASSWORD_PATTERNS = (
@@ -219,7 +271,12 @@ _CONTEXTUAL_HINTS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _direct_usages_for_unit(unit: Any, primitive: str, ticket: Any = None) -> set[str]:
+def _direct_usages_for_unit(
+    unit: Any,
+    primitive: str,
+    ticket: Any = None,
+    map_context: dict[str, Any] | None = None,
+) -> set[str]:
     source_tool = str(_get(unit, "source_tool", "") or "")
     kind = str(_get(unit, "kind", "") or "")
     if kind == "knowledge" or source_tool in {
@@ -230,16 +287,62 @@ def _direct_usages_for_unit(unit: Any, primitive: str, ticket: Any = None) -> se
         return set()
 
     usages: set[str] = set()
+    signature_primitive = primitive in SIGNATURE_PRIMITIVES or primitive == "HMAC"
     token_signing = _matches(_TOKEN_SIGNING_PATTERNS, text)
     if not token_signing and "jwts" in text and "signwith" in text:
         token_signing = True
-    signature_primitive = primitive in SIGNATURE_PRIMITIVES or primitive == "HMAC"
+
+    unit_file = str(_get(unit, "file_path", "") or "")
+    ticket_file = str(_get(ticket, "file", "") or "") if ticket is not None else ""
+    context_text = ""
+    if (signature_primitive
+            and unit_file
+            and unit_file == ticket_file
+            and isinstance(map_context, dict)):
+        context_parts = []
+        for key in ("imports", "classes"):
+            value = map_context.get(key) or []
+            if isinstance(value, str):
+                context_parts.append(value)
+            else:
+                context_parts.extend(str(item) for item in value)
+        context_text = "\n".join(context_parts).lower()
+
+    if (not token_signing
+            and signature_primitive
+            and context_text
+            and _JWT_LIBRARY_CONTEXT_RE.search(context_text)
+            and _matches(_JWT_OPERATION_PATTERNS, text)):
+        token_signing = True
+    if (not token_signing
+            and signature_primitive
+            and re.search(r"rfc\s*7518|\bjwa\b", text, re.I)
+            and re.search(r"\bhmac\b|\bsecretkeyspec\b", text, re.I)
+            and re.search(r"\b(?:sign|verify)\b|def\s+sign|def\s+verify", text, re.I)):
+        token_signing = True
+    if (not token_signing
+            and signature_primitive
+            and re.search(r"\b(?:jwkerror|jwk_dict|jsonwebkey|process_jwk)\b", text, re.I)
+            and re.search(r"\bhmac\b", text, re.I)
+            and re.search(r"\b(?:sign|verify)\b|def\s+sign|def\s+verify", text, re.I)):
+        token_signing = True
     if token_signing and signature_primitive:
         usages.add("Token_Signing")
 
-    if (not token_signing and primitive in SIGNATURE_PRIMITIVES
-            and _matches(_SIGNATURE_PATTERNS, text)):
+    single_purpose_signature = False
+    if primitive in _SINGLE_PURPOSE_SIGNATURE_PATTERNS:
+        single_purpose_signature = _matches(
+            _SINGLE_PURPOSE_SIGNATURE_PATTERNS[primitive], text)
+    if (not token_signing
+            and primitive in SIGNATURE_PRIMITIVES
+            and (_matches(_SIGNATURE_PATTERNS, text) or single_purpose_signature)):
         usages.add("Authentication_Signature")
+
+    if (primitive in HASH_PRIMITIVES or primitive == "HMAC"):
+        rfc_text = f"{text}\n{unit_file.lower()}"
+        if (re.search(r"rfc[\s_-]?6979", rfc_text, re.I)
+                and re.search(r"\bhmac\b", text, re.I)):
+            usages.add("Authentication_Signature")
 
     key_exchange = (
         _matches(_KEY_EXCHANGE_PATTERNS, text)
@@ -387,6 +490,21 @@ def resolve_usage_evidence(
     threshold = max(0.0, min(1.0, float(recall_threshold)))
     primitive = str(_get(fact, "primitive", "") or "")
     source_units = _source_evidence(evidence)
+    helper_symbol = _helper_symbol(ticket, map_context)
+    ticket_file = str(_get(ticket, "file", "") or "")
+    filtered_units: list[Any] = []
+    for unit in source_units:
+        source_tool = str(_get(unit, "source_tool", "") or "")
+        unit_file = str(_get(unit, "file_path", "") or "")
+        if not helper_symbol:
+            if source_tool == "find_calls":
+                continue
+            if (source_tool == "inspect_code_window"
+                    and unit_file
+                    and unit_file != ticket_file):
+                continue
+        filtered_units.append(unit)
+    source_units = filtered_units
     by_id = {
         str(_get(unit, "evidence_id", "") or ""): unit
         for unit in source_units
@@ -399,7 +517,8 @@ def resolve_usage_evidence(
         eid = str(_get(unit, "evidence_id", "") or "")
         if not eid:
             continue
-        for usage in _direct_usages_for_unit(unit, primitive, ticket=ticket):
+        for usage in _direct_usages_for_unit(
+                unit, primitive, ticket=ticket, map_context=map_context):
             direct_by_usage.setdefault(usage, [])
             if eid not in direct_by_usage[usage]:
                 direct_by_usage[usage].append(eid)
@@ -674,6 +793,10 @@ def resolve_usage_evidence(
 _GENERIC_HELPER_NAMES = {
     "getinstance", "init", "update", "dofinal", "dophase", "encrypt",
     "decrypt", "sign", "verify", "generate", "get", "set", "run",
+    "build", "buildkey", "secretkeyspec", "keypair", "keypairgenerator",
+    "keyfactory", "signature", "cipher", "mac", "messagedigest",
+    "keyagreement", "secretkey", "publickey", "privatekey", "keys",
+    "generatekey", "generatekeypair", "len",
     "return", "if", "else", "for", "while", "try", "catch", "switch",
     "case", "throw", "new", "class", "interface", "enum", "public",
     "private", "protected", "static", "final", "void", "int", "long",

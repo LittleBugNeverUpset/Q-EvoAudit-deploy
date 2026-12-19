@@ -450,3 +450,190 @@ def test_language_keywords_are_not_used_as_usage_helper_symbols():
         not (item["tool"] == "find_calls" and item["args"].get("symbol") == "return")
         for item in followups
     )
+
+
+def test_chained_mldsa_sign_and_verify_are_direct_signature_evidence():
+    evidence = [_unit(
+        "ev_0",
+        "return mldsa.MLDSA65PrivateKey.from_seed_bytes(seed).sign(message)",
+        file="src/pq.py",
+    )]
+    decision = resolve_usage_evidence(
+        _ticket(file="src/pq.py", call="mldsa.MLDSA65PrivateKey.from_seed_bytes(seed).sign"),
+        {"primitive": "ML-DSA"},
+        [UsageCandidate("Authentication_Signature", ["ev_0"], 0.8)],
+        evidence,
+    )
+    assert decision.status == "resolved"
+    assert decision.value == "Authentication_Signature"
+    assert decision.direct_support == {"Authentication_Signature": ["ev_0"]}
+
+
+def test_x25519_chain_and_keygen_are_direct_key_exchange_evidence():
+    for raw, call in (
+        ("_x25519.X25519PrivateKey.from_private_bytes(sk).exchange(pk)",
+         "_x25519.X25519PrivateKey.from_private_bytes(sk).exchange"),
+        ("private_key = x25519.X25519PrivateKey.generate()",
+         "x25519.X25519PrivateKey.generate"),
+    ):
+        decision = resolve_usage_evidence(
+            _ticket(file="src/x.py", call=call),
+            {"primitive": "X25519"},
+            [UsageCandidate("Key_Exchange", ["ev_0"], 0.8)],
+            [_unit("ev_0", raw, file="src/x.py")],
+        )
+        assert decision.status == "resolved"
+        assert decision.value == "Key_Exchange"
+
+
+def test_single_purpose_signature_algorithms_supply_direct_evidence():
+    cases = (
+        ("Ed25519", "ed25519.Ed25519PrivateKey.generate()"),
+        ("DSA", 'KeyFactory.getInstance("DSA")'),
+    )
+    for primitive, raw in cases:
+        decision = resolve_usage_evidence(
+            _ticket(file="src/A.java", call="getInstance"),
+            {"primitive": primitive},
+            [UsageCandidate("Authentication_Signature", ["ev_0"], 0.6)],
+            [_unit("ev_0", raw, file="src/A.java", tool="preview",
+                   start=1, end=30)],
+        )
+        assert decision.status == "resolved"
+        assert decision.value == "Authentication_Signature"
+
+
+def test_ml_kem_function_name_is_direct_key_exchange_evidence():
+    decision = resolve_usage_evidence(
+        _ticket(file="src/backend.py", call="_BACKEND.ml_kem_encaps"),
+        {"primitive": "ML-KEM"},
+        [UsageCandidate("Key_Exchange", ["ev_0"], 0.8)],
+        [_unit("ev_0", "return _BACKEND.ml_kem_encaps(pk)", file="src/backend.py")],
+    )
+    assert decision.status == "resolved"
+    assert decision.value == "Key_Exchange"
+
+
+def test_jwt_library_api_and_import_context_are_direct_token_evidence():
+    ticket = _ticket(file="src/Keys.java", call="SecretKeySpec")
+    evidence = [_unit(
+        "ev_0",
+        'return new SecretKeySpec(bytes, "HmacSHA256");',
+        file="src/Keys.java",
+    )]
+    decision = resolve_usage_evidence(
+        ticket,
+        {"primitive": "HMAC"},
+        [UsageCandidate("Token_Signing", ["ev_0"], 0.7)],
+        evidence,
+        map_context={
+            "imports": ["import io.jsonwebtoken.Jwts;"],
+            "classes": ["Keys"],
+        },
+    )
+    assert decision.status == "resolved"
+    assert decision.value == "Token_Signing"
+
+
+def test_explicit_resolve_signing_key_is_direct_token_evidence():
+    decision = resolve_usage_evidence(
+        _ticket(file="src/SigningKeyResolverAdapter.java", call="SecretKeySpec"),
+        {"primitive": "HMAC"},
+        [UsageCandidate("Token_Signing", ["ev_0"], 0.7)],
+        [_unit(
+            "ev_0",
+            "Key resolveSigningKey(JwsHeader header, Claims claims) {",
+            file="src/SigningKeyResolverAdapter.java",
+        )],
+    )
+    assert decision.status == "resolved"
+    assert decision.value == "Token_Signing"
+
+
+def test_rfc7518_hmac_sign_is_direct_token_evidence():
+    decision = resolve_usage_evidence(
+        _ticket(file="jwt/algorithms.py", call="hmac.new"),
+        {"primitive": "HMAC"},
+        [UsageCandidate("Token_Signing", ["ev_0"], 0.6)],
+        [_unit(
+            "ev_0",
+            "See RFC 7518 Section 3.2.\n"
+            "def sign(self, msg, key):\n"
+            "    return hmac.new(key, msg, self.hash_alg).digest()",
+            file="jwt/algorithms.py",
+        )],
+    )
+    assert decision.status == "resolved"
+    assert decision.value == "Token_Signing"
+
+
+def test_python_jose_jwk_hmac_is_direct_token_evidence():
+    ticket = _ticket(file="jose/backends/native.py", call="hmac.new")
+    decision = resolve_usage_evidence(
+        ticket,
+        {"primitive": "HMAC"},
+        [UsageCandidate("Token_Signing", ["ev_0"], 0.7)],
+        [_unit(
+            "ev_0",
+            "def sign(self, msg):\n"
+            "    return hmac.new(self.prepared_key, msg, self._hash_alg).digest()",
+            file="jose/backends/native.py",
+        )],
+        map_context={
+            "imports": ["from jose.exceptions import JWKError"],
+            "classes": ["HMACKey"],
+        },
+    )
+    assert decision.status == "resolved"
+    assert decision.value == "Token_Signing"
+
+
+def test_rfc6979_hmac_is_direct_authentication_evidence():
+    decision = resolve_usage_evidence(
+        _ticket(file="src/ecdsa/rfc6979.py", call="hmac.new"),
+        {"primitive": "HMAC"},
+        [UsageCandidate("Authentication_Signature", ["ev_0"], 0.6)],
+        [_unit(
+            "ev_0",
+            "v = hmac.new(k, v, hash_func).digest()",
+            file="src/ecdsa/rfc6979.py",
+        )],
+    )
+    assert decision.status == "resolved"
+    assert decision.value == "Authentication_Signature"
+
+
+def test_generic_secret_key_builder_does_not_use_unrelated_jwt_caller():
+    ticket = _ticket(file="src/RandomSecretKeyBuilder.java", call="SecretKeySpec")
+    preview = _unit(
+        "ev_0",
+        'return new SecretKeySpec(bytes, this.JCA_NAME);',
+        file="src/RandomSecretKeyBuilder.java",
+    )
+    foreign_inspect = _unit(
+        "ev_1",
+        "Key resolveSigningKey(JwsHeader header, Claims claims) {",
+        tool="inspect_code_window",
+        file="src/SigningKeyResolverAdapter.java",
+    )
+    decision = resolve_usage_evidence(
+        ticket,
+        {"primitive": "HMAC"},
+        [UsageCandidate("Token_Signing", ["ev_0"], 0.9)],
+        [preview, foreign_inspect],
+        map_context={"enclosing_scope": "build", "imports": [], "classes": []},
+    )
+    assert decision.status != "resolved"
+    assert decision.value is None
+
+
+def test_multipurpose_ecdsa_keygen_is_not_direct_signature_evidence():
+    decision = resolve_usage_evidence(
+        _ticket(file="src/ecdsa.py", call="ec.generate_private_key"),
+        {"primitive": "ECDSA"},
+        [UsageCandidate("Authentication_Signature", ["ev_0"], 0.9)],
+        [_unit("ev_0", "return ec.generate_private_key(ec.SECP256R1())",
+               file="src/ecdsa.py")],
+    )
+    assert decision.status != "resolved"
+    assert decision.value is None
