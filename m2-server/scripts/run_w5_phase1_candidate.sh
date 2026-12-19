@@ -14,6 +14,31 @@ TICKETS=${TICKETS:-data/tickets_w4_power120.jsonl}
 REPS=${REPS:-2}
 BASE_URL=${BASE_URL:-http://localhost:11434}
 
+# The frozen W5 protocol uses think=auto for 14B and think=false for 27B.
+if [ -z "${THINK:-}" ]; then
+  case "$MODEL" in
+    *27B*|*27b*) THINK=false ;;
+    *) THINK=auto ;;
+  esac
+fi
+case "$MODEL" in
+  *27B*|*27b*)
+    if [ "$THINK" != "false" ]; then
+      echo "ERROR: 27B W5 runs require THINK=false (got $THINK)" >&2
+      exit 1
+    fi
+    ;;
+  *)
+    if [ "$THINK" != "auto" ]; then
+      echo "ERROR: 14B W5 runs require THINK=auto (got $THINK)" >&2
+      exit 1
+    fi
+    ;;
+esac
+export THINK
+
+echo "== model=$MODEL think=$THINK config=$CONFIG"
+
 CONFIG="$CONFIG" \
 TICKETS="$TICKETS" \
 RUN_BASE="$RUN_BASE" \
