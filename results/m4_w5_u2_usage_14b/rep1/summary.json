@@ -1,0 +1,56 @@
+{
+  "tickets": 120,
+  "outcomes": {
+    "accepted": 89,
+    "abstain": 31
+  },
+  "usage_resolution": {
+    "evidence_v2_ambiguous": 28,
+    "test_rule": 18,
+    "evidence_v2_insufficient": 49,
+    "evidence_v2_direct": 8,
+    "unknown": 17
+  },
+  "resolution_status": {
+    "manual_review": 73,
+    "resolved": 16,
+    "abstain": 31
+  },
+  "knowledge_counts": {
+    "0": 120
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_usage_evidence.json",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "think": "auto",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2
+  },
+  "knowledge_enabled": false,
+  "errors": [],
+  "elapsed_s": 868.05,
+  "out": "../results/m4_w5_u2_usage_14b/rep1/results.jsonl",
+  "usage_audit_status": {
+    "ambiguous": 28,
+    "resolved": 26,
+    "insufficient": 66
+  }
+}
