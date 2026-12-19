@@ -674,20 +674,37 @@ def resolve_usage_evidence(
 _GENERIC_HELPER_NAMES = {
     "getinstance", "init", "update", "dofinal", "dophase", "encrypt",
     "decrypt", "sign", "verify", "generate", "get", "set", "run",
+    "return", "if", "else", "for", "while", "try", "catch", "switch",
+    "case", "throw", "new", "class", "interface", "enum", "public",
+    "private", "protected", "static", "final", "void", "int", "long",
+    "byte", "boolean", "string", "object", "this", "self", "super",
+    "import", "package", "null", "true", "false",
 }
+
+_HELPER_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _valid_helper(value: str) -> str:
+    value = str(value or "").strip()
+    if not value or not _HELPER_IDENTIFIER.match(value):
+        return ""
+    if value.lower() in _GENERIC_HELPER_NAMES:
+        return ""
+    return value
 
 
 def _helper_symbol(ticket: Any, map_context: dict[str, Any] | None) -> str:
     scope = ""
     if isinstance(map_context, dict):
-        scope = str(map_context.get("enclosing_scope") or "").strip()
-    if scope and scope.lower() not in _GENERIC_HELPER_NAMES:
+        scope = _valid_helper(str(map_context.get("enclosing_scope") or ""))
+    if scope:
         return scope
     candidate = _get(ticket, "candidate", {}) or {}
     call = str(_get(candidate, "call", "") or "").strip()
     if call:
         tail = re.split(r"[.!#]", call)[-1].split("(")[0].strip()
-        if tail and tail.lower() not in _GENERIC_HELPER_NAMES:
+        tail = _valid_helper(tail)
+        if tail:
             return tail
     return ""
 

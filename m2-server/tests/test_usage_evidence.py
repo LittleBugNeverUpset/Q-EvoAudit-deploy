@@ -430,3 +430,23 @@ def test_inspect_window_coverage_uses_focus_line():
         and item["args"]["line"] == 20
         for item in followups
     )
+
+
+def test_language_keywords_are_not_used_as_usage_helper_symbols():
+    ticket = _ticket(file="src/A.java", call="return")
+    preview = _unit("ev_0", 'Cipher.getInstance("AES/GCM/NoPadding");',
+                    file="src/A.java", start=1, end=5)
+    decision = resolve_usage_evidence(
+        ticket,
+        {"primitive": "AES"},
+        [UsageCandidate("Data_At_Rest_Encryption", ["ev_0"], 0.8)],
+        [preview],
+    )
+    followups = build_usage_followups(
+        ticket, [preview], decision,
+        map_context={"enclosing_scope": "return"}, max_gaps=2,
+    )
+    assert all(
+        not (item["tool"] == "find_calls" and item["args"].get("symbol") == "return")
+        for item in followups
+    )
