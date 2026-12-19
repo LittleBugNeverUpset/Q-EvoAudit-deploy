@@ -40,3 +40,15 @@ def test_a0_config_matches_runtime_defaults():
     }
     assert a0["S2"]["multi_hypothesis"] is False
     assert a0["S2"]["hypothesis_k"] == 1
+
+
+def test_u2_usage_evidence_config_is_a0_plus_two_gate_resolver():
+    a0 = _config("a0_corrected_baseline.json")
+    u2 = _config("u2_usage_evidence.json")
+
+    assert u2["S0"] == a0["S0"]
+    assert u2["S1"] == a0["S1"]
+    assert u2["S2"] == a0["S2"]
+    assert u2["S3"]["usage_resolver"] == "evidence_v2"
+    assert u2["S3"]["usage_recall_threshold"] == 0.10
+    assert u2["S3"]["max_usage_gaps"] == 2

@@ -150,12 +150,19 @@ class Toolbox:
             raise ToolError("symbol must be non-empty")
         call = re.compile(rf"\b{re.escape(symbol)}\s*\(")
         definition = re.compile(rf"\b(?:def|class|interface|enum)\s+{re.escape(symbol)}\b")
+        java_definition = re.compile(
+            rf"^\s*(?:(?:public|protected|private|static|final|abstract|"
+            rf"synchronized|native|default)\s+)*"
+            rf"(?!return\b|new\b|throw\b|assert\b|else\b)"
+            rf"[A-Za-z_][\w<>\[\],.?]*\s+{re.escape(symbol)}\s*\("
+        )
         hits: list[str] = []
         for path in self._files(SOURCE_SUFFIXES):
             for i, text in enumerate(
                 path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1
             ):
-                if call.search(text) and not definition.search(text):
+                if (call.search(text) and not definition.search(text)
+                        and not java_definition.search(text)):
                     hits.append(f"{self._rel(path)}:{i}: {text.strip()[:1000]}")
                     if len(hits) >= max_hits:
                         return "\n".join(hits)

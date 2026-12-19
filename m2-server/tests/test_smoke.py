@@ -59,6 +59,16 @@ def test_tools_and_budget(repo):
         box.call("inspect_code_window", {"file": "src/A.java", "line": 3})
 
 
+def test_find_calls_skips_java_method_definitions(repo):
+    box = Toolbox(repo)
+    assert box.find_calls("f") == "(no call sites)"
+    (repo / "src" / "C.java").write_text(
+        "class C { void h() { f(); } }\n",
+        encoding="utf-8",
+    )
+    assert "src/C.java:1" in box.find_calls("f")
+
+
 def test_runner_success(repo):
     model = DummyModel([_tool("inspect_code_window", file="src/A.java", line=3), GOOD_FINAL])
     trace = run_ticket(TICKET, repo, model, run_id="t1")

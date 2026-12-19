@@ -22,6 +22,12 @@ from typing import Any, Optional
 from .hypotheses import HypothesisPlan, pareto_front, score_hypothesis
 from .knowledge import KnowledgeBase, KnowledgeEvidence, build_ticket_query
 from .tools import BudgetExceeded, ToolError, Toolbox
+from .usage_evidence import (
+    DEFAULT_RECALL_THRESHOLD,
+    UsageEvidenceDecision,
+    build_usage_followups,
+    resolve_usage_evidence,
+)
 from .usage_policy import (
     UsageCandidate, UsageResolution, USAGE_VALUES, USAGE_LOOKUP,
     knowledge_usage_candidates, normalize_usage, resolve_usage,
@@ -232,9 +238,10 @@ class EvidenceUnit:
     source_tool: str
     supports: list[str] = field(default_factory=list)
     confidence: float = 0.5
+    focus_line: Optional[int] = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "evidence_id": self.evidence_id,
             "kind": self.kind,
             "summary": self.summary,
@@ -246,6 +253,9 @@ class EvidenceUnit:
             "supports": list(self.supports),
             "confidence": self.confidence,
         }
+        if self.focus_line is not None:
+            payload["focus_line"] = self.focus_line
+        return payload
 
     def to_prompt_dict(self) -> dict[str, Any]:
         payload = {
@@ -299,6 +309,7 @@ class S0Result:
     knowledge_hints: list[Any] = field(default_factory=list)
     knowledge_audit: dict[str, Any] = field(default_factory=dict)
     hypothesis_audit: dict[str, Any] = field(default_factory=dict)
+    usage_audit: dict[str, Any] = field(default_factory=dict)
 
     def resolution_status(self) -> str:
         if self.status != "accepted":
@@ -309,7 +320,7 @@ class S0Result:
 
     def to_dict(self) -> dict[str, Any]:
         crypto = self.crypto_fact or {k: self.fact.get(k) for k in CRYPTO_FIELDS}
-        return {
+        payload = {
             "status": self.status,
             "resolution_status": self.resolution_status(),
             "fact": self.fact,
@@ -326,6 +337,9 @@ class S0Result:
             "tool_calls": self.tool_calls,
             "reason": self.reason,
         }
+        if self.usage_audit:
+            payload["usage_audit"] = dict(self.usage_audit)
+        return payload
 
 
 # ---------------------------------------------------------------------------
@@ -1333,7 +1347,14 @@ def run_s0(
     knowledge_base: Optional[KnowledgeBase] = None,
     knowledge_top_k: int = 3,
     knowledge_kind: str = "any",
+    usage_resolver: str = "legacy",
+    usage_recall_threshold: float = DEFAULT_RECALL_THRESHOLD,
+    max_usage_gaps: int = 2,
 ) -> S0Result:
+    if usage_resolver not in {"legacy", "evidence_v2"}:
+        raise ValueError(f"unsupported usage_resolver: {usage_resolver!r}")
+    usage_recall_threshold = max(0.0, min(1.0, float(usage_recall_threshold)))
+    max_usage_gaps = max(0, int(max_usage_gaps))
     hypothesis_k = max(1, min(int(hypothesis_k), 4))
     box = Toolbox(repo_root, max_calls=max_tool_calls,
                   knowledge_base=knowledge_base)
@@ -1378,6 +1399,8 @@ def run_s0(
     field_evidence: dict[str, list[str]] = {}
     usage_candidates: list[UsageCandidate] = []
     usage_resolution: Optional[UsageResolution] = None
+    usage_decision: Optional[UsageEvidenceDecision] = None
+    usage_audit: dict[str, Any] = {}
     knowledge_evidence: list[KnowledgeEvidence] = []
     known_kb_ids: set[str] = set()
     knowledge_only_citations: set[str] = set()
@@ -1419,6 +1442,7 @@ def run_s0(
                 "k": hypothesis_k,
                 "rounds": hypothesis_rounds,
             },
+            usage_audit=dict(usage_audit),
         )
 
     for rounds in range(1, max_rounds + 1):
@@ -1446,6 +1470,27 @@ def run_s0(
                 else:
                     return _result("abstain", payload.get("abstain_reason") or "synthesis abstained")
             else:
+                if (rounds > 1
+                        and usage_resolver == "evidence_v2"
+                        and not _is_l4(ticket)
+                        and fact.get("primitive") not in {None, "UNKNOWN"}
+                        and not plan_required_gaps(fact, ticket)):
+                    usage_decision = resolve_usage_evidence(
+                        ticket, fact, usage_candidates, evidence,
+                        map_context=map_context,
+                        knowledge_evidence=knowledge_evidence,
+                        recall_threshold=usage_recall_threshold,
+                    )
+                    usage_resolution = usage_decision.resolution
+                    usage_audit = usage_decision.to_audit()
+                    fact["usage"] = usage_resolution.value or "Unknown"
+                    if usage_decision.status == "resolved":
+                        return _result("accepted", None)
+                    return _result(
+                        "accepted",
+                        payload.get("abstain_reason")
+                        or "model abstained with unresolved usage evidence",
+                    )
                 return _result("abstain", payload.get("abstain_reason") or "synthesis abstained")
 
         raw_fact = dict(payload.get("fact") or {})
@@ -1503,10 +1548,29 @@ def run_s0(
             usage_resolution = UsageResolution(
                 "Test_Vector", "test_rule", "l4_test_rule", ["ev_0"], 1.0,
                 "L4/test code forces Test_Vector")
+            usage_decision = None
+            usage_audit = ({
+                "mode": usage_resolver,
+                "status": "resolved",
+                "value": "Test_Vector",
+                "rule": "l4_test_rule",
+            } if usage_resolver == "evidence_v2" else {})
         else:
-            usage_resolution = resolve_usage(
-                ticket, fact, usage_candidates, evidence, map_context,
-                knowledge_evidence=knowledge_evidence)
+            if usage_resolver == "evidence_v2":
+                usage_decision = resolve_usage_evidence(
+                    ticket, fact, usage_candidates, evidence,
+                    map_context=map_context,
+                    knowledge_evidence=knowledge_evidence,
+                    recall_threshold=usage_recall_threshold,
+                )
+                usage_resolution = usage_decision.resolution
+                usage_audit = usage_decision.to_audit()
+            else:
+                usage_resolution = resolve_usage(
+                    ticket, fact, usage_candidates, evidence, map_context,
+                    knowledge_evidence=knowledge_evidence)
+                usage_decision = None
+                usage_audit = {}
             fact["usage"] = usage_resolution.value or "Unknown"
         gaps = []
         seen_gap_fields: set[str] = set()
@@ -1536,6 +1600,28 @@ def run_s0(
                 continue
             seen_gap_fields.add(gap.field)
             gaps.append(gap)
+
+        if (usage_resolver == "evidence_v2"
+                and not _is_l4(ticket)
+                and usage_decision is not None
+                and usage_decision.status != "resolved"
+                and max_usage_gaps > 0):
+            usage_gap_count = 0
+            for action in build_usage_followups(
+                    ticket, evidence, usage_decision,
+                    map_context=map_context, max_gaps=max_usage_gaps):
+                followup = EvidenceGap.from_dict(action)
+                key = json.dumps({
+                    "field": followup.field,
+                    "tool": followup.tool,
+                    "args": followup.args,
+                }, sort_keys=True)
+                if key in attempted:
+                    continue
+                gaps.append(followup)
+                usage_gap_count += 1
+                if usage_gap_count >= max_usage_gaps:
+                    break
 
         if not any(fact.get(f) is not None for f in CRYPTO_FIELDS) and not gaps:
             return _result("abstain", "empty crypto fact and no gaps")
@@ -1583,6 +1669,12 @@ def run_s0(
                 evidence_id = f"ev_{len(evidence)}"
                 unit = _make_unit(evidence_id, candidate_gap, observation, ticket,
                                   candidate_gap.tool)
+                if (usage_resolver == "evidence_v2"
+                        and candidate_gap.tool == "inspect_code_window"):
+                    try:
+                        unit.focus_line = int(candidate_gap.args.get("line") or 0) or None
+                    except (TypeError, ValueError):
+                        unit.focus_line = None
                 identity = (unit.source_tool, unit.file_path, unit.start_line, unit.summary)
                 if identity in seen_units and candidate_gap.gap_type != "knowledge_only_citation":
                     return False
@@ -1725,8 +1817,16 @@ def run_s0(
                                 queue.append(extra)
 
         if not new_units:
+            if (usage_resolver == "evidence_v2"
+                    and not any(g.field in CRYPTO_FIELDS for g in gaps)
+                    and any(fact.get(f) is not None for f in CRYPTO_FIELDS)):
+                return _result("accepted", "usage evidence could not be extended")
             return _result("abstain", "no new evidence could be collected")
 
+    if (usage_resolver == "evidence_v2"
+            and not plan_required_gaps(fact, ticket)
+            and any(fact.get(f) is not None for f in CRYPTO_FIELDS)):
+        return _result("accepted", "round budget exhausted with unresolved usage")
     return _result("abstain", "round budget exhausted")
 
 

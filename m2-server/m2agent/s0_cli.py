@@ -67,6 +67,12 @@ def main(argv: list[str] | None = None) -> int:
                     help="number of knowledge hits injected per ticket (default 3)")
     ap.add_argument("--knowledge-kind", default=None,
                     help="knowledge kind filter: any|api|protocol|standard|parameter")
+    ap.add_argument("--usage-resolver", choices=["legacy", "evidence_v2"], default=None,
+                    help="usage resolver: legacy keyword policy or evidence_v2 two-gate")
+    ap.add_argument("--usage-recall-threshold", type=float, default=None,
+                    help="low recall threshold for evidence_v2 candidate admission")
+    ap.add_argument("--max-usage-gaps", type=int, default=None,
+                    help="maximum targeted usage evidence gaps per round in evidence_v2")
     args = ap.parse_args(argv)
 
     config = {}
@@ -74,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
         config = _load_scaffold_config(args.scaffold_config)
     s0_cfg = config.get("S0") or {}
     s2_cfg = config.get("S2") or {}
+    s3_cfg = config.get("S3") or {}
     s5_cfg = config.get("S5") or {}
     max_rounds = args.max_rounds if args.max_rounds is not None else int(s0_cfg.get("max_rounds", 3))
     max_tool_calls = (args.max_tool_calls if args.max_tool_calls is not None
@@ -92,6 +99,24 @@ def main(argv: list[str] | None = None) -> int:
         s2_cfg.get("multi_hypothesis", s0_cfg.get("multi_hypothesis", False)))
     hypothesis_k = max(1, min(int(
         s2_cfg.get("hypothesis_k", s0_cfg.get("hypothesis_k", 3))), 4))
+    usage_resolver = (args.usage_resolver
+                      if args.usage_resolver is not None
+                      else str(s3_cfg.get("usage_resolver") or "legacy"))
+    if usage_resolver not in {"legacy", "evidence_v2"}:
+        raise SystemExit(f"invalid usage_resolver: {usage_resolver!r}")
+    if args.usage_recall_threshold is not None:
+        usage_recall_threshold = float(args.usage_recall_threshold)
+    else:
+        usage_recall_threshold = float(s3_cfg.get("usage_recall_threshold", 0.10))
+    if not 0.0 <= usage_recall_threshold <= 1.0:
+        raise SystemExit(
+            f"usage_recall_threshold must be in [0, 1], got {usage_recall_threshold}")
+    if args.max_usage_gaps is not None:
+        max_usage_gaps = int(args.max_usage_gaps)
+    else:
+        max_usage_gaps = int(s3_cfg.get("max_usage_gaps", 2))
+    if max_usage_gaps < 0:
+        raise SystemExit(f"max_usage_gaps must be >= 0, got {max_usage_gaps}")
     knowledge_path = (args.knowledge_base if args.knowledge_base is not None
                       else (s5_cfg.get("knowledge_base") or None))
     if args.knowledge_top_k is not None:
@@ -168,6 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     maps: dict[str, RepoMap] = {}
     counts: Counter = Counter()
     usage_counts: Counter = Counter()
+    usage_status_counts: Counter = Counter()
     resolution_counts: Counter = Counter()
     knowledge_counts: Counter = Counter()
     errors = []
@@ -200,6 +226,9 @@ def main(argv: list[str] | None = None) -> int:
                     knowledge_base=kb,
                     knowledge_top_k=knowledge_top_k,
                     knowledge_kind=knowledge_kind,
+                    usage_resolver=usage_resolver,
+                    usage_recall_threshold=usage_recall_threshold,
+                    max_usage_gaps=max_usage_gaps,
                 )
             except (ModelError, RuntimeError, OSError) as exc:
                 counts["error"] += 1
@@ -211,6 +240,9 @@ def main(argv: list[str] | None = None) -> int:
             counts[result.status] += 1
             method = result.usage_resolution.method if result.usage_resolution else "none"
             usage_counts[method] += 1
+            if usage_resolver == "evidence_v2":
+                usage_status_counts[str(
+                    result.usage_audit.get("status") or "unknown")] += 1
             resolution_counts[result.resolution_status()] += 1
             # R4: knowledge lives in result.knowledge_hints, not evidence.
             kb_hits = _kb_hit_count(result)
@@ -244,10 +276,15 @@ def main(argv: list[str] | None = None) -> int:
                                "trace_modulus": trace_modulus,
                                "trace_recursive_constants": trace_recursive,
                                "multi_hypothesis": multi_hypothesis,
-                               "hypothesis_k": hypothesis_k},
+                               "hypothesis_k": hypothesis_k,
+                               "usage_resolver": usage_resolver,
+                               "usage_recall_threshold": usage_recall_threshold,
+                               "max_usage_gaps": max_usage_gaps},
                "knowledge_enabled": kb is not None,
                "errors": errors,
                "elapsed_s": round(time.monotonic() - started, 2), "out": str(out)}
+    if usage_resolver == "evidence_v2":
+        summary["usage_audit_status"] = dict(usage_status_counts)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if not errors else 1
 

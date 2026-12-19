@@ -346,6 +346,20 @@ def test_s0_result_exposes_contract_fields(tmp_path):
     assert row["fact"]["usage"] == "Unknown"
 
 
+def test_s0_legacy_output_keeps_frozen_result_shape(tmp_path):
+    repo = _repo(tmp_path)
+    response = json.dumps({
+        "fact": {"primitive": "AES", "mode": "GCM", "key_size": 256},
+        "field_evidence": {"primitive": ["ev_0"], "mode": ["ev_0"],
+                            "key_size": ["ev_0"]},
+        "gaps": [],
+    })
+    result = run_s0(_ticket(), repo, DummyModel([response]))
+    row = result.to_dict()
+    assert "usage_audit" not in row
+    assert all("focus_line" not in unit for unit in row["evidence"])
+
+
 def test_s0_resolves_jwt_usage(tmp_path):
     repo = _repo(tmp_path)
     ticket = _ticket()
@@ -833,3 +847,151 @@ def test_pqc_numeric_parameter_set_mode():
     fact, errors = normalize_fact({"primitive": "ML-DSA", "mode": "65",
                                    "usage": "Authentication_Signature"})
     assert fact["mode"] == "ML-DSA-65"
+
+
+def test_s0_evidence_v2_requires_direct_usage_evidence(tmp_path):
+    repo = _repo(tmp_path)
+    response = json.dumps({
+        "fact": {"primitive": "AES", "mode": "GCM", "curve": None,
+                 "key_size": 256},
+        "usage_candidates": [{
+            "usage": "Data_At_Rest_Encryption",
+            "evidence_ids": ["ev_0"],
+            "confidence": 0.95,
+        }],
+        "field_evidence": {
+            "primitive": ["ev_0"], "mode": ["ev_0"], "key_size": ["ev_0"],
+        },
+        "gaps": [],
+    })
+    result = run_s0(
+        _ticket(), repo, DummyModel([response]),
+        usage_resolver="evidence_v2", max_usage_gaps=0,
+    )
+    assert result.status == "accepted"
+    assert result.fact["usage"] == "Unknown"
+    assert result.resolution_status() == "manual_review"
+    assert result.usage_resolution is not None
+    assert result.usage_resolution.manual_review is True
+    assert result.usage_audit["mode"] == "evidence_v2"
+    assert result.usage_audit["status"] == "insufficient"
+
+
+def test_s0_evidence_v2_resolves_unique_direct_signature(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "A.java").write_text(
+        "class A {\n"
+        "  void f() throws Exception {\n"
+        '    Signature sig = Signature.getInstance("SHA256withECDSA");\n'
+        "    sig.initSign(privateKey);\n"
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    ticket = _ticket()
+    ticket["candidate"] = {
+        "primitive": "ECDSA", "call": "Signature.getInstance",
+        "unresolved_slots": [], "literal_params": {},
+    }
+    response = json.dumps({
+        "fact": {"primitive": "ECDSA", "mode": None, "curve": "P-256",
+                 "key_size": None},
+        "usage_candidates": [{
+            "usage": "Authentication_Signature",
+            "evidence_ids": ["ev_0"],
+            "confidence": 0.5,
+        }],
+        "field_evidence": {
+            "primitive": ["ev_0"], "curve": ["ev_0"],
+        },
+        "gaps": [],
+    })
+    result = run_s0(
+        ticket, repo, DummyModel([response]),
+        usage_resolver="evidence_v2", max_usage_gaps=0,
+    )
+    assert result.status == "accepted"
+    assert result.fact["usage"] == "Authentication_Signature"
+    assert result.resolution_status() == "resolved"
+    assert result.usage_resolution is not None
+    assert result.usage_resolution.method == "evidence_v2_direct"
+    assert result.usage_resolution.evidence_ids == ["ev_0"]
+
+
+def test_s0_evidence_v2_targets_usage_evidence_without_abstaining(tmp_path):
+    repo = _repo(tmp_path)
+    response = json.dumps({
+        "fact": {"primitive": "AES", "mode": "GCM", "curve": None,
+                 "key_size": 256},
+        "usage_candidates": [{
+            "usage": "Data_At_Rest_Encryption",
+            "evidence_ids": ["ev_0"],
+            "confidence": 0.8,
+        }],
+        "field_evidence": {
+            "primitive": ["ev_0"], "mode": ["ev_0"], "key_size": ["ev_0"],
+        },
+        "gaps": [],
+    })
+    result = run_s0(
+        _ticket(), repo, DummyModel([response]),
+        usage_resolver="evidence_v2", max_usage_gaps=1,
+        max_rounds=2, max_tool_calls=4, max_tasks_per_round=1,
+    )
+    assert result.status == "accepted"
+    assert result.fact["usage"] == "Unknown"
+    assert result.resolution_status() == "manual_review"
+    assert result.tool_calls == 1
+    assert result.reason == "usage evidence could not be extended"
+
+
+def test_s0_evidence_v2_keeps_complete_fact_when_model_abstains_after_trace(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "A.java").write_text(
+        "class A {\n"
+        "  void helper() throws Exception {\n"
+        '    KeyPairGenerator kg = KeyPairGenerator.getInstance("ECDH");\n'
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (repo / "src" / "B.java").write_text(
+        "class B { void use() { new A().helper(); } }\n",
+        encoding="utf-8",
+    )
+    ticket = _ticket()
+    ticket.update({
+        "file": "src/A.java",
+        "line": 3,
+        "candidate": {
+            "primitive": "ECDH", "call": "KeyPairGenerator.getInstance",
+            "unresolved_slots": ["usage"], "literal_params": {},
+        },
+    })
+    first = json.dumps({
+        "fact": {"primitive": "ECDH", "mode": None, "curve": "P-256",
+                 "key_size": None},
+        "usage_candidates": [{
+            "usage": "Key_Exchange", "evidence_ids": ["ev_0"], "confidence": 0.8,
+        }],
+        "field_evidence": {"primitive": ["ev_0"], "curve": ["ev_0"]},
+        "gaps": [],
+    })
+    second = json.dumps({
+        "resolution": "Abstain",
+        "abstain_reason": "caller does not reveal key agreement",
+    })
+    result = run_s0(
+        ticket, repo, DummyModel([first, second]),
+        usage_resolver="evidence_v2", max_usage_gaps=1,
+        max_rounds=2, max_tool_calls=4, max_tasks_per_round=1,
+    )
+    assert result.status == "accepted"
+    assert result.resolution_status() == "manual_review"
+    assert result.fact["primitive"] == "ECDH"
+    assert result.fact["curve"] == "P-256"
+    assert result.fact["usage"] == "Unknown"
+    assert result.tool_calls == 1
+    assert "caller does not reveal key agreement" in (result.reason or "")
