@@ -1393,6 +1393,7 @@ def compile_trials(
     trials: list[dict[str, Any]],
     *,
     baseline_rows: list[dict[str, Any]],
+    baseline_repeats: list[list[dict[str, Any]]] | None = None,
     tickets: list[dict[str, Any]],
     labels: list[dict[str, Any]],
     manifest: dict[str, Any],
@@ -1438,10 +1439,17 @@ def compile_trials(
                 raise ValueError(
                     f"combined trial {trial_id} includes non-passed assets: {ineligible}")
         repeat_results: list[dict[str, Any]] = []
-        for result_path in result_paths:
+        if baseline_repeats is not None and len(baseline_repeats) != len(result_paths):
+            raise ValueError(
+                f"trial {trial_id} has {len(result_paths)} repeats but "
+                f"{len(baseline_repeats)} baselines were supplied")
+        for repeat_index, result_path in enumerate(result_paths):
+            baseline_for_repeat = (
+                baseline_repeats[repeat_index] if baseline_repeats is not None
+                else baseline_rows)
             trial_rows = read_jsonl(result_path)
             repeat_result = evaluate_trial(
-                baseline_rows, trial_rows, tickets, labels, manifest,
+                baseline_for_repeat, trial_rows, tickets, labels, manifest,
                 through_batch=through_batch, asset_ids=asset_ids,
                 min_triggered=min_triggered, trial_id=trial_id,
             )

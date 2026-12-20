@@ -46,11 +46,41 @@ def _resolve_trial_paths(trial_manifest_path: Path,
     return out
 
 
+def _expected_seeds(trials: list[dict]) -> list[int] | None:
+    seed_lists: list[list[int]] = []
+    for trial in trials:
+        raw = trial.get("seeds")
+        if raw is None:
+            continue
+        values = [int(seed) for seed in raw]
+        seed_lists.append(values)
+    if not seed_lists:
+        return None
+    reference = seed_lists[0]
+    mismatched = [values for values in seed_lists if values != reference]
+    if mismatched:
+        raise SystemExit(f"trial manifest seeds are inconsistent: {seed_lists}")
+    return reference
+
+
+def _baseline_seed(path: Path) -> int | None:
+    summary = path.parent / "summary.json"
+    if not summary.is_file():
+        return None
+    payload = json.loads(summary.read_text(encoding="utf-8"))
+    seed = payload.get("seed")
+    try:
+        return int(seed) if seed is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--candidates", required=True)
     ap.add_argument("--trial-manifest", required=True)
-    ap.add_argument("--baseline-results", required=True)
+    ap.add_argument("--baseline-results", nargs="+", required=True,
+                    help="one baseline JSONL per fixed seed, in matching seed order")
     ap.add_argument("--tickets", default="data/tickets_w4_dev.jsonl")
     ap.add_argument("--labels", required=True)
     ap.add_argument("--manifest", default="data/experience/w5_rsi_dev_split.json")
@@ -67,7 +97,6 @@ def main(argv: list[str] | None = None) -> int:
     manifest_path = Path(args.manifest)
     tickets_path = Path(args.tickets)
     labels_path = Path(args.labels)
-    baseline_path = Path(args.baseline_results)
     trial_manifest_path = Path(args.trial_manifest)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     tickets = read_jsonl(tickets_path)
@@ -75,7 +104,6 @@ def main(argv: list[str] | None = None) -> int:
         tickets, manifest, args.through_batch)
     allowed = set(selected_ids)
     labels = stream_jsonl_for_ids(labels_path, allowed)
-    baseline_rows = stream_jsonl_for_ids(baseline_path, allowed)
     candidates = load_assets(args.candidates)
     trial_payload = json.loads(trial_manifest_path.read_text(encoding="utf-8"))
     if isinstance(trial_payload, list):
@@ -85,10 +113,32 @@ def main(argv: list[str] | None = None) -> int:
     else:
         raise SystemExit("trial manifest must be a JSON object or array")
     trials = _resolve_trial_paths(trial_manifest_path, trials)
+    expected_seeds = _expected_seeds(trials)
+    baseline_paths = [Path(value) for value in args.baseline_results]
+    for path in baseline_paths:
+        if not path.is_file():
+            raise SystemExit(f"baseline results not found: {path}")
+    if expected_seeds is not None:
+        if len(baseline_paths) != len(expected_seeds):
+            raise SystemExit(
+                f"trial manifest expects seeds {expected_seeds}, but "
+                f"{len(baseline_paths)} baseline result files were supplied")
+        observed_seeds = [_baseline_seed(path) for path in baseline_paths]
+        with_seed = [seed for seed in observed_seeds if seed is not None]
+        if with_seed and observed_seeds != expected_seeds:
+            raise SystemExit(
+                f"baseline seed order {observed_seeds} does not match "
+                f"trial seed order {expected_seeds}")
+    elif len(baseline_paths) > 1:
+        raise SystemExit(
+            "multiple baseline files require fixed seed metadata in the trial manifest")
+    baseline_repeats = [stream_jsonl_for_ids(path, allowed) for path in baseline_paths]
+    baseline_rows = baseline_repeats[0]
 
     compiled = compile_trials(
         candidates, trials,
-        baseline_rows=baseline_rows, tickets=tickets, labels=labels,
+        baseline_rows=baseline_rows, baseline_repeats=baseline_repeats,
+        tickets=tickets, labels=labels,
         manifest=manifest, through_batch=args.through_batch,
         min_triggered=args.min_triggered, max_keep=args.max_keep,
         round_number=args.round,
@@ -104,8 +154,11 @@ def main(argv: list[str] | None = None) -> int:
             "manifest": {"path": str(manifest_path), "sha256": sha256_file(manifest_path)},
             "tickets": {"path": str(tickets_path), "sha256": sha256_file(tickets_path)},
             "labels": {"path": str(labels_path), "sha256": sha256_file(labels_path)},
-            "baseline_results": {
-                "path": str(baseline_path), "sha256": sha256_file(baseline_path)},
+            "baseline_results": [
+                {"path": str(path), "sha256": sha256_file(path),
+                 "seed": _baseline_seed(path)}
+                for path in baseline_paths
+            ],
             "candidates": {
                 "path": str(args.candidates), "sha256": sha256_file(args.candidates)},
             "trial_manifest": {

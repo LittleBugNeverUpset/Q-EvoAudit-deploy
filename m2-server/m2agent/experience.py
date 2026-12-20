@@ -691,6 +691,15 @@ def _route_matches_gap(hint: dict[str, Any], gap_field: str) -> bool:
     return gap_field in gaps
 
 
+def find_experience_tool_route(
+    experience_hints: Iterable[dict[str, Any]], gap_field: str,
+) -> dict[str, Any] | None:
+    for hint in experience_hints or []:
+        if _route_matches_gap(hint, gap_field):
+            return hint
+    return None
+
+
 def _render_template_value(value: Any, context: dict[str, str]) -> Any:
     if isinstance(value, str):
         out = value
@@ -769,7 +778,8 @@ def compile_tool_route(ticket: dict[str, Any], gap: Any,
 
 def apply_experience_tool_routes(gaps: list[Any],
                                  experience_hints: Iterable[dict[str, Any]],
-                                 ticket: dict[str, Any]) -> list[dict[str, Any]]:
+                                 ticket: dict[str, Any], *,
+                                 only_missing: bool = True) -> list[dict[str, Any]]:
     """Apply the highest-ranked matching tool route to each gap.
 
     The caller supplies gaps as ``EvidenceGap`` objects (or mutable dicts).
@@ -780,6 +790,10 @@ def apply_experience_tool_routes(gaps: list[Any],
     for gap in gaps:
         field = str(getattr(gap, "field", None) or
                     (gap.get("field") if isinstance(gap, dict) else "") or "")
+        current_tool = (gap.get("tool") if isinstance(gap, dict)
+                        else getattr(gap, "tool", None))
+        if only_missing and current_tool in ALLOWED_TOOLS:
+            continue
         for hint in hints:
             if not _route_matches_gap(hint, field):
                 continue

@@ -132,7 +132,7 @@ def test_tool_route_requires_placeholders_for_files_and_known_gaps():
         })
 
 
-def test_tool_route_compiles_placeholders_and_overrides_gap_tool():
+def test_tool_route_compiles_placeholders_and_only_fills_missing_tool_by_default():
     ticket = _ticket()
     ticket["candidate"]["call"] = "rsa.newkeys"
     gap = EvidenceGap(
@@ -142,13 +142,24 @@ def test_tool_route_compiles_placeholders_and_overrides_gap_tool():
     retrieved = retrieve_assets([_route_asset()], ticket_features(ticket), top_k=1)
     args = compile_tool_route(ticket, gap, retrieved[0])
     assert args == {"key_pattern": "key_bits|bits", "max_hits": 10}
-    applied = apply_experience_tool_routes([gap], retrieved, ticket)
+    assert apply_experience_tool_routes([gap], retrieved, ticket) == []
+    assert gap.tool == "grep_repo"
+    applied = apply_experience_tool_routes(
+        [gap], retrieved, ticket, only_missing=False)
     assert applied == [{
         "asset_id": retrieved[0]["asset_id"],
         "gap_field": "key_size",
         "tool": "lookup_config",
     }]
     assert gap.tool == "lookup_config"
+
+    missing = EvidenceGap(
+        field="key_size", gap_type="missing_value", why="key size missing",
+        tool=None, args={},
+    )
+    filled = apply_experience_tool_routes([missing], retrieved, ticket)
+    assert filled[0]["tool"] == "lookup_config"
+    assert missing.tool == "lookup_config"
 
 
 def test_run_s0_executes_retrieved_tool_route(tmp_path):
@@ -182,18 +193,19 @@ def test_run_s0_executes_retrieved_tool_route(tmp_path):
         }),
         json.dumps({
             "fact": {"primitive": "RSA", "key_size": 2048},
-            "field_evidence": {"primitive": ["ev_0"], "key_size": ["ev_2"]},
+            "field_evidence": {"primitive": ["ev_0"], "key_size": ["ev_3"]},
             "gaps": [], "confidence": 0.8,
         }),
     ])
     result = run_s0(
         ticket, repo, model, max_rounds=2, max_tool_calls=2,
-        max_tasks_per_round=1, experience_hints=retrieved,
+        max_tasks_per_round=2, experience_hints=retrieved,
     )
     assert result.experience_audit["retrieved_asset_ids"] == [asset["asset_id"]]
     assert result.experience_audit["routes_applied"] == [{
         "asset_id": asset["asset_id"],
         "gap_field": "key_size", "tool": "lookup_config",
+        "phase": "fallback", "round": 1,
     }]
     assert any(getattr(unit, "source_tool", None) == "lookup_config"
                for unit in result.evidence)

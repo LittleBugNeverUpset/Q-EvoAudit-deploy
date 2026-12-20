@@ -490,3 +490,41 @@ def test_compile_requires_every_fixed_seed_repeat_to_pass(tmp_path):
     assert compiled["trials"][0]["repeats"] == 2
     assert compiled["trials"][0]["passed"] is False
     assert compiled["assets"][0]["status"] == "rejected"
+
+
+def test_compile_pairs_each_seed_with_its_own_baseline(tmp_path):
+    tickets = [
+        _ticket("T-2026-100001", "seed_alpha"),
+        _ticket("T-2026-100002", "seed_alpha"),
+    ]
+    labels = [_label("T-2026-100001", key_size=40),
+              _label("T-2026-100002", key_size=48)]
+    baseline_poor = [
+        _row("T-2026-100001", resolved=False, usage="Unknown"),
+        _row("T-2026-100002", resolved=False, usage="Unknown"),
+    ]
+    baseline_good = [
+        _row("T-2026-100001", resolved=True, key_size=40),
+        _row("T-2026-100002", resolved=True, key_size=48),
+    ]
+    asset = _trial_asset("Paired-baseline asset")
+    asset_id = asset["asset_id"]
+    trial_rows = [
+        _row("T-2026-100001", resolved=True, key_size=40, retrieved=[asset_id]),
+        _row("T-2026-100002", resolved=True, key_size=48, retrieved=[asset_id]),
+    ]
+    trial_path = tmp_path / "trial.jsonl"
+    write_jsonl(trial_path, trial_rows)
+    compiled = compile_trials(
+        [asset], [{"trial_id": "paired", "mode": "single",
+                   "asset_ids": [asset_id],
+                   "results": [str(trial_path), str(trial_path)]}],
+        baseline_rows=baseline_poor,
+        baseline_repeats=[baseline_poor, baseline_good],
+        tickets=tickets, labels=labels, manifest=_manifest(),
+        through_batch="batch1", min_triggered=2,
+    )
+    trial = compiled["trials"][0]
+    assert trial["repeat_results"][0]["passed"] is True
+    assert trial["repeat_results"][1]["passed"] is False
+    assert trial["passed"] is False

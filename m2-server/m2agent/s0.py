@@ -21,6 +21,7 @@ from typing import Any, Iterable, Optional
 
 from .experience import (
     apply_experience_tool_routes,
+    find_experience_tool_route,
     render_experience_hints,
 )
 from .hypotheses import HypothesisPlan, pareto_front, score_hypothesis
@@ -1762,9 +1763,16 @@ def run_s0(
             if executed >= max_tasks_per_round:
                 break
             _configure_gap(gap, ticket, gap_task_templates, from_file_required)
-            if experience_hints:
-                experience_audit["routes_applied"].extend(
-                    apply_experience_tool_routes([gap], experience_hints, ticket_dict))
+            route_hint = (find_experience_tool_route(experience_hints, gap.field)
+                          if experience_hints else None)
+            route_filled = False
+            route_meta: Optional[dict[str, Any]] = None
+            if route_hint and (not gap.tool or gap.tool not in ALLOWED_TOOLS):
+                filled = apply_experience_tool_routes(
+                    [gap], [route_hint], ticket_dict, only_missing=True)
+                if filled:
+                    route_meta = filled[0]
+                    route_filled = True
             if not gap.tool or gap.tool not in ALLOWED_TOOLS:
                 continue
 
@@ -1811,6 +1819,15 @@ def run_s0(
                 evidence.append(unit)
                 return True
 
+            def _record_route(meta: Optional[dict[str, Any]], phase: str) -> None:
+                if not meta:
+                    return
+                experience_audit["routes_applied"].append({
+                    **meta,
+                    "phase": phase,
+                    "round": rounds,
+                })
+
             if multi_hypothesis:
                 remaining_slots = max_tasks_per_round - executed
                 remaining_gaps = len(gaps) - gap_index - 1
@@ -1827,6 +1844,7 @@ def run_s0(
                 records: list[dict[str, Any]] = []
                 units_by_hypothesis: dict[str, EvidenceUnit] = {}
                 used_tools: set[str] = set()
+                route_recorded = False
                 for plan in plans:
                     if executed >= max_tasks_per_round:
                         break
@@ -1835,8 +1853,14 @@ def run_s0(
                         tool=plan.tool, args=dict(plan.args),
                     )
                     before_new = len(new_units)
+                    before_calls = len(box.calls)
                     executed += 1
                     progressed = _execute(plan_gap)
+                    if (route_filled and not route_recorded
+                            and len(box.calls) > before_calls
+                            and plan.tool == gap.tool):
+                        _record_route(route_meta, "fill_missing")
+                        route_recorded = True
                     produced = new_units[before_new:] if len(new_units) > before_new else []
                     unit = produced[0] if produced and isinstance(produced[0], EvidenceUnit) else None
                     record = score_hypothesis(
@@ -1886,8 +1910,29 @@ def run_s0(
                 require_inspect_on_required_gap
                 and gap.tool not in {"inspect_code_window", "trace_symbol_def"}
                 and _field_required(gap.field, fact.get("primitive"), ticket))
+            before_calls = len(box.calls)
             executed += 1
             progressed = _execute(gap)
+            if route_filled and len(box.calls) > before_calls:
+                _record_route(route_meta, "fill_missing")
+
+            # A learned route supplements a valid model-selected tool instead
+            # of replacing it. Attempt it once when a per-round slot remains.
+            if (route_hint and not route_filled
+                    and executed < max_tasks_per_round):
+                route_gap = EvidenceGap(
+                    field=gap.field, gap_type=gap.gap_type, why=gap.why,
+                    tool=None, args={},
+                )
+                applied = apply_experience_tool_routes(
+                    [route_gap], [route_hint], ticket_dict, only_missing=True)
+                if applied and route_gap.tool in ALLOWED_TOOLS:
+                    before_calls = len(box.calls)
+                    executed += 1
+                    route_progress = _execute(route_gap)
+                    if len(box.calls) > before_calls:
+                        _record_route(applied[0], "fallback")
+                    progressed = progressed or route_progress
 
             # At least one inspect/trace for required gaps, without replacing
             # the model's original tool.
