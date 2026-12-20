@@ -19,6 +19,7 @@ from pathlib import Path
 
 from .knowledge import ALLOWED_KINDS, KnowledgeBase, KnowledgeError
 from .models import DeepSeekModel, ModelError, OllamaModel, OpenAICompatModel
+from .crypto_fix import finalize_result_with_crypto_fix
 from .s0 import S0_OUTPUT_SCHEMA, run_s0, RepoMap
 
 
@@ -73,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="low recall threshold for evidence_v2 candidate admission")
     ap.add_argument("--max-usage-gaps", type=int, default=None,
                     help="maximum targeted usage evidence gaps per round in evidence_v2")
+    ap.add_argument("--crypto-fix", action=argparse.BooleanOptionalAction, default=None,
+                    help="apply the deterministic, evidence-bound crypto fact post-verifier")
     args = ap.parse_args(argv)
 
     config = {}
@@ -117,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
         max_usage_gaps = int(s3_cfg.get("max_usage_gaps", 2))
     if max_usage_gaps < 0:
         raise SystemExit(f"max_usage_gaps must be >= 0, got {max_usage_gaps}")
+    crypto_fix = (bool(args.crypto_fix) if args.crypto_fix is not None
+                  else bool(s3_cfg.get("crypto_fix", False)))
     knowledge_path = (args.knowledge_base if args.knowledge_base is not None
                       else (s5_cfg.get("knowledge_base") or None))
     if args.knowledge_top_k is not None:
@@ -236,18 +241,29 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[{i}/{len(tickets)}] error {ticket['ticket_id']}: {exc}", file=sys.stderr)
                 continue
             row = {"ticket_id": ticket["ticket_id"], "repo_id": ticket["repo_id"], **result.to_dict()}
+            if crypto_fix:
+                row = finalize_result_with_crypto_fix(
+                    row, ticket, repo,
+                    repo_map=repo_map,
+                    usage_resolver=usage_resolver,
+                    usage_recall_threshold=usage_recall_threshold,
+                )
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-            counts[result.status] += 1
-            method = result.usage_resolution.method if result.usage_resolution else "none"
+            written_status = str(row.get("status") or "unknown")
+            written_resolution = str(row.get("resolution_status") or "unknown")
+            written_usage_res = row.get("usage_resolution") or {}
+            written_usage_audit = row.get("usage_audit") or {}
+            counts[written_status] += 1
+            method = str(written_usage_res.get("method") or "none")
             usage_counts[method] += 1
             if usage_resolver == "evidence_v2":
                 usage_status_counts[str(
-                    result.usage_audit.get("status") or "unknown")] += 1
-            resolution_counts[result.resolution_status()] += 1
+                    written_usage_audit.get("status") or "unknown")] += 1
+            resolution_counts[written_resolution] += 1
             # R4: knowledge lives in result.knowledge_hints, not evidence.
             kb_hits = _kb_hit_count(result)
             knowledge_counts[kb_hits] += 1
-            print(f"[{i}/{len(tickets)}] {ticket['ticket_id']} {result.status} "
+            print(f"[{i}/{len(tickets)}] {ticket['ticket_id']} {written_status} "
                   f"rounds={result.rounds} tools={result.tool_calls} "
                   f"kb={kb_hits} usage={method}",
                   file=sys.stderr)
@@ -279,7 +295,8 @@ def main(argv: list[str] | None = None) -> int:
                                "hypothesis_k": hypothesis_k,
                                "usage_resolver": usage_resolver,
                                "usage_recall_threshold": usage_recall_threshold,
-                               "max_usage_gaps": max_usage_gaps},
+                               "max_usage_gaps": max_usage_gaps,
+                               "crypto_fix": crypto_fix},
                "knowledge_enabled": kb is not None,
                "errors": errors,
                "elapsed_s": round(time.monotonic() - started, 2), "out": str(out)}

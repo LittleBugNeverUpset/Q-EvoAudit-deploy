@@ -1,0 +1,623 @@
+import json
+from pathlib import Path
+
+from m2agent.crypto_fix import (
+    apply_crypto_fix,
+    finalize_result_with_crypto_fix,
+)
+from m2agent.usage_evidence import resolve_usage_evidence
+
+
+def _preview(file_rel, raw, start=1, end=500):
+    return {
+        "evidence_id": "ev_0",
+        "kind": "local",
+        "summary": "initial candidate window",
+        "file_path": file_rel,
+        "start_line": start,
+        "end_line": end,
+        "raw_code": raw,
+        "source_tool": "preview",
+        "supports": ["primitive", "mode", "curve", "key_size"],
+        "confidence": 0.4,
+    }
+
+
+def _ticket(file_rel, line, primitive, call, *, difficulty="L1_Direct", l4_subtype=None):
+    return {
+        "ticket_id": "T-test",
+        "repo_id": "demo",
+        "file": file_rel,
+        "line": line,
+        "language": "java" if file_rel.endswith(".java") else "python",
+        "difficulty": difficulty,
+        "l4_subtype": l4_subtype,
+        "candidate": {
+            "primitive": primitive,
+            "call": call,
+            "unresolved_slots": [],
+            "literal_params": {},
+        },
+    }
+
+
+def _row(file_rel, fact, *, raw="", field_evidence=None, usage_candidates=None,
+         status="accepted", resolution_status="resolved", usage_resolution=None):
+    if field_evidence is None:
+        field_evidence = {
+            field: ["ev_0"] for field, value in fact.items()
+            if field in {"primitive", "mode", "curve", "key_size"} and value is not None
+        }
+    return {
+        "ticket_id": "T-test",
+        "repo_id": "demo",
+        "status": status,
+        "resolution_status": resolution_status,
+        "fact": dict(fact),
+        "crypto_fact": {
+            field: fact.get(field) for field in ("primitive", "mode", "curve", "key_size")
+        },
+        "field_evidence": field_evidence,
+        "evidence": [_preview(file_rel, raw)],
+        "usage_candidates": list(usage_candidates or []),
+        "usage_resolution": usage_resolution,
+        "usage_audit": {},
+    }
+
+
+def _write(repo, rel, text):
+    path = repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_placeholder_rejected_required_curve_downgrades_resolution(tmp_path):
+    _write(tmp_path, "src/a.py", "def f(curve):\n    return SigningKey.generate(curve=curve)\n")
+    ticket = _ticket("src/a.py", 2, "ECDSA", "SigningKey.generate")
+    row = _row(
+        "src/a.py",
+        {"primitive": "ECDSA", "mode": None, "curve": "curve", "key_size": None},
+        raw="sk = SigningKey.generate(curve=curve)",
+        usage_candidates=[{"usage": "Test_Vector", "evidence_ids": ["ev_0"]}],
+        usage_resolution={
+            "value": "Test_Vector", "method": "test_rule", "rule": "test",
+            "manual_review": False,
+        },
+    )
+    out = finalize_result_with_crypto_fix(row, ticket, tmp_path)
+    assert out["fact"]["curve"] is None
+    assert out["resolution_status"] == "abstain"
+    assert out["crypto_fix_audit"]["corrections"][0]["rule"] == "placeholder_rejected"
+
+
+def test_pqc_mode_from_ticket_local_evidence_but_not_external_evidence(tmp_path):
+    _write(tmp_path, "src/a.py", "def encaps(pk):\n    return MLKEM768PublicKey.from_public_bytes(pk).encapsulate()\n")
+    ticket = _ticket("src/a.py", 2, "ML-KEM", "encapsulate")
+    row = _row(
+        "src/a.py",
+        {"primitive": "ML-KEM", "mode": None, "curve": None, "key_size": None},
+        raw="ss, ct = MLKEM768PublicKey.from_public_bytes(pk).encapsulate()",
+        usage_candidates=[{"usage": "Key_Exchange", "evidence_ids": ["ev_0"]}],
+        status="abstain", resolution_status="abstain",
+    )
+    row["gaps"] = [{"field": "mode", "gap_type": "missing_value", "why": "missing"}]
+    out = finalize_result_with_crypto_fix(row, ticket, tmp_path)
+    assert out["fact"]["mode"] == "ML-KEM-768"
+    assert out["resolution_status"] == "resolved"
+    assert out["gaps"] == []
+
+    external = _row(
+        "src/a.py",
+        {"primitive": "ML-KEM", "mode": None, "curve": None, "key_size": None},
+        raw="ss, ct = encaps(pk)",
+        usage_candidates=[{"usage": "Key_Exchange", "evidence_ids": ["ev_0"]}],
+        status="abstain", resolution_status="abstain",
+    )
+    external["evidence"].append({
+        "evidence_id": "ev_x",
+        "kind": "local",
+        "summary": "other file",
+        "file_path": "src/other.py",
+        "start_line": 1,
+        "end_line": 2,
+        "raw_code": "ML-KEM-768",
+        "source_tool": "inspect_code_window",
+        "supports": ["mode"],
+        "confidence": 0.8,
+    })
+    untouched = apply_crypto_fix(external, ticket, tmp_path)
+    assert untouched["fact"]["mode"] is None
+    assert not untouched["crypto_fix_audit"]["corrections"]
+
+
+def test_ambiguous_pqc_modes_are_left_untouched(tmp_path):
+    _write(tmp_path, "src/a.py", "def f():\n    pass\n")
+    ticket = _ticket("src/a.py", 2, "ML-KEM", "f")
+    row = _row(
+        "src/a.py",
+        {"primitive": "ML-KEM", "mode": None, "curve": None, "key_size": None},
+        raw="if mode == 'ML-KEM-512': ... elif mode == 'ML-KEM-768': ...",
+    )
+    out = apply_crypto_fix(row, ticket, tmp_path)
+    assert out["fact"]["mode"] is None
+    assert not out["crypto_fix_audit"]["corrections"]
+
+
+def test_aes_keybuilder_constant_recovers_missing_key_size(tmp_path):
+    source = (
+        "class Applet {\n"
+        "  Cipher getAES() {\n"
+        "    return Cipher.getInstance(Cipher.ALG_AES_BLOCK_128_CBC_NOPAD, false);\n"
+        "  }\n"
+        "  AESKey getKey() {\n"
+        "    return (AESKey) KeyBuilder.buildKey(KeyBuilder.TYPE_AES, KeyBuilder.LENGTH_AES_256, false);\n"
+        "  }\n"
+        "}\n"
+    )
+    _write(tmp_path, "src/Applet.java", source)
+    ticket = _ticket("src/Applet.java", 3, "AES", "Cipher.getInstance")
+    row = _row(
+        "src/Applet.java",
+        {"primitive": "AES", "mode": "CBC", "curve": None, "key_size": None},
+        raw=source,
+    )
+    out = apply_crypto_fix(row, ticket, tmp_path)
+    assert out["fact"]["key_size"] == 256
+    correction = out["crypto_fix_audit"]["corrections"][0]
+    assert correction["rule"] == "aes_explicit_key_size"
+    eid = correction["evidence_ids"][0]
+    unit = next(u for u in out["evidence"] if u["evidence_id"] == eid)
+    assert unit["file_path"] == "src/Applet.java"
+    assert "LENGTH_AES_256" in unit["raw_code"]
+
+
+def test_aes_interface_byte_length_repairs_contradictory_model_value(tmp_path):
+    _write(
+        tmp_path,
+        "src/Engine.java",
+        "public interface Engine {\n    int AES_KEY_BYTE_LENGTH = 16;\n}\n",
+    )
+    impl = (
+        "public class EngineImpl implements Engine {\n"
+        "    Cipher init(byte[] key) {\n"
+        "        return Cipher.getInstance(\"AES/CTR/NoPadding\");\n"
+        "    }\n"
+        "    void use(byte[] key) {\n"
+        "        new SecretKeySpec(key, \"AES\");\n"
+        "    }\n"
+        "}\n"
+    )
+    _write(tmp_path, "src/EngineImpl.java", impl)
+    ticket = _ticket("src/EngineImpl.java", 6, "AES", "SecretKeySpec")
+    row = _row(
+        "src/EngineImpl.java",
+        {"primitive": "AES", "mode": "CTR", "curve": None, "key_size": 256},
+        raw=impl,
+    )
+    out = apply_crypto_fix(row, ticket, tmp_path)
+    assert out["fact"]["key_size"] == 128
+    correction = out["crypto_fix_audit"]["corrections"][0]
+    assert correction["old"] == 256 and correction["new"] == 128
+    unit = next(u for u in out["evidence"]
+                if u["evidence_id"] == correction["evidence_ids"][0])
+    assert unit["file_path"] == "src/Engine.java"
+
+
+def test_aes_conflicting_constants_do_not_guess(tmp_path):
+    source = (
+        "class A {\n"
+        "  void f(byte[] key) {\n"
+        "    new SecretKeySpec(key, \"AES\");\n"
+        "  }\n"
+        "  int A = KeyBuilder.LENGTH_AES_128;\n"
+        "  int B = KeyBuilder.LENGTH_AES_256;\n"
+        "}\n"
+    )
+    _write(tmp_path, "src/A.java", source)
+    ticket = _ticket("src/A.java", 3, "AES", "SecretKeySpec")
+    row = _row(
+        "src/A.java",
+        {"primitive": "AES", "mode": "GCM", "curve": None, "key_size": None},
+        raw=source,
+    )
+    out = apply_crypto_fix(row, ticket, tmp_path)
+    assert out["fact"]["key_size"] is None
+    assert not out["crypto_fix_audit"]["corrections"]
+
+
+def test_dh_keygen_uses_modulus_but_keyfactory_does_not(tmp_path):
+    modulus_hex = "F" * 384
+    _write(
+        tmp_path,
+        "src/Engine.java",
+        "public interface Engine {\n"
+        f"    String MODULUS_TEXT = \"{modulus_hex}\";\n"
+        "    BigInteger MODULUS = new BigInteger(MODULUS_TEXT, 16);\n"
+        "}\n",
+    )
+    impl = (
+        "public class EngineImpl implements Engine {\n"
+        "    KeyPair generateDHKeyPair() {\n"
+        "        KeyPairGenerator gen = KeyPairGenerator.getInstance(\"DH\");\n"
+        "        gen.initialize(new DHParameterSpec(MODULUS, GENERATOR, 320));\n"
+        "        return gen.generateKeyPair();\n"
+        "    }\n"
+        "    DHPublicKey getDHPublicKey(BigInteger mpi) {\n"
+        "        KeyFactory keyFac = KeyFactory.getInstance(\"DH\");\n"
+        "        return (DHPublicKey) keyFac.generatePublic(new DHPublicKeySpec(mpi, MODULUS, GENERATOR));\n"
+        "    }\n"
+        "}\n"
+    )
+    _write(tmp_path, "src/EngineImpl.java", impl)
+    keygen_ticket = _ticket("src/EngineImpl.java", 3, "DH", "getInstance")
+    keygen_row = _row(
+        "src/EngineImpl.java",
+        {"primitive": "DH", "mode": None, "curve": None, "key_size": None},
+        raw=impl,
+    )
+    keygen = apply_crypto_fix(keygen_row, keygen_ticket, tmp_path)
+    assert keygen["fact"]["key_size"] == 1536
+
+    factory_ticket = _ticket("src/EngineImpl.java", 8, "DH", "getInstance")
+    factory_row = _row(
+        "src/EngineImpl.java",
+        {"primitive": "DH", "mode": None, "curve": None, "key_size": None},
+        raw=impl,
+    )
+    factory = apply_crypto_fix(factory_row, factory_ticket, tmp_path)
+    assert factory["fact"]["key_size"] is None
+    assert not factory["crypto_fix_audit"]["corrections"]
+
+
+def test_dsa_signature_literal_and_constant_but_not_keygen(tmp_path):
+    source = (
+        "class C {\n"
+        "  private static final String DSA_ALG = \"NONEwithDSA\";\n"
+        "  void sign() throws Exception {\n"
+        "    Signature.getInstance(DSA_ALG);\n"
+        "  }\n"
+        "  void p1363() throws Exception {\n"
+        "    Signature.getInstance(\"NONEwithDSAinP1363Format\");\n"
+        "  }\n"
+        "  void keygen() throws Exception {\n"
+        "    KeyPairGenerator.getInstance(\"DSA\");\n"
+        "  }\n"
+        "}\n"
+    )
+    _write(tmp_path, "src/C.java", source)
+    base_fact = {"primitive": "DSA", "mode": None, "curve": None, "key_size": None}
+
+    constant = apply_crypto_fix(
+        _row("src/C.java", base_fact, raw=source),
+        _ticket("src/C.java", 4, "DSA", "getInstance"),
+        tmp_path,
+    )
+    assert constant["fact"]["mode"] == "NONEwithDSA"
+    assert constant["crypto_fix_audit"]["corrections"][0]["rule"] == "dsa_constant_mode"
+
+    literal = apply_crypto_fix(
+        _row("src/C.java", base_fact, raw=source),
+        _ticket("src/C.java", 7, "DSA", "getInstance"),
+        tmp_path,
+    )
+    assert literal["fact"]["mode"] == "NONEwithDSAinP1363Format"
+
+    keygen = apply_crypto_fix(
+        _row("src/C.java", base_fact, raw=source),
+        _ticket("src/C.java", 10, "DSA", "getInstance"),
+        tmp_path,
+    )
+    assert keygen["fact"]["mode"] is None
+    assert not keygen["crypto_fix_audit"]["corrections"]
+
+
+def test_unknown_to_hmac_requires_same_method_hmac_guard_and_key_builder(tmp_path):
+    source = (
+        "class A {\n"
+        "  Key signWith(Alg alg, byte[] b) {\n"
+        "    Assert.isTrue(alg.isHmac());\n"
+        "    return new SecretKeySpec(b, alg.getJcaName());\n"
+        "  }\n"
+        "  Key signWith(Alg alg, String s) {\n"
+        "    Assert.isTrue(alg.isHmac());\n"
+        "    return signWith(alg, decode(s));\n"
+        "  }\n"
+        "  Key unrelated(byte[] b) {\n"
+        "    return new SecretKeySpec(b, \"AES\");\n"
+        "  }\n"
+        "}\n"
+    )
+    _write(tmp_path, "src/A.java", source)
+    fact = {"primitive": "UNKNOWN", "mode": None, "curve": None, "key_size": None}
+
+    direct = apply_crypto_fix(
+        _row("src/A.java", fact, raw=source),
+        _ticket("src/A.java", 4, "UNKNOWN", "SecretKeySpec"),
+        tmp_path,
+    )
+    assert direct["fact"]["primitive"] == "HMAC"
+
+    forwarded = apply_crypto_fix(
+        _row("src/A.java", fact, raw=source),
+        _ticket("src/A.java", 8, "UNKNOWN", "signWith"),
+        tmp_path,
+    )
+    assert forwarded["fact"]["primitive"] == "HMAC"
+
+    unrelated = apply_crypto_fix(
+        _row("src/A.java", fact, raw=source),
+        _ticket("src/A.java", 11, "UNKNOWN", "SecretKeySpec"),
+        tmp_path,
+    )
+    assert unrelated["fact"]["primitive"] == "UNKNOWN"
+    assert not unrelated["crypto_fix_audit"]["corrections"]
+
+
+def test_hmac_guard_rejects_bare_polymorphic_branch_but_accepts_negated_guard(tmp_path):
+    source = (
+        "class A {\n"
+        "  Key mixed(Alg alg, byte[] b) {\n"
+        "    if (alg.isHmac()) {\n"
+        "      return new SecretKeySpec(b, alg.getJcaName());\n"
+        "    }\n"
+        "    return new SecretKeySpec(b, \"AES\");\n"
+        "  }\n"
+        "  Key guarded(Alg alg, byte[] b) {\n"
+        "    if (!alg.isHmac()) throw new IllegalArgumentException();\n"
+        "    return new SecretKeySpec(b, alg.getJcaName());\n"
+        "  }\n"
+        "}\n"
+    )
+    _write(tmp_path, "src/A.java", source)
+    fact = {"primitive": "UNKNOWN", "mode": None, "curve": None, "key_size": None}
+    mixed = apply_crypto_fix(
+        _row("src/A.java", fact, raw=source),
+        _ticket("src/A.java", 4, "UNKNOWN", "SecretKeySpec"),
+        tmp_path,
+    )
+    assert mixed["fact"]["primitive"] == "UNKNOWN"
+    guarded = apply_crypto_fix(
+        _row("src/A.java", fact, raw=source),
+        _ticket("src/A.java", 10, "UNKNOWN", "SecretKeySpec"),
+        tmp_path,
+    )
+    assert guarded["fact"]["primitive"] == "HMAC"
+
+
+def test_ecdh_is_restored_to_ecdsa_only_for_signing_key_generate(tmp_path):
+    _write(tmp_path, "src/a.py", "sk = SigningKey.generate(curve=curve)\npk = ec.generate_private_key(curve)\n")
+    fact = {"primitive": "ECDH", "mode": None, "curve": None, "key_size": None}
+    signing = apply_crypto_fix(
+        _row("src/a.py", fact, raw="sk = SigningKey.generate(curve=curve)"),
+        _ticket("src/a.py", 1, "ECDSA", "SigningKey.generate"),
+        tmp_path,
+    )
+    assert signing["fact"]["primitive"] == "ECDSA"
+
+    generic = apply_crypto_fix(
+        _row("src/a.py", fact, raw="pk = ec.generate_private_key(curve)"),
+        _ticket("src/a.py", 2, "ECDSA", "generate_private_key"),
+        tmp_path,
+    )
+    assert generic["fact"]["primitive"] == "ECDH"
+    assert not generic["crypto_fix_audit"]["corrections"]
+
+
+def test_direct_message_digest_corrects_hmac_and_clears_mode(tmp_path):
+    source = "MessageDigest.getInstance(\"SHA-512\");\n"
+    _write(tmp_path, "src/A.java", source)
+    ticket = _ticket("src/A.java", 1, "SHA-512", "getInstance")
+    row = _row(
+        "src/A.java",
+        {"primitive": "HMAC", "mode": "HMAC-SHA512", "curve": None, "key_size": None},
+        raw=source,
+    )
+    out = apply_crypto_fix(row, ticket, tmp_path)
+    assert out["fact"]["primitive"] == "SHA-512"
+    assert out["fact"]["mode"] is None
+    rules = [c["rule"] for c in out["crypto_fix_audit"]["corrections"]]
+    assert rules == ["direct_message_digest_callsite", "hash_mode_not_applicable"]
+
+
+def test_dynamic_hmac_getter_rejects_mode_but_explicit_literal_keeps_it(tmp_path):
+    source = (
+        "class A {\n"
+        "  Key dynamic(byte[] b, Alg alg) {\n"
+        "    return new SecretKeySpec(b, alg.getJcaName());\n"
+        "  }\n"
+        "  Key explicit(byte[] b) {\n"
+        "    return new SecretKeySpec(b, \"HmacSHA256\");\n"
+        "  }\n"
+        "}\n"
+    )
+    _write(tmp_path, "src/A.java", source)
+    fact = {"primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None, "key_size": None}
+    dynamic = apply_crypto_fix(
+        _row("src/A.java", fact, raw=source),
+        _ticket("src/A.java", 3, "HMAC", "SecretKeySpec"),
+        tmp_path,
+    )
+    assert dynamic["fact"]["mode"] is None
+    assert dynamic["crypto_fix_audit"]["corrections"][0]["rule"] == "dynamic_hmac_mode_rejected"
+
+    explicit = apply_crypto_fix(
+        _row("src/A.java", fact, raw=source),
+        _ticket("src/A.java", 6, "HMAC", "SecretKeySpec"),
+        tmp_path,
+    )
+    assert explicit["fact"]["mode"] == "HMAC-SHA256"
+    assert not explicit["crypto_fix_audit"]["corrections"]
+
+
+def test_crypto_fix_evidence_never_enters_usage_decision():
+    ticket = _ticket("src/A.java", 4, "HMAC", "sign")
+    decision = resolve_usage_evidence(
+        ticket,
+        {"primitive": "HMAC"},
+        [{"usage": "Token_Signing", "evidence_ids": ["ev_crypto_fix_1"]}],
+        [{
+            "evidence_id": "ev_crypto_fix_1",
+            "kind": "local",
+            "summary": "repaired HMAC line",
+            "file_path": "src/A.java",
+            "start_line": 4,
+            "end_line": 4,
+            "raw_code": 'new SecretKeySpec(b, "HmacSHA256"); Jwts.builder().signWith(key)',
+            "source_tool": "crypto_fix",
+            "supports": ["primitive"],
+            "confidence": 0.9,
+        }],
+    )
+    assert decision.status != "resolved"
+    assert decision.direct_support == {}
+
+
+def test_post_verifier_is_strict_noop_without_corrections(tmp_path):
+    _write(tmp_path, "src/A.java", 'class A { void f() { Cipher.getInstance("AES/GCM/NoPadding"); } }\n')
+    ticket = _ticket("src/A.java", 1, "AES", "Cipher.getInstance")
+    fact = {"primitive": "AES", "mode": "GCM", "curve": None, "key_size": 256, "usage": "Unknown"}
+    row = _row(
+        "src/A.java", fact,
+        raw='Cipher.getInstance("AES/GCM/NoPadding")',
+        status="accepted", resolution_status="manual_review",
+        usage_resolution={"value": None, "manual_review": True},
+    )
+    out = finalize_result_with_crypto_fix(row, ticket, tmp_path)
+    assert out["status"] == row["status"]
+    assert out["resolution_status"] == row["resolution_status"]
+    assert out["fact"] == row["fact"]
+    assert out["usage_resolution"] == row["usage_resolution"]
+    assert out["crypto_fix_audit"]["changed"] is False
+
+
+def test_post_verifier_does_not_bypass_usage_gate_after_hash_repair(tmp_path):
+    source = 'MessageDigest.getInstance("SHA-512");\n'
+    _write(tmp_path, "src/A.java", source)
+    ticket = _ticket("src/A.java", 1, "SHA-512", "getInstance")
+    row = _row(
+        "src/A.java",
+        {"primitive": "HMAC", "mode": "HMAC-SHA512", "curve": None,
+         "key_size": None, "usage": "Token_Signing"},
+        raw=source,
+        usage_candidates=[{"usage": "Token_Signing", "evidence_ids": ["ev_0"]}],
+    )
+    out = finalize_result_with_crypto_fix(row, ticket, tmp_path)
+    assert out["fact"]["primitive"] == "SHA-512"
+    assert out["resolution_status"] == "manual_review"
+    assert out["fact"]["usage"] == "Unknown"
+
+
+def test_apply_crypto_fix_does_not_mutate_input():
+    row = {
+        "fact": {"primitive": "ECDSA", "mode": None, "curve": "curve", "key_size": None},
+        "field_evidence": {"curve": ["ev_0"]},
+        "evidence": [],
+    }
+    out = apply_crypto_fix(
+        row,
+        _ticket("src/A.java", 1, "ECDSA", "x"),
+        None,
+    )
+    assert out["fact"]["curve"] is None
+    assert row["fact"]["curve"] == "curve"
+
+
+def test_config_wrapper_reads_crypto_fix_flag():
+    from m2agent.s0_cli import _load_scaffold_config
+
+    path = (Path(__file__).resolve().parents[1]
+            / "data/w5_candidate_configs/u2_2_with_crypto_fix.json")
+    config = _load_scaffold_config(path)
+    assert config["S3"]["crypto_fix"] is True
+    assert config["S3"]["usage_resolver"] == "evidence_v2"
+
+
+def test_s0_cli_post_verifier_changes_decision_without_changing_loop(tmp_path, monkeypatch, capsys):
+    from m2agent import s0_cli
+
+    repo = tmp_path / "repos" / "demo"
+    _write(
+        repo,
+        "src/a.py",
+        "def encaps(pk):\n"
+        "    return MLKEM768PublicKey.from_public_bytes(pk).encapsulate()\n",
+    )
+    ticket = {
+        "ticket_id": "T-test",
+        "repo_id": "demo",
+        "file": "src/a.py",
+        "line": 2,
+        "language": "python",
+        "difficulty": "L1_Direct",
+        "l4_subtype": None,
+        "candidate": {
+            "primitive": "ML-KEM",
+            "call": "encapsulate",
+            "unresolved_slots": [],
+            "literal_params": {},
+        },
+    }
+    tickets_path = tmp_path / "tickets.jsonl"
+    tickets_path.write_text(json.dumps(ticket) + "\n", encoding="utf-8")
+    response = json.dumps({
+        "fact": {"primitive": "ML-KEM", "mode": None, "curve": None, "key_size": None},
+        "usage_candidates": [
+            {"usage": "Key_Exchange", "evidence_ids": ["ev_0"], "confidence": 0.8}
+        ],
+        "field_evidence": {"primitive": ["ev_0"]},
+        "gaps": [{"field": "mode", "gap_type": "missing_value",
+                  "why": "parameter set not specified", "tool": "trace_symbol_def",
+                  "args": {"symbol": "mode"}}],
+    })
+
+    class FakeOllama:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+        def generate(self, messages):
+            return response
+
+    monkeypatch.setattr(s0_cli, "OllamaModel", FakeOllama)
+    base_config = {
+        "S0": {"max_rounds": 1, "max_tool_calls": 0, "max_tasks_per_round": 0},
+        "S2": {},
+        "S3": {
+            "usage_resolver": "evidence_v2",
+            "usage_recall_threshold": 0.10,
+            "max_usage_gaps": 0,
+        },
+    }
+    plain_config = tmp_path / "plain.json"
+    plain_config.write_text(json.dumps(base_config), encoding="utf-8")
+    fixed_cfg = json.loads(json.dumps(base_config))
+    fixed_cfg["S3"]["crypto_fix"] = True
+    fixed_config = tmp_path / "fixed.json"
+    fixed_config.write_text(json.dumps(fixed_cfg), encoding="utf-8")
+
+    plain_out = tmp_path / "plain.jsonl"
+    fixed_out = tmp_path / "fixed.jsonl"
+    for config_path, out_path in (
+        (plain_config, plain_out), (fixed_config, fixed_out),
+    ):
+        rc = s0_cli.main([
+            "--tickets", str(tickets_path),
+            "--repo-root", str(tmp_path / "repos"),
+            "--out", str(out_path),
+            "--backend", "ollama",
+            "--model", "fake",
+            "--scaffold-config", str(config_path),
+            "--limit", "0",
+        ])
+        assert rc == 0
+    capsys.readouterr()
+    plain = json.loads(plain_out.read_text(encoding="utf-8"))
+    fixed = json.loads(fixed_out.read_text(encoding="utf-8"))
+
+    assert plain["resolution_status"] == "abstain"
+    assert fixed["resolution_status"] == "resolved"
+    assert fixed["fact"]["mode"] == "ML-KEM-768"
+    assert fixed["rounds"] == plain["rounds"]
+    assert fixed["tool_calls"] == plain["tool_calls"]
+    assert fixed["crypto_fix_audit"]["before"]["resolution_status"] == "abstain"
+    assert fixed["crypto_fix_audit"]["changed"] is True

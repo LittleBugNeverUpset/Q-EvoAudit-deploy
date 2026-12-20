@@ -281,7 +281,7 @@ def _direct_usages_for_unit(
     source_tool = str(_get(unit, "source_tool", "") or "")
     kind = str(_get(unit, "kind", "") or "")
     if kind == "knowledge" or source_tool in {
-            "repo_map", "lookup_knowledge", "lookup_config"}:
+            "repo_map", "lookup_knowledge", "lookup_config", "crypto_fix"}:
         return set()
     text = _unit_text(unit, direct=True, ticket=ticket)
     if not text:
@@ -442,7 +442,8 @@ def _contextual_usage_allowed(usage: str, primitive: str) -> bool:
 def _contextual_usages_for_unit(unit: Any, primitive: str = "") -> set[str]:
     source_tool = str(_get(unit, "source_tool", "") or "")
     kind = str(_get(unit, "kind", "") or "")
-    if kind == "knowledge" or source_tool in {"repo_map", "lookup_knowledge"}:
+    if kind == "knowledge" or source_tool in {
+            "repo_map", "lookup_knowledge", "crypto_fix"}:
         return set()
     text = _unit_text(unit, direct=False).lower()
     if not text:
@@ -526,7 +527,11 @@ def _source_evidence(evidence: Iterable[Any]) -> list[Any]:
     for unit in evidence or []:
         kind = str(_get(unit, "kind", "") or "")
         tool = str(_get(unit, "source_tool", "") or "")
-        if kind == "knowledge" or tool == "lookup_knowledge":
+        # ``crypto_fix`` units document deterministic repairs to crypto fact
+        # fields.  They are intentionally kept out of usage attribution: a
+        # repaired line is not independent usage evidence and must never
+        # bypass the usage decision gate.
+        if kind == "knowledge" or tool in {"lookup_knowledge", "crypto_fix"}:
             continue
         out.append(unit)
     return out
