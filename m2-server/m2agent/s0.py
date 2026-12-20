@@ -17,8 +17,12 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
+from .experience import (
+    apply_experience_tool_routes,
+    render_experience_hints,
+)
 from .hypotheses import HypothesisPlan, pareto_front, score_hypothesis
 from .knowledge import KnowledgeBase, KnowledgeEvidence, build_ticket_query
 from .tools import BudgetExceeded, ToolError, Toolbox
@@ -310,6 +314,7 @@ class S0Result:
     knowledge_audit: dict[str, Any] = field(default_factory=dict)
     hypothesis_audit: dict[str, Any] = field(default_factory=dict)
     usage_audit: dict[str, Any] = field(default_factory=dict)
+    experience_audit: dict[str, Any] = field(default_factory=dict)
 
     def resolution_status(self) -> str:
         if self.status != "accepted":
@@ -339,6 +344,8 @@ class S0Result:
         }
         if self.usage_audit:
             payload["usage_audit"] = dict(self.usage_audit)
+        if self.experience_audit:
+            payload["experience_audit"] = dict(self.experience_audit)
         return payload
 
 
@@ -1452,12 +1459,22 @@ def run_s0(
     usage_resolver: str = "legacy",
     usage_recall_threshold: float = DEFAULT_RECALL_THRESHOLD,
     max_usage_gaps: int = 2,
+    experience_hints: Optional[Iterable[dict[str, Any]]] = None,
 ) -> S0Result:
     if usage_resolver not in {"legacy", "evidence_v2"}:
         raise ValueError(f"unsupported usage_resolver: {usage_resolver!r}")
     usage_recall_threshold = max(0.0, min(1.0, float(usage_recall_threshold)))
     max_usage_gaps = max(0, int(max_usage_gaps))
     hypothesis_k = max(1, min(int(hypothesis_k), 4))
+    experience_hints = list(experience_hints or [])
+    experience_audit = ({
+        "retrieved_count": len(experience_hints),
+        "retrieved_asset_ids": [str(item.get("asset_id") or "")
+                                for item in experience_hints],
+        "routes_applied": [],
+    } if experience_hints else {})
+    ticket_dict = (ticket if isinstance(ticket, dict)
+                   else ticket.model_dump() if hasattr(ticket, "model_dump") else {})
     box = Toolbox(repo_root, max_calls=max_tool_calls,
                   knowledge_base=knowledge_base)
     repo_map = repository_map or RepoMap(repo_root)
@@ -1549,13 +1566,15 @@ def run_s0(
                 "rounds": hypothesis_rounds,
             },
             usage_audit=dict(usage_audit),
+            experience_audit=dict(experience_audit),
         )
 
     for rounds in range(1, max_rounds + 1):
         evidence_by_id = {unit.evidence_id: unit for unit in evidence}
         messages = build_messages(ticket, map_context, evidence, feedback=feedback, seed=seed,
                                   knowledge_enabled=knowledge_base is not None,
-                                  knowledge_hints=knowledge_evidence)
+                                  knowledge_hints=knowledge_evidence,
+                                  experience_hints=experience_hints)
         raw = model.generate(messages)
         payload = _extract_json(raw)
         if payload is None:
@@ -1743,6 +1762,9 @@ def run_s0(
             if executed >= max_tasks_per_round:
                 break
             _configure_gap(gap, ticket, gap_task_templates, from_file_required)
+            if experience_hints:
+                experience_audit["routes_applied"].extend(
+                    apply_experience_tool_routes([gap], experience_hints, ticket_dict))
             if not gap.tool or gap.tool not in ALLOWED_TOOLS:
                 continue
 
@@ -1969,6 +1991,7 @@ def build_messages(
     seed: Optional[dict[str, Any]] = None,
     knowledge_enabled: bool = False,
     knowledge_hints: Optional[list[Any]] = None,
+    experience_hints: Optional[Iterable[dict[str, Any]]] = None,
 ) -> list[dict[str, str]]:
     ticket_view = {
         "ticket_id": _get(ticket, "ticket_id"),
@@ -1996,6 +2019,13 @@ def build_messages(
             "\n\nKnowledge hints (semantic hints only, NOT source evidence; "
             "never cite these ids in field_evidence for crypto fact fields):\n"
             + json.dumps([h.to_prompt_dict() for h in hints], ensure_ascii=False, indent=2)
+        )
+    rendered_experience = render_experience_hints(experience_hints or [])
+    if rendered_experience:
+        user += (
+            "\n\nRetrieved experience hints (structural guidance only; NOT labels "
+            "and NOT source evidence; verify every claim against repository evidence):\n"
+            + json.dumps(rendered_experience, ensure_ascii=False, indent=2)
         )
     if feedback:
         user += "\n\nPrevious validation feedback (fix these or emit a gap):\n- " + "\n- ".join(feedback)

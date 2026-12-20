@@ -1,0 +1,43 @@
+{
+  "version": "w5-rsi-dev-split-v1",
+  "status": "frozen",
+  "purpose": "Internal W4-dev split for recommender-style RSI: cumulative scan batches accumulate experience; fixed unseen-dev repos measure the learning curve.",
+  "method_note": "W4-dev was already inspected during U2.2/crypto-fix v2 diagnosis. This is an internal unseen-to-the-RSI-loop split, not a pristine final holdout; W4-heldout 152 remains reserved for the final one-shot evaluation.",
+  "source_manifest_sha256": "904347c9df501f2cd157b6cd754034cf840fbfa14fd33cf4e326f4a9541c3c9f",
+  "scan_batches": {
+    "batch1": {
+      "repos": ["unseen_python_jose", "unseen_jwskate", "unseen_kafka_e2ee"],
+      "tickets": 48,
+      "tickets_per_repo": {"unseen_python_jose": 25, "unseen_jwskate": 19, "unseen_kafka_e2ee": 4}
+    },
+    "batch2": {
+      "repos": ["seed_pyjwt", "seed_python_rsa", "unseen_jeap_crypto"],
+      "tickets": 51,
+      "tickets_per_repo": {"seed_pyjwt": 31, "seed_python_rsa": 11, "unseen_jeap_crypto": 9}
+    },
+    "batch3": {
+      "repos": ["seed_python_ecdsa", "unseen_javacard_fido2", "unseen_spring_ruoyi"],
+      "tickets": 47,
+      "tickets_per_repo": {"seed_python_ecdsa": 30, "unseen_javacard_fido2": 13, "unseen_spring_ruoyi": 4}
+    }
+  },
+  "unseen_eval": {
+    "repos": ["unseen_hybrid_jose", "unseen_jjwt", "unseen_otr4j", "unseen_javacard_myst"],
+    "tickets": 154,
+    "tickets_per_repo": {"unseen_hybrid_jose": 64, "unseen_jjwt": 41, "unseen_otr4j": 28, "unseen_javacard_myst": 21}
+  },
+  "counts": {
+    "dev_tickets": 300,
+    "seen_tickets": 146,
+    "unseen_eval_tickets": 154,
+    "seen_repos": 9,
+    "unseen_eval_repos": 4,
+    "heldout_overlap": 0
+  },
+  "rules": [
+    "scan batches are cumulative: batch1, batch1+2, batch1+2+3",
+    "unseen_eval is never used to mine or select experience assets",
+    "heldout is never used in the RSI loop; only a final frozen candidate may run it once",
+    "asset triggers cannot use repo ids, file paths, or ticket ids"
+  ]
+}

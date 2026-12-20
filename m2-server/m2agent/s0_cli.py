@@ -24,6 +24,7 @@ from .crypto_fix import (
     SUPPORTED_CRYPTO_FIX_RULES_VERSIONS,
     finalize_result_with_crypto_fix,
 )
+from .experience import load_assets, retrieve_assets, ticket_features
 from .s0 import S0_OUTPUT_SCHEMA, run_s0, RepoMap
 
 
@@ -68,6 +69,13 @@ def main(argv: list[str] | None = None) -> int:
                     help="Ollama thinking mode; false for strict JSON")
     ap.add_argument("--seed", type=int, default=None,
                     help="optional fixed Ollama inference seed for reproducible repeats")
+    ap.add_argument("--experience-assets", default=None,
+                    help="optional JSONL experience-asset store for structural hints")
+    ap.add_argument("--experience-top-k", type=int, default=3,
+                    help="maximum retrieved experience assets per ticket")
+    ap.add_argument("--experience-include-candidates",
+                    action=argparse.BooleanOptionalAction, default=False,
+                    help="explicitly allow candidate-status assets during a trial run")
     ap.add_argument("--knowledge-base", default=None,
                     help="path to reviewed KB JSONL (e.g. data/knowledge/crypto_kb_v1.jsonl)")
     ap.add_argument("--knowledge-top-k", type=int, default=None,
@@ -149,6 +157,13 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"invalid knowledge kind: {knowledge_kind!r}")
     if knowledge_top_k < 0:
         raise SystemExit(f"knowledge top_k must be >= 0, got {knowledge_top_k}")
+    if args.experience_top_k < 0:
+        raise SystemExit(
+            f"experience_top_k must be >= 0, got {args.experience_top_k}")
+    experience_statuses = (
+        ("kept", "passed", "candidate")
+        if args.experience_include_candidates else ("kept", "passed")
+    )
     kb = None
     kb_sha256 = None
     if knowledge_path:
@@ -162,6 +177,17 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(
                 f"knowledge base verification failed for {len(kb_errors)} entries: {preview}")
         kb_sha256 = hashlib.sha256(Path(knowledge_path).read_bytes()).hexdigest()
+    experience_assets = []
+    experience_assets_sha256 = None
+    if args.experience_assets:
+        experience_path = Path(args.experience_assets)
+        if not experience_path.is_file():
+            raise SystemExit(f"experience asset store not found: {experience_path}")
+        try:
+            experience_assets = load_assets(experience_path)
+        except ValueError as exc:
+            raise SystemExit(str(exc))
+        experience_assets_sha256 = hashlib.sha256(experience_path.read_bytes()).hexdigest()
 
     tickets = _load(Path(args.tickets))
     if args.limit:
@@ -214,6 +240,8 @@ def main(argv: list[str] | None = None) -> int:
     usage_status_counts: Counter = Counter()
     resolution_counts: Counter = Counter()
     knowledge_counts: Counter = Counter()
+    experience_counts: Counter = Counter()
+    experience_route_counts: Counter = Counter()
     errors = []
     started = time.monotonic()
 
@@ -225,6 +253,11 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             repo_map = maps.setdefault(ticket["repo_id"], RepoMap(repo))
             try:
+                experience_hints = retrieve_assets(
+                    experience_assets, ticket_features(ticket),
+                    top_k=args.experience_top_k,
+                    statuses=experience_statuses,
+                ) if experience_assets and args.experience_top_k else []
                 result = run_s0(
                     ticket, repo, model,
                     constructor_model=constructor,
@@ -247,6 +280,7 @@ def main(argv: list[str] | None = None) -> int:
                     usage_resolver=usage_resolver,
                     usage_recall_threshold=usage_recall_threshold,
                     max_usage_gaps=max_usage_gaps,
+                    experience_hints=experience_hints,
                 )
             except (ModelError, RuntimeError, OSError) as exc:
                 counts["error"] += 1
@@ -277,9 +311,15 @@ def main(argv: list[str] | None = None) -> int:
             # R4: knowledge lives in result.knowledge_hints, not evidence.
             kb_hits = _kb_hit_count(result)
             knowledge_counts[kb_hits] += 1
+            experience_counts[len(experience_hints)] += 1
+            routes_applied = ((result.experience_audit or {})
+                              .get("routes_applied") or [])
+            for route in routes_applied:
+                experience_route_counts[str(route.get("tool") or "unknown")] += 1
             print(f"[{i}/{len(tickets)}] {ticket['ticket_id']} {written_status} "
                   f"rounds={result.rounds} tools={result.tool_calls} "
-                  f"kb={kb_hits} usage={method}",
+                  f"kb={kb_hits} exp={len(experience_hints)} "
+                  f"routes={len(routes_applied)} usage={method}",
                   file=sys.stderr)
 
     summary = {"tickets": len(tickets), "outcomes": dict(counts),
@@ -314,6 +354,16 @@ def main(argv: list[str] | None = None) -> int:
                                "crypto_fix": crypto_fix,
                                "crypto_fix_rules_version": crypto_fix_rules_version},
                "knowledge_enabled": kb is not None,
+               "experience_assets": (str(Path(args.experience_assets).resolve())
+                                      if args.experience_assets else None),
+               "experience_assets_sha256": experience_assets_sha256,
+               "experience_assets_count": len(experience_assets),
+               "experience_top_k": args.experience_top_k,
+               "experience_include_candidates": args.experience_include_candidates,
+               "experience_asset_statuses": list(experience_statuses),
+               "experience_counts": {str(k): v for k, v in sorted(experience_counts.items())},
+               "experience_routes_applied": {
+                   str(k): v for k, v in sorted(experience_route_counts.items())},
                "errors": errors,
                "elapsed_s": round(time.monotonic() - started, 2), "out": str(out)}
     if usage_resolver == "evidence_v2":

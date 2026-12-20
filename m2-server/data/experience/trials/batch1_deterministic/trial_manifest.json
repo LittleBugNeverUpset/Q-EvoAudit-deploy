@@ -1,0 +1,67 @@
+{
+  "version": "w5-rsi-trial-manifest-v1",
+  "through_batch": "batch1",
+  "candidates": {
+    "path": "data/experience/w5_rsi_candidates_batch1.jsonl",
+    "sha256": "a621ba19de441e4fe87e5f8af7ba5028d536db1d1562de1d5141de44126700de"
+  },
+  "required_env": {
+    "EXPERIENCE_INCLUDE_CANDIDATES": "1"
+  },
+  "trials": [
+    {
+      "trial_id": "single_exp_6afeb5f0c590",
+      "mode": "single",
+      "asset_ids": [
+        "exp_6afeb5f0c590"
+      ],
+      "asset_store": "data/experience/trials/batch1_deterministic/assets/exp_6afeb5f0c590.jsonl",
+      "asset_store_sha256": "2cd9715cda6c01ea4bbffae2f837506cf13d8c363a0df3acf1b873bd7400af6a",
+      "run_base": "m4_w5_rsi_det_trials_batch1/exp_6afeb5f0c590",
+      "seeds": [
+        11,
+        22
+      ],
+      "results": [
+        "../results/m4_w5_rsi_det_trials_batch1/exp_6afeb5f0c590/rep1/results.jsonl",
+        "../results/m4_w5_rsi_det_trials_batch1/exp_6afeb5f0c590/rep2/results.jsonl"
+      ]
+    },
+    {
+      "trial_id": "single_exp_828d73b5c081",
+      "mode": "single",
+      "asset_ids": [
+        "exp_828d73b5c081"
+      ],
+      "asset_store": "data/experience/trials/batch1_deterministic/assets/exp_828d73b5c081.jsonl",
+      "asset_store_sha256": "900f1b6f027c3229746a616e8bd121e7457f0759595533f0cba549e1d144b588",
+      "run_base": "m4_w5_rsi_det_trials_batch1/exp_828d73b5c081",
+      "seeds": [
+        11,
+        22
+      ],
+      "results": [
+        "../results/m4_w5_rsi_det_trials_batch1/exp_828d73b5c081/rep1/results.jsonl",
+        "../results/m4_w5_rsi_det_trials_batch1/exp_828d73b5c081/rep2/results.jsonl"
+      ]
+    },
+    {
+      "trial_id": "single_exp_37cd9ec0466a",
+      "mode": "single",
+      "asset_ids": [
+        "exp_37cd9ec0466a"
+      ],
+      "asset_store": "data/experience/trials/batch1_deterministic/assets/exp_37cd9ec0466a.jsonl",
+      "asset_store_sha256": "7c6bcf17e6ea27c57602bb4c63c0d0f9702ede738bda8b642e10d3782048b965",
+      "run_base": "m4_w5_rsi_det_trials_batch1/exp_37cd9ec0466a",
+      "seeds": [
+        11,
+        22
+      ],
+      "results": [
+        "../results/m4_w5_rsi_det_trials_batch1/exp_37cd9ec0466a/rep1/results.jsonl",
+        "../results/m4_w5_rsi_det_trials_batch1/exp_37cd9ec0466a/rep2/results.jsonl"
+      ]
+    }
+  ]
+}

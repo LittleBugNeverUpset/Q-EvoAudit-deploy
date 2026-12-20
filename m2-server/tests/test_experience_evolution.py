@@ -1,0 +1,492 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from m2agent.experience import make_asset, validate_asset, write_assets
+from m2agent.experience_evolution import (
+    analyze_learning_curve,
+    build_failure_cards,
+    compile_trials,
+    evaluate_trial,
+    privacy_scan_assets,
+    propose_deterministic,
+    propose_from_model_payload,
+    select_seen_tickets,
+    write_jsonl,
+)
+
+
+def _ticket(ticket_id, repo, *, call="jwt.encode", primitive="HMAC",
+            language="python", difficulty="L1_Direct", l4_subtype=None,
+            source_rule="py_jwt_encode", file="src/a.py"):
+    return {
+        "ticket_id": ticket_id,
+        "repo_id": repo,
+        "file": file,
+        "line": 5,
+        "language": language,
+        "difficulty": difficulty,
+        "l4_subtype": l4_subtype,
+        "source_rule_id": source_rule,
+        "candidate": {
+            "primitive": primitive,
+            "call": call,
+            "unresolved_slots": ["key_size"],
+            "literal_params": {"algorithm": "HS256", "digestmod": "hash_func"},
+        },
+    }
+
+
+def _label(ticket_id, *, primitive="HMAC", mode="HMAC-SHA256", key_size=40,
+           usage="Token_Signing", fact_status="Complete"):
+    return {
+        "ticket_id": ticket_id,
+        "primitive": primitive,
+        "mode_or_curve": mode,
+        "key_size": key_size,
+        "usage_context": usage,
+        "fact_status": fact_status,
+    }
+
+
+def _row(ticket_id, *, resolved=True, primitive="HMAC", mode="HMAC-SHA256",
+         key_size=None, usage="Token_Signing", retrieved=None, gaps=None):
+    row = {
+        "ticket_id": ticket_id,
+        "status": "accepted",
+        "resolution_status": "resolved" if resolved else "manual_review",
+        "fact": {
+            "primitive": primitive, "mode": mode, "curve": None,
+            "key_size": key_size, "usage": usage,
+        },
+        "crypto_fact": {
+            "primitive": primitive, "mode": mode, "curve": None,
+            "key_size": key_size,
+        },
+        "field_evidence": {"primitive": ["ev_0"]},
+        "evidence": [
+            {"evidence_id": "ev_0", "source_tool": "grep_repo"},
+            {"evidence_id": "ev_1", "source_tool": "preview"},
+        ],
+        "gaps": gaps or [],
+        "rounds": 1,
+        "tool_calls": 1,
+        "usage_resolution": {
+            "value": usage if resolved else None,
+            "method": "evidence_v2_direct" if resolved else "evidence_v2_insufficient",
+            "manual_review": not resolved,
+        },
+        "crypto_fix_audit": {"corrections": []},
+    }
+    if retrieved is not None:
+        row["experience_audit"] = {
+            "retrieved_count": len(retrieved),
+            "retrieved_asset_ids": list(retrieved),
+            "routes_applied": [],
+        }
+    return row
+
+
+def _manifest():
+    return {
+        "version": "test-rsi-split",
+        "status": "frozen",
+        "scan_batches": {
+            "batch1": {"repos": ["seed_alpha"], "tickets": 2},
+            "batch2": {"repos": ["seed_beta"], "tickets": 1},
+        },
+        "unseen_eval": {
+            "repos": ["unseen_eval_a", "unseen_eval_b"], "tickets": 4,
+        },
+    }
+
+
+def test_failure_cards_use_seen_batches_only_and_remove_private_identifiers():
+    tickets = [
+        _ticket("T-2026-000001", "seed_alpha"),
+        _ticket("T-2026-000002", "seed_alpha", difficulty="L4_Hard_Negative",
+                l4_subtype="TEST_CODE"),
+        _ticket("T-2026-000003", "seed_beta"),
+        _ticket("T-2026-000004", "unseen_eval_a"),
+    ]
+    labels = [
+        _label("T-2026-000001"),
+        _label("T-2026-000002", key_size=48),
+        _label("T-2026-000003"),
+        _label("T-2026-000004"),
+    ]
+    rows = [
+        _row("T-2026-000001", key_size=None),
+        _row("T-2026-000002", key_size=None, usage="Test_Vector"),
+        _row("T-2026-000003", resolved=False, usage="Unknown",
+             gaps=[{"field": "usage", "gap_type": "no_direct_evidence"}]),
+        _row("T-2026-000004", key_size=None),
+    ]
+    cards, summary = build_failure_cards(
+        rows, tickets, labels, _manifest(),
+        through_batch="batch1", source_model="same_policy_14b")
+    assert summary["seen_tickets"] == 2
+    assert summary["cards"] == 2
+    assert summary["unseen_eval_touched"] is False
+    payload = json.dumps(cards, ensure_ascii=False)
+    for forbidden in ("seed_alpha", "src/a.py", "T-2026-000001", "unseen_eval_a"):
+        assert forbidden not in payload
+    assert {card["structural"]["call_family"] for card in cards} == {"jwt.encode"}
+    assert any("crypto_error:key_size" in card["feedback"]["failure_keys"]
+               for card in cards)
+
+
+def test_seen_selection_rejects_wrong_count_and_overlap():
+    tickets = [_ticket("T-2026-000001", "seed_alpha")]
+    with pytest.raises(ValueError):
+        select_seen_tickets(tickets, _manifest(), "batch1")
+    bad = _manifest()
+    bad["unseen_eval"]["repos"].append("seed_alpha")
+    tickets.extend([_ticket("T-2026-000002", "seed_alpha")])
+    with pytest.raises(ValueError):
+        select_seen_tickets(tickets, bad, "batch1")
+
+
+def test_deterministic_proposer_emits_valid_grounded_assets():
+    tickets = [
+        _ticket("T-2026-010001", "seed_alpha"),
+        _ticket("T-2026-010002", "seed_alpha"),
+    ]
+    labels = [_label("T-2026-010001"), _label("T-2026-010002")]
+    rows = [_row("T-2026-010001"), _row("T-2026-010002")]
+    cards, _ = build_failure_cards(
+        rows, tickets, labels, _manifest(), through_batch="batch1",
+        source_model="same_policy")
+    assets = propose_deterministic(cards, max_assets=8, min_support=1)
+    assert assets
+    assert any(asset["asset_type"] == "evidence_hint" for asset in assets)
+    assert any(asset["asset_type"] == "tool_route" for asset in assets)
+    for asset in assets:
+        assert validate_asset(asset) == []
+        assert asset["status"] == "candidate"
+        assert set(asset["when"]).issubset({
+            "language", "call_family", "source_rule_id", "primitive_hint",
+            "difficulty", "l4", "l4_subtype", "api_tokens", "evidence_signals",
+        })
+        assert "seed_alpha" not in json.dumps(asset)
+
+
+def test_model_proposal_must_ground_triggers_in_source_cards():
+    ticket = _ticket("T-2026-020001", "seed_alpha")
+    manifest = _manifest()
+    manifest["scan_batches"]["batch1"]["tickets"] = 1
+    cards, _ = build_failure_cards(
+        [_row("T-2026-020001")], [ticket], [_label("T-2026-020001")],
+        manifest, through_batch="batch1", source_model="same_policy")
+    good = {
+        "assets": [{
+            "asset_type": "evidence_hint",
+            "title": "Check HMAC key-size evidence",
+            "when": {"language": "python", "call_family": "jwt.encode"},
+            "action": {"guidance": "Resolve literal key lengths from source evidence."},
+            "tags": ["hmac"],
+            "rationale": "Repeated from a seen failure cluster.",
+        }, {
+            "asset_type": "evidence_hint",
+            "title": "Ungrounded Java asset",
+            "when": {"language": "java"},
+            "action": {"guidance": "Inspect source evidence."},
+            "rationale": "No Java card supports this trigger.",
+        }, {
+            "asset_type": "evidence_hint",
+            "title": "Forbidden repo trigger",
+            "when": {"repo_id": "seed_alpha"},
+            "action": {"guidance": "Inspect source evidence."},
+            "rationale": "Should be rejected.",
+        }],
+    }
+    accepted, rejected = propose_from_model_payload(
+        good, cards, model_role="local_27b")
+    assert len(accepted) == 1
+    assert accepted[0]["when"] == {"language": "python", "call_family": "jwt.encode"}
+    assert accepted[0]["provenance"]["support"] == 1
+    assert len(rejected) == 2
+
+
+def _trial_asset(title, *, status="candidate", parent_id=None):
+    return make_asset(
+        asset_type="evidence_hint",
+        title=title,
+        when={"language": "python", "call_family": "jwt.encode"},
+        action={"guidance": "Resolve required values from cited source evidence."},
+        tags=["jwt", "evidence"],
+        rationale="Synthetic trial asset for unit testing.",
+        status=status,
+        parent_id=parent_id,
+    )
+
+
+def test_trial_compile_applies_hard_gates_pareto_and_memory(tmp_path):
+    tickets = [
+        _ticket("T-2026-030001", "seed_alpha"),
+        _ticket("T-2026-030002", "seed_alpha"),
+    ]
+    labels = [
+        _label("T-2026-030001", key_size=40),
+        _label("T-2026-030002", key_size=48),
+    ]
+    baseline = [
+        _row("T-2026-030001", resolved=False, key_size=40, usage="Unknown"),
+        _row("T-2026-030002", resolved=False, key_size=48, usage="Unknown"),
+    ]
+    pass_asset = _trial_asset("Passing evidence asset")
+    fail_asset = _trial_asset("Failing evidence asset")
+    pass_rows = [
+        _row("T-2026-030001", resolved=True, key_size=40,
+             retrieved=[pass_asset["asset_id"]]),
+        _row("T-2026-030002", resolved=True, key_size=48,
+             retrieved=[pass_asset["asset_id"]]),
+    ]
+    fail_rows = [
+        _row("T-2026-030001", resolved=False, key_size=40, usage="Unknown",
+             retrieved=[fail_asset["asset_id"]]),
+        _row("T-2026-030002", resolved=False, key_size=48, usage="Unknown",
+             retrieved=[fail_asset["asset_id"]]),
+    ]
+    pass_path = tmp_path / "pass.jsonl"
+    fail_path = tmp_path / "fail.jsonl"
+    write_jsonl(pass_path, pass_rows)
+    write_jsonl(fail_path, fail_rows)
+    trials = [
+        {"trial_id": "single_pass", "asset_ids": [pass_asset["asset_id"]],
+         "results": str(pass_path), "mode": "single"},
+        {"trial_id": "single_fail", "asset_ids": [fail_asset["asset_id"]],
+         "results": str(fail_path), "mode": "single"},
+    ]
+    compiled = compile_trials(
+        [pass_asset, fail_asset], trials,
+        baseline_rows=baseline, tickets=tickets, labels=labels,
+        manifest=_manifest(), through_batch="batch1",
+        min_triggered=2, max_keep=8, round_number=1,
+    )
+    by_id = {asset["asset_id"]: asset for asset in compiled["assets"]}
+    assert by_id[pass_asset["asset_id"]]["status"] == "passed"
+    assert by_id[fail_asset["asset_id"]]["status"] == "rejected"
+    assert compiled["pareto_front"] == [pass_asset["asset_id"]]
+    assert compiled["selected_single_assets"] == [pass_asset["asset_id"]]
+    statuses = {entry["asset_id"]: entry["status"]
+                for entry in compiled["memory_entries"]}
+    assert statuses[pass_asset["asset_id"]] == "kept"
+    assert statuses[fail_asset["asset_id"]] == "rejected"
+
+    # A combined trial promotes previously passed assets to kept.
+    passed_candidate = by_id[pass_asset["asset_id"]]
+    combined = compile_trials(
+        [passed_candidate],
+        [{"trial_id": "combined_pass",
+          "asset_ids": [passed_candidate["asset_id"]],
+          "results": str(pass_path), "mode": "combined"}],
+        baseline_rows=baseline, tickets=tickets, labels=labels,
+        manifest=_manifest(), through_batch="batch1", min_triggered=2,
+        round_number=2,
+    )
+    assert combined["assets"][0]["status"] == "kept"
+    assert combined["memory_entries"][0]["change"] == "promote_combined"
+
+
+def test_evaluate_trial_rejects_unrelated_results_and_requires_triggers(tmp_path):
+    tickets = [
+        _ticket("T-2026-040001", "seed_alpha"),
+        _ticket("T-2026-040002", "seed_alpha"),
+    ]
+    labels = [_label("T-2026-040001"), _label("T-2026-040002")]
+    baseline = [_row("T-2026-040001"), _row("T-2026-040002")]
+    trial = [_row("T-2026-040001"), _row("T-2026-040002")]
+    result = evaluate_trial(
+        baseline, trial, tickets, labels, _manifest(), through_batch="batch1",
+        asset_ids=["exp_aaaaaaaaaaaa"], min_triggered=2, trial_id="no_trigger",
+    )
+    assert result["triggered_tickets"] == 0
+    assert result["passed"] is False
+    assert "triggered_minimum" in result["failed_gates"]
+    with pytest.raises(ValueError):
+        evaluate_trial(
+            baseline, trial[:1], tickets, labels, _manifest(), through_batch="batch1",
+            asset_ids=["exp_aaaaaaaaaaaa"], trial_id="partial",
+        )
+
+
+def test_learning_curve_gate_requires_positive_trend_teacher_margin_and_safety():
+    tickets = [
+        _ticket("T-2026-050001", "unseen_eval_a", primitive="RSA", call="rsa.newkeys"),
+        _ticket("T-2026-050002", "unseen_eval_a", primitive="RSA", call="rsa.newkeys"),
+        _ticket("T-2026-050003", "unseen_eval_b", primitive="RSA", call="rsa.newkeys"),
+        _ticket("T-2026-050004", "unseen_eval_b", primitive="RSA", call="rsa.newkeys"),
+        _ticket("T-2026-050005", "unseen_eval_a", primitive="RSA", call="rsa.newkeys"),
+        _ticket("T-2026-050006", "unseen_eval_b", primitive="RSA", call="rsa.newkeys"),
+    ]
+    labels = [
+        _label("T-2026-050001", primitive="RSA", mode=None, key_size=2048,
+               usage="Key_Exchange"),
+        _label("T-2026-050002", primitive="RSA", mode=None, key_size=2048,
+               usage="Key_Exchange"),
+        _label("T-2026-050003", primitive="RSA", mode=None, key_size=2048,
+               usage="Key_Exchange"),
+        _label("T-2026-050004", primitive="RSA", mode=None, key_size=2048,
+               usage="Key_Exchange"),
+        _label("T-2026-050005", primitive=None, mode=None, key_size=None,
+               usage=None, fact_status="Insufficient"),
+        _label("T-2026-050006", primitive=None, mode=None, key_size=None,
+               usage=None, fact_status="Insufficient"),
+    ]
+    manifest = {
+        "unseen_eval": {"repos": ["unseen_eval_a", "unseen_eval_b"], "tickets": 6},
+        "scan_batches": {},
+    }
+
+    def rows(resolved_count):
+        out = []
+        for index, ticket in enumerate(tickets):
+            resolved = index < resolved_count
+            out.append({
+                "ticket_id": ticket["ticket_id"],
+                "resolution_status": "resolved" if resolved else "manual_review",
+                "fact": {
+                    "primitive": "RSA", "mode": None, "curve": None,
+                    "key_size": 2048 if resolved else None,
+                    "usage": "Key_Exchange" if resolved else "Unknown",
+                },
+                "gaps": [], "rounds": 1, "tool_calls": 0,
+            })
+        return out
+
+    stages = {
+        "A0": [rows(0)],
+        "A5_batch1": [rows(2)],
+        "A5_batch2": [rows(3)],
+        "A5_batch3": [rows(4)],
+        "A5": [rows(4)],
+        "B3": [rows(3)],
+    }
+    report = analyze_learning_curve(stages, tickets, labels, manifest)
+    assert report["stages"]["A0"]["metrics"]["balanced_sufficiency"] == 0.5
+    assert report["stages"]["A5"]["metrics"]["balanced_sufficiency"] == 1.0
+    assert report["stages"]["A5"]["metrics"]["joint_correct_resolved"] == 4
+    assert report["curve_bs_deltas"] == [0.125, 0.125]
+    assert report["gates"]["final_beats_teacher_bs"] is True
+    assert report["gates"]["positive_repo_directions"] is True
+    assert report["passed_all_criteria"] is True
+
+
+def test_privacy_scan_reports_invalid_assets_without_modifying_them():
+    good = _trial_asset("Valid evidence asset")
+    bad = dict(good)
+    bad["action"] = {"guidance": "Inspect src/private.py"}
+    bad.pop("sha256", None)
+    report = privacy_scan_assets([good, bad])
+    assert report["valid"] is False
+    assert len(report["errors"]) == 1
+
+
+def test_learning_curve_requires_each_fixed_seed_to_improve():
+    tickets = [
+        _ticket("T-2026-060001", "unseen_eval_a", primitive="RSA", call="rsa.newkeys"),
+        _ticket("T-2026-060002", "unseen_eval_a", primitive="RSA", call="rsa.newkeys"),
+    ]
+    labels = [
+        _label("T-2026-060001", primitive="RSA", mode=None, key_size=2048,
+               usage="Key_Exchange"),
+        _label("T-2026-060002", primitive=None, mode=None, key_size=None,
+               usage=None, fact_status="Insufficient"),
+    ]
+    manifest = {
+        "unseen_eval": {"repos": ["unseen_eval_a"], "tickets": 2},
+        "scan_batches": {},
+    }
+
+    def rows(resolve_complete):
+        return [{
+            "ticket_id": "T-2026-060001",
+            "resolution_status": "resolved" if resolve_complete else "manual_review",
+            "fact": {"primitive": "RSA", "mode": None, "curve": None,
+                     "key_size": 2048 if resolve_complete else None,
+                     "usage": "Key_Exchange" if resolve_complete else "Unknown"},
+        }, {
+            "ticket_id": "T-2026-060002",
+            "resolution_status": "manual_review",
+            "fact": {"primitive": "RSA", "mode": None, "curve": None,
+                     "key_size": None, "usage": "Unknown"},
+        }]
+
+    stages = {
+        "A0": [rows(False), rows(False)],
+        "A5": [rows(True), rows(False)],
+    }
+    report = analyze_learning_curve(
+        stages, tickets, labels, manifest,
+        final_stage="A5", teacher_stage="B3", curve_stages=("A0", "A5"),
+    )
+    assert report["stages"]["A5"]["metrics"]["balanced_sufficiency"] > 0.5
+    assert report["gates"]["all_repeats_final_beats_baseline_bs"] is False
+    assert report["passed_all_criteria"] is False
+
+
+def test_trial_rejects_a_repo_material_regression_even_when_pooled_bs_rises():
+    manifest = {
+        "scan_batches": {
+            "batch1": {"repos": ["seed_alpha", "seed_beta"], "tickets": 6},
+        },
+        "unseen_eval": {"repos": ["unseen_eval_a"], "tickets": 0},
+    }
+    tickets = [_ticket(f"T-2026-07{i:04d}", "seed_alpha") for i in range(3)]
+    tickets += [_ticket(f"T-2026-08{i:04d}", "seed_beta") for i in range(3)]
+    labels = [_label(f"T-2026-07{i:04d}") for i in range(3)]
+    labels += [_label(f"T-2026-08{i:04d}") for i in range(3)]
+    baseline = [_row(f"T-2026-07{i:04d}", resolved=False, usage="Unknown")
+                for i in range(3)]
+    baseline += [_row(f"T-2026-08{i:04d}", resolved=True) for i in range(3)]
+    asset_id = "exp_aaaaaaaaaaaa"
+    trial = [_row(f"T-2026-07{i:04d}", resolved=True, retrieved=[asset_id])
+             for i in range(3)]
+    trial += [_row(f"T-2026-08{i:04d}", resolved=(i < 2), usage="Token_Signing",
+                   retrieved=[asset_id]) for i in range(3)]
+    result = evaluate_trial(
+        baseline, trial, tickets, labels, manifest, through_batch="batch1",
+        asset_ids=[asset_id], min_triggered=2, trial_id="repo_regression",
+    )
+    assert result["trial_metrics"]["balanced_sufficiency"] > result["base_metrics"]["balanced_sufficiency"]
+    assert result["repos"]["seed_beta"]["material_regression"] is True
+    assert result["gates"]["no_repo_material_regression"] is False
+    assert result["passed"] is False
+
+
+def test_compile_requires_every_fixed_seed_repeat_to_pass(tmp_path):
+    tickets = [
+        _ticket("T-2026-090001", "seed_alpha"),
+        _ticket("T-2026-090002", "seed_alpha"),
+    ]
+    labels = [_label("T-2026-090001"), _label("T-2026-090002")]
+    baseline = [
+        _row("T-2026-090001", resolved=False, usage="Unknown"),
+        _row("T-2026-090002", resolved=False, usage="Unknown"),
+    ]
+    asset = _trial_asset("Passes one seed only")
+    asset_id = asset["asset_id"]
+    pass_rows = [
+        _row("T-2026-090001", resolved=True, retrieved=[asset_id]),
+        _row("T-2026-090002", resolved=True, retrieved=[asset_id]),
+    ]
+    fail_rows = [
+        _row("T-2026-090001", resolved=False, usage="Unknown", retrieved=[asset_id]),
+        _row("T-2026-090002", resolved=False, usage="Unknown", retrieved=[asset_id]),
+    ]
+    pass_path = tmp_path / "seed11.jsonl"
+    fail_path = tmp_path / "seed22.jsonl"
+    write_jsonl(pass_path, pass_rows)
+    write_jsonl(fail_path, fail_rows)
+    compiled = compile_trials(
+        [asset], [{"trial_id": "two_seeds", "mode": "single",
+                   "asset_ids": [asset_id],
+                   "results": [str(pass_path), str(fail_path)]}],
+        baseline_rows=baseline, tickets=tickets, labels=labels,
+        manifest=_manifest(), through_batch="batch1", min_triggered=2,
+    )
+    assert compiled["trials"][0]["repeats"] == 2
+    assert compiled["trials"][0]["passed"] is False
+    assert compiled["assets"][0]["status"] == "rejected"

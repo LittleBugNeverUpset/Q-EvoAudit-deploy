@@ -17,6 +17,9 @@ SEED=${SEED:-}
 KNOWLEDGE_BASE=${KNOWLEDGE_BASE:-}
 KNOWLEDGE_TOP_K=${KNOWLEDGE_TOP_K:-3}
 KNOWLEDGE_KIND=${KNOWLEDGE_KIND:-any}
+EXPERIENCE_ASSETS=${EXPERIENCE_ASSETS:-}
+EXPERIENCE_TOP_K=${EXPERIENCE_TOP_K:-3}
+EXPERIENCE_INCLUDE_CANDIDATES=${EXPERIENCE_INCLUDE_CANDIDATES:-0}
 OUT=${OUT:-../results/$RUN/results.jsonl}
 RUN_DIR=$(dirname "$OUT")
 mkdir -p "$RUN_DIR"
@@ -39,6 +42,12 @@ mkdir -p "$RUN_DIR"
   if [ -n "$KNOWLEDGE_BASE" ] && [ -f "$KNOWLEDGE_BASE" ]; then
     echo "knowledge_base_sha256: $(sha256sum "$KNOWLEDGE_BASE" | cut -d' ' -f1)"
   fi
+  echo "experience_assets: ${EXPERIENCE_ASSETS:-none}"
+  echo "experience_top_k: $EXPERIENCE_TOP_K"
+  echo "experience_include_candidates: $EXPERIENCE_INCLUDE_CANDIDATES"
+  if [ -n "$EXPERIENCE_ASSETS" ] && [ -f "$EXPERIENCE_ASSETS" ]; then
+    echo "experience_assets_sha256: $(sha256sum "$EXPERIENCE_ASSETS" | cut -d' ' -f1)"
+  fi
   echo "backend: ollama"
 } > "$RUN_DIR/meta.txt"
 
@@ -57,6 +66,12 @@ if [ -n "$CONSTRUCTOR_MODEL" ]; then
 fi
 if [ -n "$KNOWLEDGE_BASE" ]; then
   ARGS+=(--knowledge-base "$KNOWLEDGE_BASE" --knowledge-top-k "$KNOWLEDGE_TOP_K" --knowledge-kind "$KNOWLEDGE_KIND")
+fi
+if [ -n "$EXPERIENCE_ASSETS" ]; then
+  ARGS+=(--experience-assets "$EXPERIENCE_ASSETS" --experience-top-k "$EXPERIENCE_TOP_K")
+  if [ "$EXPERIENCE_INCLUDE_CANDIDATES" = "1" ]; then
+    ARGS+=(--experience-include-candidates)
+  fi
 fi
 
 python -m m2agent.s0_cli "${ARGS[@]}" | tee "$RUN_DIR/summary.json"

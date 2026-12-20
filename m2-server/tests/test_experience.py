@@ -1,0 +1,341 @@
+import json
+
+import pytest
+
+from m2agent.experience import (
+    apply_experience_tool_routes,
+    compile_tool_route,
+    load_assets,
+    make_asset,
+    render_experience_hints,
+    retrieve_assets,
+    ticket_features,
+    validate_asset,
+    write_assets,
+)
+from m2agent.models import DummyModel
+from m2agent.s0 import EvidenceGap, EvidenceUnit, build_messages, run_s0
+
+
+def _ticket():
+    return {
+        "ticket_id": "T-2026-999999",
+        "repo_id": "unseen_demo",
+        "file": "src/private_module.py",
+        "line": 10,
+        "language": "python",
+        "difficulty": "L4_Hard_Negative",
+        "l4_subtype": "TEST_CODE",
+        "source_rule_id": "py_jwt_encode",
+        "candidate": {
+            "primitive": "UNKNOWN",
+            "call": "jwt.encode",
+            "unresolved_slots": ["algorithm"],
+            "literal_params": {"algorithm": "HS256"},
+        },
+    }
+
+
+def _hint_asset(**overrides):
+    kwargs = dict(
+        asset_type="evidence_hint",
+        title="Check JWT test defaults against source evidence",
+        when={"language": "python", "call_family": "jwt.encode"},
+        action={
+            "guidance": "Inspect whether the algorithm is explicit or supplied by a fixture/default.",
+            "checklist": ["find_calls", "inspect_code_window"],
+            "avoid": ["Do not infer the algorithm from the repository name."],
+        },
+        tags=["jwt", "hmac", "test_default"],
+        rationale="Failure cluster: omitted JWT algorithm is not always determinable.",
+        status="kept",
+        validation={"success_rate": 0.8},
+    )
+    kwargs.update(overrides)
+    return make_asset(**kwargs)
+
+
+def test_ticket_features_are_structural_only():
+    features = ticket_features(_ticket())
+    assert features["language"] == "python"
+    assert features["call_family"] == "jwt.encode"
+    assert features["l4"] is True
+    assert "jwt" in features["api_tokens"]
+    assert "repo_id" not in features
+    assert "file" not in features
+    assert "ticket_id" not in features
+
+
+def test_asset_validation_rejects_repo_path_ticket_and_unsafe_action():
+    with pytest.raises(ValueError):
+        _hint_asset(when={"repo_id": "seed_pyjwt"})
+    with pytest.raises(ValueError):
+        _hint_asset(when={"file": "src/private.py"})
+    with pytest.raises(ValueError):
+        _hint_asset(action={"guidance": "Use T-2026-910001 as the answer"})
+    with pytest.raises(ValueError):
+        _hint_asset(asset_type="tool_route", action={"tool": "shell"})
+
+
+def test_privacy_allows_algorithm_slashes_but_rejects_real_paths():
+    asset = _hint_asset(action={
+        "guidance": "Use AES/GCM/NoPadding and inspect whether the value is a fixture/default.",
+    })
+    assert validate_asset(asset) == []
+    for bad in (
+        "Inspect src/jwt/algorithms.py for the value",
+        "Inspect jwt/api_jws before resolving",
+        "Read private_module/constants",
+        "Read /home/user/project/config.json",
+        "Follow ../secrets.env before resolving",
+        "Check https://example.invalid/private for the answer",
+        "Open tests/test_algorithms.py",
+    ):
+        with pytest.raises(ValueError):
+            _hint_asset(action={"guidance": bad})
+    with pytest.raises(ValueError):
+        _hint_asset(rationale="Derived from jwt/algorithms.py")
+    with pytest.raises(ValueError):
+        _hint_asset(provenance={"source": "unseen_pyjwt"})
+
+
+def _route_asset(**overrides):
+    kwargs = dict(
+        asset_type="tool_route",
+        title="Look up key-size configuration",
+        when={"language": "python", "call_family": "rsa.newkeys"},
+        action={
+            "tool": "lookup_config",
+            "when_gap": "key_size",
+            "expected_support": ["key_size"],
+            "args_template": {"key_pattern": "key_bits|bits", "max_hits": 10},
+        },
+        status="kept",
+    )
+    kwargs.update(overrides)
+    return make_asset(**kwargs)
+
+
+def test_tool_route_requires_placeholders_for_files_and_known_gaps():
+    assert validate_asset(_route_asset()) == []
+    with pytest.raises(ValueError):
+        _route_asset(action={
+            "tool": "inspect_code_window", "when_gap": "key_size",
+            "expected_support": ["key_size"],
+            "args_template": {"file": "src/private.py", "line": 10},
+        })
+    with pytest.raises(ValueError):
+        _route_asset(action={
+            "tool": "trace_symbol_def", "when_gap": "unknown_field",
+            "expected_support": ["curve"],
+            "args_template": {"symbol": "{gap.field}", "from_file": "{repo.file}"},
+        })
+
+
+def test_tool_route_compiles_placeholders_and_overrides_gap_tool():
+    ticket = _ticket()
+    ticket["candidate"]["call"] = "rsa.newkeys"
+    gap = EvidenceGap(
+        field="key_size", gap_type="missing_value", why="key size missing",
+        tool="grep_repo", args={"pattern": "bits"},
+    )
+    retrieved = retrieve_assets([_route_asset()], ticket_features(ticket), top_k=1)
+    args = compile_tool_route(ticket, gap, retrieved[0])
+    assert args == {"key_pattern": "key_bits|bits", "max_hits": 10}
+    applied = apply_experience_tool_routes([gap], retrieved, ticket)
+    assert applied == [{
+        "asset_id": retrieved[0]["asset_id"],
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+    }]
+    assert gap.tool == "lookup_config"
+
+
+def test_run_s0_executes_retrieved_tool_route(tmp_path):
+    repo = tmp_path / "repos" / "demo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "a.py").write_text(
+        "def make_key(bits):\n    key = rsa.newkeys(bits)\n", encoding="utf-8")
+    (repo / "config.yaml").write_text("key_bits: 2048\n", encoding="utf-8")
+    ticket = {
+        "ticket_id": "T-2026-999998", "repo_id": "demo",
+        "file": "src/a.py", "line": 2, "language": "python",
+        "difficulty": "L1_Direct", "l4_subtype": None,
+        "source_rule_id": "py_rsa_newkeys",
+        "candidate": {
+            "primitive": "RSA", "call": "rsa.newkeys",
+            "unresolved_slots": ["key_size"], "literal_params": {},
+        },
+    }
+    asset = _route_asset()
+    retrieved = retrieve_assets([asset], ticket_features(ticket), top_k=1)
+    model = DummyModel([
+        json.dumps({
+            "fact": {"primitive": "RSA", "key_size": None},
+            "field_evidence": {"primitive": ["ev_0"]},
+            "gaps": [{
+                "field": "key_size", "gap_type": "missing_value",
+                "why": "key size is not visible", "tool": "grep_repo",
+                "args": {"pattern": "bits"},
+            }],
+            "confidence": 0.4,
+        }),
+        json.dumps({
+            "fact": {"primitive": "RSA", "key_size": 2048},
+            "field_evidence": {"primitive": ["ev_0"], "key_size": ["ev_2"]},
+            "gaps": [], "confidence": 0.8,
+        }),
+    ])
+    result = run_s0(
+        ticket, repo, model, max_rounds=2, max_tool_calls=2,
+        max_tasks_per_round=1, experience_hints=retrieved,
+    )
+    assert result.experience_audit["retrieved_asset_ids"] == [asset["asset_id"]]
+    assert result.experience_audit["routes_applied"] == [{
+        "asset_id": asset["asset_id"],
+        "gap_field": "key_size", "tool": "lookup_config",
+    }]
+    assert any(getattr(unit, "source_tool", None) == "lookup_config"
+               for unit in result.evidence)
+
+
+def test_asset_roundtrip_and_retrieval_ranking(tmp_path):
+    specific = _hint_asset()
+    generic = make_asset(
+        asset_type="evidence_hint",
+        title="Generic Python evidence check",
+        when={"language": "python"},
+        action={"guidance": "Verify claims against source evidence."},
+        tags=["python"],
+        status="passed",
+        validation={"success_rate": 0.5},
+    )
+    rejected = _hint_asset(status="rejected", title="Rejected JWT hint")
+    path = tmp_path / "assets.jsonl"
+    write_assets(path, [generic, rejected, specific])
+    loaded = load_assets(path)
+    assert validate_asset(specific) == []
+
+    retrieved = retrieve_assets(loaded, ticket_features(_ticket()), top_k=3)
+    assert [item["asset_id"] for item in retrieved] == [
+        specific["asset_id"], generic["asset_id"]]
+    assert retrieved[0]["retrieval_score"] >= retrieved[1]["retrieval_score"]
+    rendered = render_experience_hints(retrieved)
+    assert rendered[0]["guidance"]
+    assert "provenance" not in rendered[0]
+
+
+def test_candidate_assets_require_explicit_trial_retrieval():
+    candidate = _hint_asset(status="candidate")
+    features = ticket_features(_ticket())
+    assert retrieve_assets([candidate], features) == []
+    retrieved = retrieve_assets(
+        [candidate], features, statuses=("kept", "passed", "candidate"))
+    assert [item["asset_id"] for item in retrieved] == [candidate["asset_id"]]
+
+
+def test_build_messages_injects_optional_experience_hints():
+    ticket = _ticket()
+    evidence = [EvidenceUnit(
+        evidence_id="ev_0", kind="local", summary="preview",
+        file_path=ticket["file"], start_line=1, end_line=20,
+        raw_code="value = jwt.encode(payload, key)", source_tool="preview",
+    )]
+    base = build_messages(ticket, {"imports": []}, evidence)
+    hinted = build_messages(
+        ticket, {"imports": []}, evidence,
+        experience_hints=[{
+            "asset_id": "exp_demo123", "asset_type": "evidence_hint",
+            "title": "Structural JWT hint",
+            "action": {"guidance": "Check whether algorithm is explicit."},
+        }],
+    )
+    assert "Retrieved experience hints" not in base[1]["content"]
+    assert "Retrieved experience hints" in hinted[1]["content"]
+    assert "Check whether algorithm is explicit" in hinted[1]["content"]
+
+
+def test_s0_cli_retrieves_experience_assets_and_records_audit(tmp_path, monkeypatch, capsys):
+    from m2agent import s0_cli
+
+    repo = tmp_path / "repos" / "demo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "a.py").write_text(
+        "def test_case(key):\n    token = jwt.encode(claims, key)\n", encoding="utf-8")
+    ticket = _ticket()
+    ticket.update({"repo_id": "demo", "file": "src/a.py", "line": 2})
+    tickets_path = tmp_path / "tickets.jsonl"
+    tickets_path.write_text(json.dumps(ticket) + "\n", encoding="utf-8")
+    assets_path = tmp_path / "assets.jsonl"
+    write_assets(assets_path, [_hint_asset()])
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({
+        "S0": {"max_rounds": 1, "max_tool_calls": 0, "max_tasks_per_round": 0},
+        "S2": {},
+        "S3": {"usage_resolver": "evidence_v2"},
+    }), encoding="utf-8")
+    captured_messages = []
+
+    class FakeOllama:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+        def generate(self, messages):
+            captured_messages.extend(messages)
+            return "not json"
+
+    monkeypatch.setattr(s0_cli, "OllamaModel", FakeOllama)
+    out = tmp_path / "results.jsonl"
+    rc = s0_cli.main([
+        "--tickets", str(tickets_path), "--repo-root", str(tmp_path / "repos"),
+        "--out", str(out), "--backend", "ollama", "--model", "fake",
+        "--scaffold-config", str(config_path), "--limit", "0",
+        "--experience-assets", str(assets_path), "--experience-top-k", "1",
+    ])
+    assert rc == 0
+    capsys.readouterr()
+    row = json.loads(out.read_text(encoding="utf-8"))
+    assert row["experience_audit"]["retrieved_count"] == 1
+    assert any("Retrieved experience hints" in msg.get("content", "")
+               for msg in captured_messages)
+
+
+def test_s0_cli_requires_explicit_flag_for_candidate_assets(tmp_path, monkeypatch, capsys):
+    from m2agent import s0_cli
+
+    repo = tmp_path / "repos" / "demo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "a.py").write_text(
+        "def test_case(key):\n    token = jwt.encode(claims, key)\n", encoding="utf-8")
+    ticket = _ticket()
+    ticket.update({"repo_id": "demo", "file": "src/a.py", "line": 2})
+    tickets_path = tmp_path / "tickets.jsonl"
+    tickets_path.write_text(json.dumps(ticket) + "\n", encoding="utf-8")
+    assets_path = tmp_path / "candidates.jsonl"
+    write_assets(assets_path, [_hint_asset(status="candidate")])
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({
+        "S0": {"max_rounds": 1, "max_tool_calls": 0, "max_tasks_per_round": 0},
+        "S2": {}, "S3": {"usage_resolver": "evidence_v2"},
+    }), encoding="utf-8")
+
+    class FakeOllama:
+        def __init__(self, **kwargs):
+            pass
+
+        def generate(self, messages):
+            return "not json"
+
+    monkeypatch.setattr(s0_cli, "OllamaModel", FakeOllama)
+    out = tmp_path / "results.jsonl"
+    rc = s0_cli.main([
+        "--tickets", str(tickets_path), "--repo-root", str(tmp_path / "repos"),
+        "--out", str(out), "--backend", "ollama", "--model", "fake",
+        "--scaffold-config", str(config_path), "--limit", "0",
+        "--experience-assets", str(assets_path), "--experience-top-k", "1",
+        "--experience-include-candidates",
+    ])
+    assert rc == 0
+    capsys.readouterr()
+    row = json.loads(out.read_text(encoding="utf-8"))
+    assert row["experience_audit"]["retrieved_count"] == 1

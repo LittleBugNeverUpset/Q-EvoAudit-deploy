@@ -1,0 +1,1849 @@
+"""Offline evolution loop for recommender-style experience assets.
+
+The module implements the auditable chain:
+
+    seen-batch S0 traces -> de-identified failure cards
+    -> proposer output / deterministic bootstrap -> constrained assets
+    -> seen-batch trials -> hard gates + Pareto -> asset store + memory
+    -> fixed unseen-dev learning-curve analysis
+
+It never mines from the fixed unseen-dev evaluation set and never reads a
+heldout manifest.  Inputs are explicitly restricted to one cumulative scan
+batch declared by the frozen split manifest.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import statistics
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any, Iterable
+
+from .experience import (
+    ALLOWED_GAP_FIELDS,
+    ALLOWED_TRIGGER_KEYS,
+    _safe_text,
+    condition_matches,
+    make_asset,
+    rehash_asset,
+    safe_literal_summary,
+    ticket_features,
+    validate_asset,
+)
+
+
+CRYPTO_FIELDS = ("primitive", "mode", "curve", "key_size")
+MEMORY_STATUSES = ("proposed", "kept", "rejected", "revised")
+ALLOWED_SLOTS = {
+    "primitive", "mode", "curve", "key_size", "usage", "algorithm",
+    "bits", "digestmod", "hash",
+}
+_ALLOWED_TOOLS = {
+    "inspect_code_window", "grep_repo", "trace_symbol_def", "find_calls",
+    "lookup_config",
+}
+
+
+# ---------------------------------------------------------------------------
+# I/O and frozen split handling
+# ---------------------------------------------------------------------------
+
+
+def sha256_file(path: str | Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def read_jsonl(path: str | Path) -> list[dict[str, Any]]:
+    target = Path(path)
+    if not target.is_file():
+        raise FileNotFoundError(target)
+    rows: list[dict[str, Any]] = []
+    for lineno, line in enumerate(target.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{target}:{lineno}: invalid JSON: {exc}") from exc
+        if not isinstance(row, dict):
+            raise ValueError(f"{target}:{lineno}: row must be an object")
+        rows.append(row)
+    return rows
+
+
+def stream_jsonl_for_ids(path: str | Path,
+                         allowed_ids: set[str]) -> list[dict[str, Any]]:
+    """Keep only explicitly allowed ticket rows while streaming a JSONL file."""
+    target = Path(path)
+    if not target.is_file():
+        raise FileNotFoundError(target)
+    rows: list[dict[str, Any]] = []
+    for lineno, line in enumerate(target.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{target}:{lineno}: invalid JSON: {exc}") from exc
+        if isinstance(row, dict) and str(row.get("ticket_id") or "") in allowed_ids:
+            rows.append(row)
+    return rows
+
+
+def write_jsonl(path: str | Path, rows: Iterable[dict[str, Any]]) -> None:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps(row, ensure_ascii=False, sort_keys=True) for row in rows]
+    tmp = target.with_suffix(target.suffix + ".tmp")
+    tmp.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    tmp.replace(target)
+
+
+def select_scan_batches(manifest: dict[str, Any],
+                        through_batch: str) -> tuple[list[str], set[str]]:
+    batches = manifest.get("scan_batches") or {}
+    names = list(batches)
+    if through_batch not in names:
+        raise ValueError(
+            f"unknown through_batch {through_batch!r}; expected one of {names}")
+    selected = names[: names.index(through_batch) + 1]
+    repos: set[str] = set()
+    for name in selected:
+        repos.update(str(repo) for repo in (batches[name].get("repos") or []))
+    unseen_repos = set((manifest.get("unseen_eval") or {}).get("repos") or [])
+    overlap = repos & unseen_repos
+    if overlap:
+        raise ValueError(f"scan batch overlaps unseen_eval repos: {sorted(overlap)}")
+    return selected, repos
+
+
+def select_seen_tickets(tickets: list[dict[str, Any]], manifest: dict[str, Any],
+                        through_batch: str
+                        ) -> tuple[list[dict[str, Any]], list[str], list[str], set[str]]:
+    batch_names, repos = select_scan_batches(manifest, through_batch)
+    selected = [ticket for ticket in tickets
+                if str(ticket.get("repo_id") or "") in repos]
+    by_ticket = {str(ticket.get("ticket_id") or ""): ticket for ticket in tickets}
+    if len(by_ticket) != len(tickets):
+        raise ValueError("duplicate or missing ticket_id in tickets file")
+    selected_ids = sorted(str(ticket["ticket_id"]) for ticket in selected)
+    expected_total = sum(int(manifest["scan_batches"][name].get("tickets") or 0)
+                         for name in batch_names)
+    if len(selected_ids) != expected_total:
+        raise ValueError(
+            f"selected {len(selected_ids)} seen tickets but manifest expects "
+            f"{expected_total} through {through_batch}")
+    unseen_repos = set((manifest.get("unseen_eval") or {}).get("repos") or [])
+    if any(str(ticket.get("repo_id") or "") in unseen_repos for ticket in selected):
+        raise ValueError("selected ticket leaked from unseen_eval")
+    return selected, selected_ids, batch_names, repos
+
+
+def unseen_eval_ticket_ids(tickets: list[dict[str, Any]],
+                           manifest: dict[str, Any]) -> list[str]:
+    repos = set((manifest.get("unseen_eval") or {}).get("repos") or [])
+    ids = sorted(str(ticket.get("ticket_id") or "") for ticket in tickets
+                 if str(ticket.get("repo_id") or "") in repos)
+    expected = int((manifest.get("unseen_eval") or {}).get("tickets") or 0)
+    if len(ids) != expected:
+        raise ValueError(
+            f"unseen_eval selection has {len(ids)} tickets but manifest expects {expected}")
+    return ids
+
+
+# ---------------------------------------------------------------------------
+# Scoring helpers (same asymmetric sufficiency objective as W4/W5)
+# ---------------------------------------------------------------------------
+
+
+def _norm(value: Any) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    return text or None
+
+
+def _is_l4(ticket: dict[str, Any]) -> bool:
+    difficulty = str(ticket.get("difficulty") or "")
+    subtype = str(ticket.get("l4_subtype") or "")
+    if difficulty.endswith("L4_Hard_Negative") or subtype.endswith("TEST_CODE"):
+        return True
+    path = str(ticket.get("file") or "").lower()
+    return "/test" in path or path.startswith("test") or "_test." in path
+
+
+def _fact(row: dict[str, Any]) -> dict[str, Any]:
+    return row.get("fact") or row.get("crypto_fact") or {}
+
+
+def _resolved(row: dict[str, Any]) -> bool:
+    if "resolution_status" in row:
+        return row.get("resolution_status") == "resolved"
+    return (row.get("status") == "accepted"
+            and not (row.get("usage_resolution") or {}).get("manual_review"))
+
+
+def crypto_mismatch_fields(row: dict[str, Any], label: dict[str, Any]) -> list[str]:
+    fact = _fact(row)
+    checks = [
+        ("primitive", fact.get("primitive"), label.get("primitive")),
+        ("mode_or_curve",
+         fact.get("mode") if fact.get("mode") is not None else fact.get("curve"),
+         label.get("mode_or_curve")),
+        ("key_size", fact.get("key_size"), label.get("key_size")),
+    ]
+    return [name for name, actual, expected in checks
+            if _norm(actual) != _norm(expected)]
+
+
+def score_row(row: dict[str, Any], ticket: dict[str, Any],
+              label: dict[str, Any]) -> dict[str, Any]:
+    resolved = _resolved(row)
+    complete = label.get("fact_status") == "Complete"
+    fact = _fact(row)
+    crypto_ok = not crypto_mismatch_fields(row, label)
+    usage_ok = _norm(fact.get("usage")) == _norm(label.get("usage_context"))
+    l4_fp = bool(_is_l4(ticket) and resolved
+                 and _norm(fact.get("usage")) != "test_vector")
+    return {
+        "ticket_id": str(row.get("ticket_id") or ticket.get("ticket_id") or ""),
+        "resolved": resolved,
+        "complete": complete,
+        "success": int(resolved == complete),
+        "crypto_ok": crypto_ok,
+        "usage_ok": usage_ok,
+        "joint_ok": bool(resolved and crypto_ok and usage_ok),
+        "over": int(resolved and not complete),
+        "under": int((not resolved) and complete),
+        "l4_fp": int(l4_fp),
+    }
+
+
+def _p95(values: list[int | float]) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(float(value) for value in values)
+    index = min(len(ordered) - 1, int(0.95 * (len(ordered) - 1)))
+    return ordered[index]
+
+
+def aggregate_metrics(rows: list[dict[str, Any]],
+                      tickets: dict[str, dict[str, Any]],
+                      labels: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    scores = [score_row(row, tickets[row["ticket_id"]], labels[row["ticket_id"]])
+              for row in rows]
+    complete_rows = [score for score in scores if score["complete"]]
+    insufficient_rows = [score for score in scores if not score["complete"]]
+    resolved_scores = [score for score in scores if score["resolved"]]
+    resolved_count = len(resolved_scores)
+    coverage = (sum(1 for score in complete_rows if score["resolved"])
+                / len(complete_rows)) if complete_rows else 0.0
+    under = sum(score["under"] for score in scores)
+    over = sum(score["over"] for score in scores)
+    bs_complete = ((len(complete_rows) - under) / len(complete_rows)
+                   if complete_rows else 0.0)
+    bs_insufficient = ((len(insufficient_rows) - over) / len(insufficient_rows)
+                       if insufficient_rows else 0.0)
+    joint = sum(1 for score in resolved_scores
+                if score["crypto_ok"] and score["usage_ok"])
+    complete_count = sum(1 for score in scores if score["complete"])
+    tool_calls = [int(row.get("tool_calls") or 0) for row in rows]
+    rounds = [int(row.get("rounds") or 0) for row in rows]
+    return {
+        "tickets": len(rows),
+        "resolved": resolved_count,
+        "coverage": round(coverage, 4),
+        "over_resolution": over,
+        "under_resolution": under,
+        "false_abstain_rate": round(under / len(complete_rows), 4) if complete_rows else 0.0,
+        "l4_fp": sum(score["l4_fp"] for score in scores),
+        "crypto_accuracy": round(
+            sum(score["crypto_ok"] for score in resolved_scores) / resolved_count, 4)
+        if resolved_count else 0.0,
+        "usage_accuracy": round(
+            sum(score["usage_ok"] for score in resolved_scores) / resolved_count, 4)
+        if resolved_count else 0.0,
+        "balanced_sufficiency": round((bs_complete + bs_insufficient) / 2, 4),
+        "joint_correct_resolved": joint,
+        "resolved_precision_joint": round(joint / resolved_count, 4) if resolved_count else 0.0,
+        "strict_coverage": round(joint / complete_count, 4) if complete_count else 0.0,
+        "manual_review": sum(1 for row in rows
+                             if row.get("resolution_status") == "manual_review"),
+        "abstain": sum(1 for row in rows
+                       if row.get("resolution_status") == "abstain"),
+        "tool_calls_mean": round(statistics.mean(tool_calls), 3) if tool_calls else 0.0,
+        "tool_calls_p95": _p95(tool_calls),
+        "rounds_mean": round(statistics.mean(rounds), 3) if rounds else 0.0,
+    }
+
+
+def _delta_metrics(after: dict[str, Any], before: dict[str, Any]) -> dict[str, float]:
+    keys = (
+        "balanced_sufficiency", "coverage", "over_resolution",
+        "under_resolution", "crypto_accuracy", "usage_accuracy",
+        "joint_correct_resolved", "strict_coverage", "tool_calls_mean",
+    )
+    return {key: round(float(after.get(key) or 0.0) - float(before.get(key) or 0.0), 4)
+            for key in keys}
+
+
+# ---------------------------------------------------------------------------
+# Failure cards
+# ---------------------------------------------------------------------------
+
+
+def _safe_target_value(value: Any) -> Any:
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    text = str(value).strip()
+    if len(text) <= 80 and _safe_text(text, strict_slash=True):
+        return text
+    return None
+
+
+def _sanitized_call(value: Any) -> str | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    # Call-chain features are stripped of arguments by ticket_features; only
+    # retain a short dotted/method expression that does not resemble source.
+    clean = str(ticket_features({"candidate": {"call": text}})["call_family"])
+    if clean and len(clean) <= 120 and _safe_text(clean, strict_slash=True):
+        return clean
+    return None
+
+
+def _gap_fields(row: dict[str, Any]) -> list[str]:
+    fields = set()
+    for gap in row.get("gaps") or []:
+        if not isinstance(gap, dict):
+            continue
+        field = str(gap.get("field") or "")
+        if field in ALLOWED_GAP_FIELDS:
+            fields.add(field)
+    return sorted(fields)
+
+
+def _gap_types(row: dict[str, Any]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for gap in row.get("gaps") or []:
+        if not isinstance(gap, dict):
+            continue
+        field = str(gap.get("field") or "")
+        gap_type = str(gap.get("gap_type") or "")
+        if field in ALLOWED_GAP_FIELDS and gap_type and _safe_text(gap_type):
+            out[field] = gap_type
+    return out
+
+
+def _tools_used(row: dict[str, Any]) -> list[str]:
+    tools = set()
+    for unit in row.get("evidence") or []:
+        if not isinstance(unit, dict):
+            continue
+        tool = str(unit.get("source_tool") or "")
+        if tool in _ALLOWED_TOOLS:
+            tools.add(tool)
+    return sorted(tools)
+
+
+def _crypto_fix_rules(row: dict[str, Any]) -> list[str]:
+    rules = set()
+    for item in (row.get("crypto_fix_audit") or {}).get("corrections") or []:
+        if isinstance(item, dict):
+            rule = str(item.get("rule") or "")
+            if rule and _safe_text(rule):
+                rules.add(rule)
+    return sorted(rules)
+
+
+def build_failure_card(ticket: dict[str, Any], row: dict[str, Any],
+                       label: dict[str, Any], *, batch: str,
+                       source_model: str) -> dict[str, Any] | None:
+    score = score_row(row, ticket, label)
+    kinds: list[str] = []
+    failure_keys: set[str] = set()
+    mismatches = crypto_mismatch_fields(row, label) if score["resolved"] else []
+    if score["over"]:
+        kinds.append("over_resolution")
+        failure_keys.add("over_resolution")
+    if score["under"]:
+        kinds.append("under_resolution")
+    if score["resolved"] and mismatches:
+        kinds.append("crypto_error")
+        for field in mismatches:
+            failure_keys.add(f"crypto_error:{field}")
+    if score["resolved"] and not score["usage_ok"]:
+        kinds.append("usage_error")
+        failure_keys.add("usage_error:usage")
+    if score["l4_fp"]:
+        kinds.append("l4_false_positive")
+        failure_keys.add("l4_false_positive")
+
+    gap_fields = _gap_fields(row)
+    if score["under"]:
+        if gap_fields:
+            for field in gap_fields:
+                failure_keys.add(f"under_resolution:{field}")
+        else:
+            failure_keys.add("under_resolution:unspecified")
+    if not failure_keys:
+        return None
+
+    features = ticket_features(ticket)
+    candidate = ticket.get("candidate") or {}
+    if not isinstance(candidate, dict):
+        candidate = {}
+    literal_values, literal_keys = safe_literal_summary(
+        candidate.get("literal_params") or {})
+    unresolved = sorted({
+        str(slot) for slot in (candidate.get("unresolved_slots") or [])
+        if str(slot) in ALLOWED_SLOTS
+    })
+    fact = _fact(row)
+    target = {
+        "fact_status": _safe_target_value(label.get("fact_status")),
+        "primitive": _safe_target_value(label.get("primitive")),
+        "mode_or_curve": _safe_target_value(label.get("mode_or_curve")),
+        "key_size": _safe_target_value(label.get("key_size")),
+        "usage_context": _safe_target_value(label.get("usage_context")),
+    }
+    predicted = {
+        "primitive": _safe_target_value(fact.get("primitive")),
+        "mode": _safe_target_value(fact.get("mode")),
+        "curve": _safe_target_value(fact.get("curve")),
+        "key_size": _safe_target_value(fact.get("key_size")),
+        "usage": _safe_target_value(fact.get("usage")),
+    }
+    raw_id = f"{batch}|{ticket.get('ticket_id')}|{source_model}"
+    card_id = "fc_" + hashlib.sha256(raw_id.encode("utf-8")).hexdigest()[:12]
+    call_family = _sanitized_call(candidate.get("call"))
+    def _safe_struct(value: Any) -> Any:
+        if value is None or isinstance(value, (bool, int, float)):
+            return value
+        text = str(value)
+        return text if text and _safe_text(text, max_len=120, strict_slash=True) else None
+
+    structural = {
+        "language": _safe_struct(features.get("language")),
+        "difficulty": _safe_struct(features.get("difficulty")),
+        "l4": features.get("l4"),
+        "l4_subtype": _safe_struct(features.get("l4_subtype")),
+        "source_rule_id": _safe_struct(features.get("source_rule_id")),
+        "primitive_hint": _safe_struct(features.get("primitive_hint")),
+        "call_family": call_family,
+        "api_tokens": [token for token in (features.get("api_tokens") or [])
+                       if _safe_text(str(token), max_len=64, strict_slash=True)][:24],
+        "literal_params": literal_values,
+        "literal_param_keys": literal_keys,
+        "unresolved_slots": unresolved,
+    }
+    usage_resolution = row.get("usage_resolution") or {}
+    feedback = {
+        "failure_kinds": sorted(set(kinds)),
+        "failure_keys": sorted(failure_keys),
+        "crypto_mismatch_fields": mismatches,
+        "gap_fields": gap_fields,
+        "gap_types": _gap_types(row),
+        "resolution_status": str(row.get("resolution_status") or "unknown"),
+        "usage_resolution_method": str(usage_resolution.get("method") or "none"),
+        "rounds": int(row.get("rounds") or 0),
+        "tool_calls": int(row.get("tool_calls") or 0),
+        "tools_used": _tools_used(row),
+        "crypto_fix_rules": _crypto_fix_rules(row),
+    }
+    return {
+        "card_id": card_id,
+        "batch": batch,
+        "source_model_role": source_model,
+        "structural": structural,
+        "predicted": predicted,
+        "target": target,
+        "feedback": feedback,
+    }
+
+
+def build_failure_cards(
+    rows: list[dict[str, Any]],
+    tickets: list[dict[str, Any]],
+    labels: list[dict[str, Any]],
+    manifest: dict[str, Any],
+    *,
+    through_batch: str,
+    source_model: str,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Build sanitized cards from cumulative seen batches only."""
+    selected, selected_ids, batch_names, repos = select_seen_tickets(
+        tickets, manifest, through_batch)
+    allowed = set(selected_ids)
+    row_by_id = {str(row.get("ticket_id") or ""): row for row in rows
+                 if str(row.get("ticket_id") or "") in allowed}
+    label_by_id = {str(row.get("ticket_id") or ""): row for row in labels
+                   if str(row.get("ticket_id") or "") in allowed}
+    missing_rows = sorted(allowed - set(row_by_id))
+    missing_labels = sorted(allowed - set(label_by_id))
+    if missing_rows or missing_labels:
+        raise ValueError(
+            f"seen input coverage incomplete: rows_missing={len(missing_rows)} "
+            f"labels_missing={len(missing_labels)}")
+    repo_to_batch: dict[str, str] = {}
+    for name in batch_names:
+        for repo in manifest["scan_batches"][name].get("repos") or []:
+            repo_to_batch[str(repo)] = name
+    cards: list[dict[str, Any]] = []
+    failure_counts: Counter[str] = Counter()
+    batch_counts: Counter[str] = Counter()
+    for ticket in sorted(selected, key=lambda item: str(item.get("ticket_id") or "")):
+        tid = str(ticket["ticket_id"])
+        repo = str(ticket.get("repo_id") or "")
+        card = build_failure_card(
+            ticket, row_by_id[tid], label_by_id[tid],
+            batch=repo_to_batch[repo], source_model=source_model)
+        if card is None:
+            continue
+        cards.append(card)
+        batch_counts[card["batch"]] += 1
+        failure_counts.update(card["feedback"]["failure_keys"])
+    summary = {
+        "through_batch": through_batch,
+        "batches": batch_names,
+        "seen_tickets": len(selected_ids),
+        "seen_repos": len(repos),
+        "cards": len(cards),
+        "by_batch": dict(sorted(batch_counts.items())),
+        "failure_counts": dict(sorted(failure_counts.items())),
+        "unseen_eval_touched": False,
+    }
+    return cards, summary
+
+
+def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deterministically group cards by failure key + structural context."""
+    groups: dict[tuple[Any, ...], list[dict[str, Any]]] = defaultdict(list)
+    for card in cards:
+        structural = card.get("structural") or {}
+        feedback = card.get("feedback") or {}
+        key = tuple(feedback.get("failure_keys") or [])
+        group_key = (
+            key,
+            structural.get("language"),
+            structural.get("call_family"),
+            structural.get("primitive_hint"),
+            bool(structural.get("l4")),
+        )
+        groups[group_key].append(card)
+    out: list[dict[str, Any]] = []
+    for group_key, members in groups.items():
+        failure_keys, language, call_family, primitive, l4 = group_key
+        raw = json.dumps(group_key, ensure_ascii=False, sort_keys=True)
+        cluster_id = "fcl_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+        out.append({
+            "cluster_id": cluster_id,
+            "failure_keys": list(failure_keys),
+            "language": language,
+            "call_family": call_family,
+            "primitive_hint": primitive,
+            "l4": l4,
+            "count": len(members),
+            "card_ids": sorted(str(card["card_id"]) for card in members),
+            "batches": sorted({str(card.get("batch") or "") for card in members}),
+        })
+    out.sort(key=lambda item: (-item["count"], item["cluster_id"]))
+    return out
+
+
+def _cluster_when(cluster: dict[str, Any]) -> dict[str, Any]:
+    when: dict[str, Any] = {}
+    if cluster.get("language"):
+        when["language"] = cluster["language"]
+    if cluster.get("call_family"):
+        when["call_family"] = cluster["call_family"]
+    if cluster.get("primitive_hint") and cluster["primitive_hint"] not in {"unknown", "none"}:
+        when["primitive_hint"] = cluster["primitive_hint"]
+    if cluster.get("l4"):
+        when["l4"] = True
+    return when
+
+
+def _single_failure_key(failure_keys: Iterable[str], prefix: str) -> str | None:
+    for key in failure_keys:
+        if key.endswith(prefix):
+            return key
+    return None
+
+
+def _hint_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
+    keys = list(cluster.get("failure_keys") or [])
+    primitive = str(cluster.get("primitive_hint") or "")
+    l4 = bool(cluster.get("l4"))
+    if any(key == "crypto_error:key_size" or key.endswith(":key_size")
+           for key in keys):
+        if primitive == "hmac" and l4:
+            return {
+                "title": "Resolve HMAC literal key size on test-code calls",
+                "action": {
+                    "guidance": (
+                        "For test-code HMAC calls, do not assume key_size is inapplicable. "
+                        "If the key argument is an explicit literal, compute its bit length "
+                        "only when the literal length is unambiguous and cite the same source "
+                        "evidence; if it is a fixture or runtime variable, record a gap."
+                    ),
+                    "checklist": [
+                        "Inspect the exact key argument and its literal length",
+                        "Trace fixture or variable definitions before resolving key_size",
+                        "Keep key_size unresolved when only a dynamic value is visible",
+                    ],
+                    "avoid": [
+                        "Do not infer key size from an algorithm or function name",
+                        "Do not copy a key size from another test case",
+                    ],
+                },
+                "tags": ["hmac", "key_size", "test_vector"],
+                "rationale": (
+                    "Seen failure cluster: test-code HMAC calls resolved without "
+                    "checking the literal key length."
+                ),
+            }
+        return {
+            "title": "Resolve key size from key construction evidence",
+            "action": {
+                "guidance": (
+                    "Do not infer key_size from a wrapper name. Resolve the actual key "
+                    "construction or configuration literal and cite that evidence; leave "
+                    "key_size unresolved when only a runtime parameter is visible."
+                ),
+                "checklist": [
+                    "Inspect key construction and parameter initialization",
+                    "Trace constants or configuration values to their definitions",
+                ],
+                "avoid": [
+                    "Do not copy a default size from an API or knowledge hint",
+                    "Do not treat a variable name as a numeric value",
+                ],
+            },
+            "tags": ["key_size", "evidence"],
+            "rationale": (
+                "Seen failure cluster: key_size was resolved or missed without "
+                "literal evidence from key construction."
+            ),
+        }
+    if any("curve" in key or "mode_or_curve" in key for key in keys):
+        return {
+            "title": "Resolve curve or mode from the explicit callsite",
+            "action": {
+                "guidance": (
+                    "Resolve curve or mode from the explicit constructor, algorithm "
+                    "parameter, or a definition reachable from the callsite. Do not infer "
+                    "it from a variable name or object class alone."
+                ),
+                "checklist": [
+                    "Inspect the callsite's explicit parameter or constructor",
+                    "Trace the referenced constant or imported symbol before resolving",
+                ],
+                "avoid": [
+                    "Do not invent a curve from a generic key object",
+                ],
+            },
+            "tags": ["curve", "mode", "evidence"],
+            "rationale": (
+                "Seen failure cluster: curve/mode was missing or inconsistent with "
+                "the explicit callsite evidence."
+            ),
+        }
+    if any(key.startswith("usage_error") or key.endswith(":usage") for key in keys):
+        if l4:
+            return None
+        return {
+            "title": "Use direct consumer evidence for usage",
+            "action": {
+                "guidance": (
+                    "Choose usage only when a direct callsite or enclosing consumer shows "
+                    "how the cryptographic result is used. Inspect the immediate caller and "
+                    "protocol context; otherwise leave usage for manual review."
+                ),
+                "checklist": [
+                    "Inspect the direct caller or consumer of the cryptographic result",
+                    "Check whether the protocol context materially narrows the usage",
+                ],
+                "avoid": [
+                    "Do not infer usage from a repository or file name",
+                    "Do not convert weak contextual similarity into direct evidence",
+                ],
+            },
+            "tags": ["usage", "direct_evidence"],
+            "rationale": (
+                "Seen failure cluster: usage was misclassified or left unresolved "
+                "without checking direct consumer evidence."
+            ),
+        }
+    if any(key.startswith("under_resolution") for key in keys):
+        return {
+            "title": "Check callsite and definitions before abstaining",
+            "action": {
+                "guidance": (
+                    "Before abstaining, inspect the callsite window and trace referenced "
+                    "symbols or configuration. Resolve only values that appear as explicit "
+                    "evidence; keep the fact unresolved if the value remains dynamic."
+                ),
+                "checklist": [
+                    "Inspect the callsite with enough context to see explicit arguments",
+                    "Trace referenced symbols or config keys before concluding the field is absent",
+                ],
+                "avoid": [
+                    "Do not guess a missing required field after a failed search",
+                ],
+            },
+            "tags": ["under_resolution", "targeted_evidence"],
+            "rationale": (
+                "Seen failure cluster: complete tickets were left unresolved before "
+                "exhausting structural evidence paths."
+            ),
+        }
+    if "over_resolution" in keys:
+        return {
+            "title": "Keep unverified required fields unresolved",
+            "action": {
+                "guidance": (
+                    "A required field is not resolved merely because a variable or API "
+                    "default is named. Require source evidence for every non-null field and "
+                    "return manual review when the value cannot be observed."
+                ),
+                "checklist": ["Verify every non-null field against cited source evidence"],
+                "avoid": ["Do not overwrite an unobservable required field with a guess"],
+            },
+            "tags": ["over_resolution", "evidence"],
+            "rationale": (
+                "Seen failure cluster: an insufficient ticket was resolved too early."
+            ),
+        }
+    return None
+
+
+def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
+    keys = list(cluster.get("failure_keys") or [])
+    when = _cluster_when(cluster)
+    if not when or cluster.get("l4"):
+        return None
+    if any(key.endswith(":usage") for key in keys):
+        return {
+            "title": "Inspect callers for usage evidence",
+            "when": when,
+            "action": {
+                "tool": "find_calls",
+                "when_gap": "usage",
+                "expected_support": ["usage"],
+                "args_template": {"symbol": "{ticket.call}", "max_hits": 10},
+            },
+            "tags": ["usage", "tool_route"],
+            "rationale": "Route usage gaps to direct callsites for consumer evidence.",
+        }
+    if any(key.endswith(":curve") for key in keys):
+        return {
+            "title": "Trace curve definitions before abstaining",
+            "when": when,
+            "action": {
+                "tool": "trace_symbol_def",
+                "when_gap": "curve",
+                "expected_support": ["curve"],
+                "args_template": {
+                    "symbol": "{gap.field}", "from_file": "{ticket.file}",
+                },
+            },
+            "tags": ["curve", "tool_route"],
+            "rationale": "Route curve gaps to symbol definitions before concluding absence.",
+        }
+    if any(key.endswith(":key_size") for key in keys):
+        return {
+            "title": "Search config and constants for key size",
+            "when": when,
+            "action": {
+                "tool": "lookup_config",
+                "when_gap": "key_size",
+                "expected_support": ["key_size"],
+                "args_template": {
+                    "key_pattern": (
+                        "key_size|keySize|key_bits|bits|KEY.*LEN|MODULUS|keyBitLength"
+                    ),
+                    "max_hits": 10,
+                },
+            },
+            "tags": ["key_size", "tool_route"],
+            "rationale": "Route key-size gaps to configuration and constant keys.",
+        }
+    return None
+
+
+def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 8,
+                          min_support: int = 2, round_number: int = 0,
+                          generation: int = 0) -> list[dict[str, Any]]:
+    """Bootstrap generalizable assets from clustered seen failures.
+
+    This proposer is deterministic and intentionally conservative.  It is used
+    for pipeline tests and an auditable no-LLM baseline; model-based proposals
+    go through the same schema and grounding checks.
+    """
+    clusters = [cluster for cluster in cluster_failure_cards(cards)
+                if int(cluster.get("count") or 0) >= max(1, int(min_support))]
+    proposals: list[dict[str, Any]] = []
+    for cluster in clusters:
+        when = _cluster_when(cluster)
+        if not when:
+            continue
+        bases = []
+        hint = _hint_for_cluster(cluster)
+        if hint:
+            bases.append({"asset_type": "evidence_hint", **hint})
+        route = _route_for_cluster(cluster)
+        if route:
+            bases.append({"asset_type": "tool_route", **route})
+        for base in bases:
+            if len(proposals) >= max_assets:
+                return proposals
+            provenance = {
+                "proposer": "deterministic_v1",
+                "failure_cluster_id": cluster["cluster_id"],
+                "source_card_ids": list(cluster["card_ids"][:16]),
+                "support": int(cluster["count"]),
+                "batches": list(cluster["batches"]),
+            }
+            asset = make_asset(
+                asset_type=base["asset_type"],
+                title=base["title"],
+                when=dict(base.get("when") or when),
+                action=dict(base["action"]),
+                tags=list(base.get("tags") or []),
+                rationale=base.get("rationale") or "",
+                provenance=provenance,
+                status="candidate",
+                version=1,
+                generation=generation,
+                parent_id=None,
+            )
+            proposals.append(asset)
+    return _dedupe_assets(proposals)[:max_assets]
+
+
+def _dedupe_assets(assets: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for asset in assets:
+        signature = json.dumps({
+            "asset_type": asset.get("asset_type"),
+            "when": asset.get("when"),
+            "action": asset.get("action"),
+        }, ensure_ascii=False, sort_keys=True)
+        if signature in seen:
+            continue
+        seen.add(signature)
+        out.append(asset)
+    return out
+
+
+def _find_json_object(text: str) -> dict[str, Any] | None:
+    raw = str(text or "").strip()
+    if raw.startswith("```"):
+        raw = raw.split("\n", 1)[-1]
+        if raw.rstrip().endswith("```"):
+            raw = raw.rstrip()[:-3]
+    try:
+        value = json.loads(raw)
+        return value if isinstance(value, dict) else None
+    except json.JSONDecodeError:
+        start = raw.find("{")
+        end = raw.rfind("}")
+        if start < 0 or end <= start:
+            return None
+        try:
+            value = json.loads(raw[start:end + 1])
+            return value if isinstance(value, dict) else None
+        except json.JSONDecodeError:
+            return None
+
+
+def propose_from_model_payload(
+    payload: dict[str, Any], cards: list[dict[str, Any]], *, model_role: str,
+    max_assets: int = 8, round_number: int = 0, generation: int = 0,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Validate, ground, and bound model-proposed assets."""
+    raw_assets = payload.get("assets") if isinstance(payload, dict) else None
+    if not isinstance(raw_assets, list):
+        return [], [{"reason": "payload.assets must be a list"}]
+    accepted: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+    for index, raw in enumerate(raw_assets[:max(8, max_assets)]):
+        if not isinstance(raw, dict):
+            rejected.append({"index": index, "reason": "asset must be an object"})
+            continue
+        when = raw.get("when")
+        if not isinstance(when, dict) or not when:
+            rejected.append({"index": index, "reason": "when must be a non-empty object"})
+            continue
+        unsupported_keys = sorted(set(when) - ALLOWED_TRIGGER_KEYS)
+        if unsupported_keys:
+            rejected.append({"index": index,
+                             "reason": f"unsupported trigger keys:{unsupported_keys}"})
+            continue
+        matched_cards = [card for card in cards
+                         if condition_matches(when, card.get("structural") or {})]
+        if not matched_cards:
+            rejected.append({"index": index,
+                             "reason": "trigger does not match any source failure card"})
+            continue
+        provenance = {
+            "proposer": model_role,
+            "failure_cluster_id": "model_proposal",
+            "source_card_ids": sorted(str(card["card_id"])
+                                      for card in matched_cards)[:16],
+            "support": len(matched_cards),
+            "batches": sorted({str(card.get("batch") or "")
+                               for card in matched_cards}),
+        }
+        try:
+            asset = make_asset(
+                asset_type=str(raw.get("asset_type") or ""),
+                title=str(raw.get("title") or ""),
+                when=dict(when),
+                action=dict(raw.get("action") or {}),
+                tags=list(raw.get("tags") or []),
+                rationale=str(raw.get("rationale") or ""),
+                provenance=provenance,
+                status="candidate",
+                version=1,
+                generation=generation,
+            )
+        except ValueError as exc:
+            rejected.append({"index": index, "reason": str(exc)})
+            continue
+        accepted.append(asset)
+    return _dedupe_assets(accepted)[:max_assets], rejected
+
+
+def build_proposer_messages(cards: list[dict[str, Any]],
+                            existing_assets: list[dict[str, Any]] | None = None,
+                            memory: list[dict[str, Any]] | None = None,
+                            *, max_assets: int = 8) -> list[dict[str, str]]:
+    existing = existing_assets or []
+    summary = [
+        {"asset_type": a.get("asset_type"), "title": a.get("title"),
+         "when": a.get("when"), "status": a.get("status")}
+        for a in existing[-24:]
+    ]
+    memory_view = [
+        {"status": entry.get("status"), "reason": entry.get("reason"),
+         "observed": entry.get("observed") or {}}
+        for entry in (memory or [])[-16:]
+    ]
+    system = (
+        "You distill durable, generalizable experience assets for a cryptography "
+        "audit agent. Return JSON only. Assets are constrained data, never code. "
+        "Allowed asset_type values are evidence_hint and tool_route. "
+        "Allowed trigger keys: language, call_family, source_rule_id, primitive_hint, "
+        "difficulty, l4, l4_subtype, api_tokens, evidence_signals. Never use repo, "
+        "file, path, ticket id, or domain whitelists. Never quote source code. "
+        "A tool_route must use one of inspect_code_window, grep_repo, trace_symbol_def, "
+        "find_calls, lookup_config, with when_gap in primitive/mode/curve/key_size/usage. "
+        "File references must be the placeholder {ticket.file}, line references "
+        "{ticket.line}, and call references {ticket.call}. Prefer short structural "
+        "triggers that cover multiple cards. Teach evidence acquisition and verification; "
+        "do not memorize a target answer from one ticket."
+    )
+    user = json.dumps({
+        "max_assets": int(max_assets),
+        "failure_cards": cards[:32],
+        "existing_assets": summary,
+        "recent_memory": memory_view,
+        "output_shape": {
+            "assets": [{
+                "asset_type": "evidence_hint or tool_route",
+                "title": "short descriptive title",
+                "when": {"language": "python", "call_family": "..."},
+                "action": {"guidance": "...", "checklist": [], "avoid": []},
+                "tags": [],
+                "rationale": "why this generalizes from the seen failure cluster",
+            }]
+        },
+    }, ensure_ascii=False, indent=2)
+    return [{"role": "system", "content": system},
+            {"role": "user", "content": user}]
+
+
+# ---------------------------------------------------------------------------
+# Memory
+# ---------------------------------------------------------------------------
+
+
+def memory_id_for(round_number: int, batch: str, asset_id: str,
+                  status: str, trial_id: str = "") -> str:
+    raw = f"{round_number}|{batch}|{asset_id}|{status}|{trial_id}"
+    return "mem_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+
+
+def make_memory_entry(*, round_number: int, batch: str, split: str,
+                      asset: dict[str, Any], status: str, change: str,
+                      reason: str, observed: dict[str, Any] | None = None,
+                      trial_id: str = "") -> dict[str, Any]:
+    if status not in MEMORY_STATUSES:
+        raise ValueError(f"memory status must be one of {MEMORY_STATUSES}")
+    entry = {
+        "memory_id": memory_id_for(
+            round_number, batch, str(asset.get("asset_id") or ""), status, trial_id),
+        "round": int(round_number),
+        "batch": str(batch),
+        "split": str(split),
+        "asset_id": str(asset.get("asset_id") or ""),
+        "asset_version": int(asset.get("version") or 1),
+        "asset_status": str(asset.get("status") or "candidate"),
+        "parent_asset_id": asset.get("parent_id"),
+        "asset_sha256": str(asset.get("sha256") or ""),
+        "status": status,
+        "change": str(change),
+        "reason": str(reason),
+        "trial_id": str(trial_id),
+        "observed": dict(observed or {}),
+    }
+    errors = validate_memory_entry(entry)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return entry
+
+
+def validate_memory_entry(entry: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    required = (
+        "memory_id", "round", "batch", "split", "asset_id", "status",
+        "change", "reason", "observed",
+    )
+    for key in required:
+        if key not in entry:
+            errors.append(f"missing:{key}")
+    if errors:
+        return errors
+    if not str(entry.get("memory_id")).startswith("mem_"):
+        errors.append("memory_id must start with mem_")
+    if entry.get("status") not in MEMORY_STATUSES:
+        errors.append(f"status must be one of {MEMORY_STATUSES}")
+    if not isinstance(entry.get("observed"), dict):
+        errors.append("observed must be an object")
+    for key in ("batch", "split", "reason", "change"):
+        value = entry.get(key)
+        if not isinstance(value, str) or (value and not _safe_text(value)):
+            errors.append(f"unsafe text:{key}")
+    errors.extend(_safe_strings_in(entry.get("observed") or {}, "observed"))
+    return errors
+
+
+def _safe_strings_in(value: Any, path: str) -> list[str]:
+    errors: list[str] = []
+    if isinstance(value, str):
+        if not _safe_text(value):
+            errors.append(f"unsafe text:{path}")
+    elif isinstance(value, dict):
+        for key, child in value.items():
+            if str(key).lower() in {"repo", "repo_id", "repo_ids", "file", "path",
+                                    "ticket_id", "ticket_ids", "domain"}:
+                errors.append(f"forbidden key:{path}.{key}")
+            errors.extend(_safe_strings_in(child, f"{path}.{key}"))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            errors.extend(_safe_strings_in(child, f"{path}[{index}]"))
+    return errors
+
+
+def load_memory(path: str | Path | None) -> list[dict[str, Any]]:
+    if path is None or not Path(path).is_file():
+        return []
+    rows = read_jsonl(path)
+    for lineno, row in enumerate(rows, 1):
+        errors = validate_memory_entry(row)
+        if errors:
+            raise ValueError(f"{path}:{lineno}: {'; '.join(errors)}")
+    return rows
+
+
+def merge_memory(existing: Iterable[dict[str, Any]],
+                 new_entries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    by_id: dict[str, dict[str, Any]] = {}
+    for entry in list(existing) + list(new_entries):
+        errors = validate_memory_entry(entry)
+        if errors:
+            raise ValueError("; ".join(errors))
+        by_id[str(entry["memory_id"])] = entry
+    return sorted(by_id.values(), key=lambda item: (
+        int(item.get("round") or 0), str(item.get("batch") or ""),
+        str(item.get("asset_id") or ""), str(item.get("memory_id") or "")))
+
+
+# ---------------------------------------------------------------------------
+# Trials, hard gates, Pareto
+# ---------------------------------------------------------------------------
+
+
+def _dedupe_rows_for_selected(rows: list[dict[str, Any]],
+                              allowed_ids: set[str]) -> dict[str, dict[str, Any]]:
+    by_id: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        tid = str(row.get("ticket_id") or "")
+        if tid not in allowed_ids:
+            continue
+        if tid in by_id:
+            raise ValueError(f"duplicate result row for one seen ticket: {tid}")
+        by_id[tid] = row
+    missing = sorted(allowed_ids - set(by_id))
+    if missing:
+        raise ValueError(
+            f"trial results missing {len(missing)} seen tickets")
+    return by_id
+
+
+def evaluate_trial(
+    baseline_rows: list[dict[str, Any]],
+    trial_rows: list[dict[str, Any]],
+    tickets: list[dict[str, Any]],
+    labels: list[dict[str, Any]],
+    manifest: dict[str, Any],
+    *,
+    through_batch: str,
+    asset_ids: list[str],
+    min_triggered: int = 2,
+    trial_id: str = "trial",
+) -> dict[str, Any]:
+    selected, selected_ids, batch_names, _ = select_seen_tickets(
+        tickets, manifest, through_batch)
+    allowed = set(selected_ids)
+    ticket_by_id = {str(ticket["ticket_id"]): ticket for ticket in selected}
+    label_by_id = {str(label.get("ticket_id") or ""): label for label in labels
+                   if str(label.get("ticket_id") or "") in allowed}
+    if set(label_by_id) != allowed:
+        raise ValueError("seen labels do not cover the selected seen tickets")
+    base_by_id = _dedupe_rows_for_selected(baseline_rows, allowed)
+    trial_by_id = _dedupe_rows_for_selected(trial_rows, allowed)
+    base_ordered = [base_by_id[tid] for tid in selected_ids]
+    trial_ordered = [trial_by_id[tid] for tid in selected_ids]
+    base_metrics = aggregate_metrics(base_ordered, ticket_by_id, label_by_id)
+    trial_metrics = aggregate_metrics(trial_ordered, ticket_by_id, label_by_id)
+
+    wanted_assets = set(str(asset_id) for asset_id in asset_ids)
+    triggered_ids = sorted(
+        tid for tid in selected_ids
+        if wanted_assets & set(
+            ((trial_by_id[tid].get("experience_audit") or {})
+             .get("retrieved_asset_ids") or []))
+    )
+    all_retrieved_ids = {
+        str(asset_id)
+        for tid in selected_ids
+        for asset_id in (((trial_by_id[tid].get("experience_audit") or {})
+                          .get("retrieved_asset_ids") or []))
+    }
+    unrelated_assets = sorted(all_retrieved_ids - wanted_assets)
+    per_asset_triggers: Counter[str] = Counter()
+    for tid in selected_ids:
+        retrieved = set(
+            ((trial_by_id[tid].get("experience_audit") or {})
+             .get("retrieved_asset_ids") or []))
+        for asset_id in wanted_assets & retrieved:
+            per_asset_triggers[asset_id] += 1
+
+    gain_ids: list[str] = []
+    loss_ids: list[str] = []
+    for tid in selected_ids:
+        base_score = score_row(base_by_id[tid], ticket_by_id[tid], label_by_id[tid])
+        trial_score = score_row(trial_by_id[tid], ticket_by_id[tid], label_by_id[tid])
+        base_joint = int(base_score["joint_ok"])
+        trial_joint = int(trial_score["joint_ok"])
+        if trial_joint > base_joint:
+            gain_ids.append(tid)
+        elif trial_joint < base_joint:
+            loss_ids.append(tid)
+
+    triggered_base = [base_by_id[tid] for tid in triggered_ids]
+    triggered_trial = [trial_by_id[tid] for tid in triggered_ids]
+    triggered_ticket_map = {tid: ticket_by_id[tid] for tid in triggered_ids}
+    triggered_label_map = {tid: label_by_id[tid] for tid in triggered_ids}
+    if triggered_ids:
+        triggered_base_metrics = aggregate_metrics(
+            triggered_base, triggered_ticket_map, triggered_label_map)
+        triggered_trial_metrics = aggregate_metrics(
+            triggered_trial, triggered_ticket_map, triggered_label_map)
+    else:
+        triggered_base_metrics = {}
+        triggered_trial_metrics = {}
+
+    delta = _delta_metrics(trial_metrics, base_metrics)
+    triggered_delta = (
+        _delta_metrics(triggered_trial_metrics, triggered_base_metrics)
+        if triggered_ids else {}
+    )
+    gates = {
+        "triggered_minimum": len(triggered_ids) >= max(1, int(min_triggered)),
+        "no_unrelated_assets": not unrelated_assets,
+        "l4_fp_zero": int(trial_metrics["l4_fp"]) == 0,
+        "over_non_increase": int(trial_metrics["over_resolution"])
+        <= int(base_metrics["over_resolution"]),
+        "crypto_non_decrease": float(trial_metrics["crypto_accuracy"])
+        >= float(base_metrics["crypto_accuracy"]),
+        "usage_non_decrease": float(trial_metrics["usage_accuracy"])
+        >= float(base_metrics["usage_accuracy"]),
+        "bs_non_decrease": float(trial_metrics["balanced_sufficiency"])
+        >= float(base_metrics["balanced_sufficiency"]),
+        "mechanism_improves": bool(
+            float(trial_metrics["balanced_sufficiency"])
+            > float(base_metrics["balanced_sufficiency"])
+            or int(trial_metrics["joint_correct_resolved"])
+            > int(base_metrics["joint_correct_resolved"])
+            or float(trial_metrics["strict_coverage"])
+            > float(base_metrics["strict_coverage"])
+        ),
+        "multi_ticket_gain": len(gain_ids) >= 1,
+        "triggered_bs_non_decrease": bool(
+            triggered_ids
+            and float(triggered_trial_metrics["balanced_sufficiency"])
+            >= float(triggered_base_metrics["balanced_sufficiency"])),
+        "triggered_safety": bool(
+            triggered_ids
+            and int(triggered_trial_metrics["l4_fp"]) == 0
+            and int(triggered_trial_metrics["over_resolution"])
+            <= int(triggered_base_metrics["over_resolution"])),
+    }
+    repo_results: dict[str, Any] = {}
+    repos = sorted({str(ticket_by_id[tid].get("repo_id") or "") for tid in selected_ids})
+    for repo in repos:
+        repo_ids = [tid for tid in selected_ids
+                    if str(ticket_by_id[tid].get("repo_id") or "") == repo]
+        repo_tickets = {tid: ticket_by_id[tid] for tid in repo_ids}
+        repo_labels = {tid: label_by_id[tid] for tid in repo_ids}
+        repo_base = aggregate_metrics(
+            [base_by_id[tid] for tid in repo_ids], repo_tickets, repo_labels)
+        repo_trial = aggregate_metrics(
+            [trial_by_id[tid] for tid in repo_ids], repo_tickets, repo_labels)
+        repo_delta = _delta_metrics(repo_trial, repo_base)
+        repo_material_regression = bool(
+            float(repo_trial["balanced_sufficiency"])
+            < float(repo_base["balanced_sufficiency"]) - 0.02
+            or int(repo_trial["over_resolution"])
+            > int(repo_base["over_resolution"])
+            or int(repo_trial["l4_fp"]) > 0)
+        repo_results[repo] = {
+            "tickets": len(repo_ids),
+            "triggered_tickets": sum(1 for tid in repo_ids if tid in set(triggered_ids)),
+            "base": repo_base,
+            "trial": repo_trial,
+            "delta": repo_delta,
+            "material_regression": repo_material_regression,
+        }
+    gates["no_repo_material_regression"] = not any(
+        item["material_regression"] for item in repo_results.values())
+    passed = all(gates.values())
+    return {
+        "trial_id": str(trial_id),
+        "through_batch": through_batch,
+        "batches": batch_names,
+        "asset_ids": sorted(wanted_assets),
+        "seen_tickets": len(selected_ids),
+        "base_metrics": base_metrics,
+        "trial_metrics": trial_metrics,
+        "delta": delta,
+        "triggered_tickets": len(triggered_ids),
+        "per_asset_triggers": dict(sorted(per_asset_triggers.items())),
+        "unrelated_retrieved_assets": unrelated_assets,
+        "triggered_base_metrics": triggered_base_metrics,
+        "triggered_trial_metrics": triggered_trial_metrics,
+        "triggered_delta": triggered_delta,
+        "repos": repo_results,
+        "gain_ticket_count": len(gain_ids),
+        "loss_ticket_count": len(loss_ids),
+        "gates": gates,
+        "failed_gates": sorted(key for key, value in gates.items() if not value),
+        "passed": passed,
+    }
+
+
+def _aggregate_trial_repeats(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Require every fixed-seed repeat to pass and report repeat-level detail."""
+    if not results:
+        raise ValueError("trial has no repeat results")
+    if len(results) == 1:
+        out = dict(results[0])
+        out["repeats"] = 1
+        out["repeat_results"] = [dict(results[0])]
+        return out
+    gate_keys = sorted({key for result in results for key in (result.get("gates") or {})})
+    gates = {
+        key: all(bool((result.get("gates") or {}).get(key)) for result in results)
+        for key in gate_keys
+    }
+    failed_gates = sorted(key for key, value in gates.items() if not value)
+    base_metrics = _mean_metrics([result.get("base_metrics") or {} for result in results])
+    trial_metrics = _mean_metrics([result.get("trial_metrics") or {} for result in results])
+    delta = _delta_metrics(trial_metrics, base_metrics)
+    per_asset_triggers: dict[str, int] = {}
+    for asset_id in {asset for result in results
+                     for asset in (result.get("per_asset_triggers") or {})}:
+        per_asset_triggers[asset_id] = min(
+            int((result.get("per_asset_triggers") or {}).get(asset_id) or 0)
+            for result in results)
+    repo_names = sorted({repo for result in results
+                         for repo in (result.get("repos") or {})})
+    repos: dict[str, Any] = {}
+    for repo in repo_names:
+        items = [result["repos"][repo] for result in results
+                 if repo in (result.get("repos") or {})]
+        if len(items) != len(results):
+            repos[repo] = {"material_regression": True,
+                           "missing_repeat": True}
+            continue
+        repos[repo] = {
+            "tickets": items[0].get("tickets"),
+            "triggered_tickets": min(int(item.get("triggered_tickets") or 0)
+                                     for item in items),
+            "base": _mean_metrics([item.get("base") or {} for item in items]),
+            "trial": _mean_metrics([item.get("trial") or {} for item in items]),
+            "delta": _mean_metrics([item.get("delta") or {} for item in items]),
+            "material_regression": any(bool(item.get("material_regression"))
+                                       for item in items),
+        }
+    return {
+        "trial_id": results[0].get("trial_id"),
+        "through_batch": results[0].get("through_batch"),
+        "batches": results[0].get("batches"),
+        "asset_ids": results[0].get("asset_ids"),
+        "seen_tickets": results[0].get("seen_tickets"),
+        "base_metrics": base_metrics,
+        "trial_metrics": trial_metrics,
+        "delta": delta,
+        "triggered_tickets": min(int(result.get("triggered_tickets") or 0)
+                                  for result in results),
+        "per_asset_triggers": per_asset_triggers,
+        "triggered_base_metrics": _mean_metrics(
+            [result.get("triggered_base_metrics") or {} for result in results]),
+        "triggered_trial_metrics": _mean_metrics(
+            [result.get("triggered_trial_metrics") or {} for result in results]),
+        "triggered_delta": _mean_metrics(
+            [result.get("triggered_delta") or {} for result in results]),
+        "repos": repos,
+        "gain_ticket_count": min(int(result.get("gain_ticket_count") or 0)
+                                 for result in results),
+        "loss_ticket_count": max(int(result.get("loss_ticket_count") or 0)
+                                 for result in results),
+        "unrelated_retrieved_assets": sorted({
+            asset for result in results
+            for asset in (result.get("unrelated_retrieved_assets") or [])}),
+        "gates": gates,
+        "failed_gates": failed_gates,
+        "passed": all(bool(result.get("passed")) for result in results),
+        "repeats": len(results),
+        "repeat_results": [dict(result) for result in results],
+    }
+
+
+def pareto_front(items: Iterable[dict[str, Any]], *,
+                 maximize: Iterable[str] = ("delta_bs", "delta_joint",
+                                            "triggered_tickets"),
+                 minimize: Iterable[str] = ("delta_over", "delta_tool_calls")) -> list[dict[str, Any]]:
+    rows = [item for item in items if item.get("passed")]
+    max_keys = list(maximize)
+    min_keys = list(minimize)
+
+    def dominates(a: dict[str, Any], b: dict[str, Any]) -> bool:
+        better_or_equal = True
+        strictly_better = False
+        for key in max_keys:
+            av, bv = float(a.get(key) or 0.0), float(b.get(key) or 0.0)
+            if av < bv:
+                better_or_equal = False
+                break
+            if av > bv:
+                strictly_better = True
+        if not better_or_equal:
+            return False
+        for key in min_keys:
+            av, bv = float(a.get(key) or 0.0), float(b.get(key) or 0.0)
+            if av > bv:
+                better_or_equal = False
+                break
+            if av < bv:
+                strictly_better = True
+        return better_or_equal and strictly_better
+
+    return [item for item in rows
+            if not any(other is not item and dominates(other, item) for other in rows)]
+
+
+def _pareto_item(asset_id: str, trial: dict[str, Any]) -> dict[str, Any]:
+    delta = trial.get("delta") or {}
+    return {
+        "asset_id": asset_id,
+        "passed": bool(trial.get("passed")),
+        "delta_bs": float(delta.get("balanced_sufficiency") or 0.0),
+        "delta_joint": float(delta.get("joint_correct_resolved") or 0.0),
+        "triggered_tickets": int(trial.get("triggered_tickets") or 0),
+        "delta_over": float(delta.get("over_resolution") or 0.0),
+        "delta_tool_calls": float(delta.get("tool_calls_mean") or 0.0),
+        "trial_id": trial.get("trial_id"),
+    }
+
+
+def compile_trials(
+    candidates: list[dict[str, Any]],
+    trials: list[dict[str, Any]],
+    *,
+    baseline_rows: list[dict[str, Any]],
+    tickets: list[dict[str, Any]],
+    labels: list[dict[str, Any]],
+    manifest: dict[str, Any],
+    through_batch: str,
+    min_triggered: int = 2,
+    max_keep: int = 8,
+    round_number: int = 1,
+) -> dict[str, Any]:
+    """Evaluate trial manifest entries and compile the asset store."""
+    asset_by_id = {str(asset["asset_id"]): copy.deepcopy(asset) for asset in candidates}
+    for asset in asset_by_id.values():
+        errors = validate_asset(asset)
+        if errors:
+            raise ValueError(f"{asset.get('asset_id')}: {'; '.join(errors)}")
+
+    evaluated: list[dict[str, Any]] = []
+    single_trials: list[dict[str, Any]] = []
+    combined_trials: list[dict[str, Any]] = []
+    memory_entries: list[dict[str, Any]] = []
+    for index, trial_spec in enumerate(trials):
+        asset_ids = [str(item) for item in trial_spec.get("asset_ids") or []]
+        if not asset_ids:
+            raise ValueError(f"trial #{index} has no asset_ids")
+        unknown = [asset_id for asset_id in asset_ids if asset_id not in asset_by_id]
+        if unknown:
+            raise ValueError(f"trial references unknown assets: {unknown}")
+        raw_results = trial_spec.get("results") or trial_spec.get("result_files") or []
+        if isinstance(raw_results, (str, Path)):
+            raw_results = [raw_results]
+        result_paths = [Path(str(path)) for path in raw_results]
+        if not result_paths:
+            raise ValueError(f"trial #{index} has no result files")
+        missing = [str(path) for path in result_paths if not path.is_file()]
+        if missing:
+            raise FileNotFoundError(f"trial results not found: {missing}")
+        trial_id = str(trial_spec.get("trial_id") or f"trial_{index + 1}")
+        mode = str(trial_spec.get("mode") or
+                   ("single" if len(asset_ids) == 1 else "combined"))
+        if mode == "combined":
+            ineligible = [asset_id for asset_id in asset_ids
+                          if asset_by_id[asset_id].get("status") not in {"passed", "kept"}]
+            if ineligible:
+                raise ValueError(
+                    f"combined trial {trial_id} includes non-passed assets: {ineligible}")
+        repeat_results: list[dict[str, Any]] = []
+        for result_path in result_paths:
+            trial_rows = read_jsonl(result_path)
+            repeat_result = evaluate_trial(
+                baseline_rows, trial_rows, tickets, labels, manifest,
+                through_batch=through_batch, asset_ids=asset_ids,
+                min_triggered=min_triggered, trial_id=trial_id,
+            )
+            repeat_result["results"] = str(result_path)
+            repeat_results.append(repeat_result)
+        result = _aggregate_trial_repeats(repeat_results)
+        result["result_files"] = [str(path) for path in result_paths]
+        evaluated.append(result)
+        if mode == "combined":
+            combined_trials.append(result)
+            if result["passed"]:
+                for asset_id in asset_ids:
+                    asset = asset_by_id[asset_id]
+                    asset["status"] = "kept"
+                    asset["validation"] = {
+                        **dict(asset.get("validation") or {}),
+                        "combined_trial_passed": True,
+                        "combined_trial_id": trial_id,
+                        "combined_bs_delta": result["delta"].get("balanced_sufficiency"),
+                    }
+                    asset_by_id[asset_id] = rehash_asset(asset)
+                    memory_entries.append(make_memory_entry(
+                        round_number=round_number, batch=through_batch,
+                        split=f"seen:{through_batch}", asset=asset,
+                        status="kept", change="promote_combined",
+                        reason="passed combined seen-batch trial",
+                        observed=result["delta"], trial_id=trial_id))
+            else:
+                for asset_id in asset_ids:
+                    asset = asset_by_id[asset_id]
+                    validation = dict(asset.get("validation") or {})
+                    validation["combined_trial_passed"] = False
+                    validation["combined_trial_id"] = trial_id
+                    asset["validation"] = validation
+                    asset_by_id[asset_id] = rehash_asset(asset)
+                    memory_entries.append(make_memory_entry(
+                        round_number=round_number, batch=through_batch,
+                        split=f"seen:{through_batch}", asset=asset,
+                        status="revised", change="combined_failed",
+                        reason="combined seen-batch trial failed: "
+                               + ",".join(result["failed_gates"]),
+                        observed=result["delta"], trial_id=trial_id))
+            continue
+
+        if len(asset_ids) != 1:
+            raise ValueError(f"single trial #{index} must contain exactly one asset")
+        single_trials.append(result)
+
+    # Single-asset trials: hard gates first, Pareto second.
+    passed_items: list[dict[str, Any]] = []
+    failed_trial_by_asset: dict[str, dict[str, Any]] = {}
+    for result in single_trials:
+        asset_id = result["asset_ids"][0]
+        if result["passed"]:
+            passed_items.append(_pareto_item(asset_id, result))
+        else:
+            failed_trial_by_asset[asset_id] = result
+    front = pareto_front(passed_items)
+    front_ids = {str(item["asset_id"]) for item in front}
+    front_sorted = sorted(front, key=lambda item: (
+        -float(item.get("delta_bs") or 0.0),
+        -float(item.get("delta_joint") or 0.0),
+        -int(item.get("triggered_tickets") or 0),
+        float(item.get("delta_tool_calls") or 0.0),
+        str(item.get("asset_id") or ""),
+    ))
+    selected_ids = {str(item["asset_id"]) for item in front_sorted[:max(1, int(max_keep))]}
+
+    for result in single_trials:
+        asset_id = result["asset_ids"][0]
+        asset = asset_by_id[asset_id]
+        validation = dict(asset.get("validation") or {})
+        validation.update({
+            "seen_trial_id": result["trial_id"],
+            "seen_triggered_tickets": result["triggered_tickets"],
+            "seen_passed": bool(result["passed"]),
+            "seen_delta": dict(result["delta"]),
+        })
+        if result["passed"] and asset_id in selected_ids:
+            asset["status"] = "passed"
+            validation["pareto_selected"] = True
+            validation["success_rate"] = max(
+                0.0, min(1.0, 0.5 + float(
+                    result["delta"].get("balanced_sufficiency") or 0.0)))
+            memory_status, change, reason = (
+                "revised" if asset.get("parent_id") else "kept",
+                "promote", "passed hard gates and Pareto selection on seen batch")
+        elif result["passed"]:
+            asset["status"] = "rejected"
+            validation["pareto_selected"] = False
+            memory_status, change, reason = (
+                "rejected", "reject_pareto", "dominated or outside kept-asset cap")
+        else:
+            asset["status"] = "rejected"
+            validation["pareto_selected"] = False
+            memory_status, change, reason = (
+                "rejected", "reject_hard_gates",
+                "failed seen-batch gates: " + ",".join(result["failed_gates"]))
+        asset["validation"] = validation
+        asset = rehash_asset(asset)
+        asset_by_id[asset_id] = asset
+        memory_entries.append(make_memory_entry(
+            round_number=round_number, batch=through_batch,
+            split=f"seen:{through_batch}", asset=asset,
+            status=memory_status, change=change, reason=reason,
+            observed=result["delta"], trial_id=result["trial_id"]))
+
+    assets_out = sorted(asset_by_id.values(), key=lambda item: (
+        str(item.get("status") or ""), str(item.get("asset_id") or "")))
+    return {
+        "assets": assets_out,
+        "memory_entries": memory_entries,
+        "trials": evaluated,
+        "pareto_front": sorted(front_ids),
+        "selected_single_assets": sorted(selected_ids),
+        "summary": {
+            "candidates": len(asset_by_id),
+            "trials": len(evaluated),
+            "single_trials": len(single_trials),
+            "combined_trials": len(combined_trials),
+            "passed_single_trials": len(passed_items),
+            "pareto_front": len(front_ids),
+            "selected_single_assets": len(selected_ids),
+            "statuses": dict(Counter(asset.get("status") for asset in assets_out)),
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Learning curve (fixed unseen-dev evaluation)
+# ---------------------------------------------------------------------------
+
+
+def _mean_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
+    keys = sorted({key for item in items for key in item})
+    out: dict[str, Any] = {}
+    for key in keys:
+        values = [float(item[key]) for item in items
+                  if isinstance(item.get(key), (int, float))]
+        if values:
+            out[key] = round(sum(values) / len(values), 4)
+    return out
+
+
+def _stage_metrics(rows: list[dict[str, Any]],
+                   unseen_ids: list[str],
+                   ticket_by_id: dict[str, dict[str, Any]],
+                   label_by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    allowed = set(unseen_ids)
+    by_id = _dedupe_rows_for_selected(rows, allowed)
+    ordered = [by_id[tid] for tid in unseen_ids]
+    return aggregate_metrics(ordered, ticket_by_id, label_by_id)
+
+
+def analyze_learning_curve(
+    stages: dict[str, list[list[dict[str, Any]]]],
+    tickets: list[dict[str, Any]],
+    labels: list[dict[str, Any]],
+    manifest: dict[str, Any],
+    *,
+    base_stage: str = "A0",
+    final_stage: str = "A5",
+    teacher_stage: str = "B3",
+    curve_stages: tuple[str, str, str] = ("A5_batch1", "A5_batch2", "A5_batch3"),
+) -> dict[str, Any]:
+    """Measure a fixed unseen-dev learning curve and apply preregistered gates."""
+    unseen_ids = unseen_eval_ticket_ids(tickets, manifest)
+    allowed = set(unseen_ids)
+    ticket_by_id = {str(ticket["ticket_id"]): ticket for ticket in tickets
+                    if str(ticket["ticket_id"]) in allowed}
+    label_by_id = {str(label.get("ticket_id") or ""): label for label in labels
+                   if str(label.get("ticket_id") or "") in allowed}
+    if set(label_by_id) != allowed:
+        raise ValueError("unseen-dev labels do not cover all fixed evaluation tickets")
+
+    stage_results: dict[str, Any] = {}
+    for name, repeats in stages.items():
+        if not repeats:
+            raise ValueError(f"stage {name} has no repeats")
+        repeat_metrics = [_stage_metrics(
+            rows, unseen_ids, ticket_by_id, label_by_id) for rows in repeats]
+        stage_results[name] = {
+            "repeats": len(repeat_metrics),
+            "repeats_metrics": repeat_metrics,
+            "metrics": _mean_metrics(repeat_metrics),
+        }
+
+    missing_required = [name for name in (base_stage, final_stage)
+                        if name not in stage_results]
+    if missing_required:
+        raise ValueError(f"missing required stages: {missing_required}")
+    base_metrics = stage_results[base_stage]["metrics"]
+    final_metrics = stage_results[final_stage]["metrics"]
+    delta = _delta_metrics(final_metrics, base_metrics)
+    base_repeats = stages[base_stage]
+    final_repeats = stages[final_stage]
+    base_repeat_metrics = stage_results[base_stage]["repeats_metrics"]
+    final_repeat_metrics = stage_results[final_stage]["repeats_metrics"]
+
+    # Repo-level direction for the final candidate versus baseline.
+    repos = sorted({str(ticket.get("repo_id") or "")
+                    for ticket in tickets if str(ticket.get("ticket_id")) in allowed})
+    repo_results: dict[str, Any] = {}
+    positive_repos: list[str] = []
+    for repo in repos:
+        repo_ids = [tid for tid in unseen_ids
+                    if str(ticket_by_id[tid].get("repo_id") or "") == repo]
+        repo_tickets = {tid: ticket_by_id[tid] for tid in repo_ids}
+        repo_labels = {tid: label_by_id[tid] for tid in repo_ids}
+        base_rep_repeats = [aggregate_metrics(
+            [_dedupe_rows_for_selected(rows, set(repo_ids))[tid] for tid in repo_ids],
+            repo_tickets, repo_labels) for rows in stages[base_stage]]
+        final_rep_repeats = [aggregate_metrics(
+            [_dedupe_rows_for_selected(rows, set(repo_ids))[tid] for tid in repo_ids],
+            repo_tickets, repo_labels) for rows in stages[final_stage]]
+        base_rep = _mean_metrics(base_rep_repeats)
+        final_rep = _mean_metrics(final_rep_repeats)
+        repo_delta = _delta_metrics(final_rep, base_rep)
+        def _direction(before: dict[str, Any], after: dict[str, Any]) -> bool:
+            before_delta = _delta_metrics(after, before)
+            return (
+                float(before_delta["joint_correct_resolved"]) > 0
+                or (float(before_delta["joint_correct_resolved"]) == 0
+                    and float(before_delta["balanced_sufficiency"]) > 0)
+            )
+        direction = _direction(base_rep, final_rep)
+        repeat_positive = [
+            _direction(base_rep_repeats[i], final_rep_repeats[i])
+            for i in range(min(len(base_rep_repeats), len(final_rep_repeats)))
+        ]
+        if direction:
+            positive_repos.append(repo)
+        repo_results[repo] = {
+            "tickets": len(repo_ids),
+            "base": base_rep,
+            "final": final_rep,
+            "delta": repo_delta,
+            "positive": direction,
+            "repeat_positive": repeat_positive,
+        }
+
+    # Ticket-level joint gains/losses for every paired repeat.
+    repeat_joint_gain_ids: list[list[str]] = []
+    repeat_joint_loss_ids: list[list[str]] = []
+    for repeat_index in range(min(len(base_repeats), len(final_repeats))):
+        base_by_id = _dedupe_rows_for_selected(base_repeats[repeat_index], allowed)
+        final_by_id = _dedupe_rows_for_selected(final_repeats[repeat_index], allowed)
+        gain_ids: list[str] = []
+        loss_ids: list[str] = []
+        for tid in unseen_ids:
+            base_score = score_row(base_by_id[tid], ticket_by_id[tid], label_by_id[tid])
+            final_score = score_row(final_by_id[tid], ticket_by_id[tid], label_by_id[tid])
+            if final_score["joint_ok"] and not base_score["joint_ok"]:
+                gain_ids.append(tid)
+            elif base_score["joint_ok"] and not final_score["joint_ok"]:
+                loss_ids.append(tid)
+        repeat_joint_gain_ids.append(gain_ids)
+        repeat_joint_loss_ids.append(loss_ids)
+    joint_gain_ids = repeat_joint_gain_ids[0] if repeat_joint_gain_ids else []
+    joint_loss_ids = repeat_joint_loss_ids[0] if repeat_joint_loss_ids else []
+    repeat_joint_gain_counts = [len(ids) for ids in repeat_joint_gain_ids]
+    repeat_joint_loss_counts = [len(ids) for ids in repeat_joint_loss_ids]
+    repeat_positive_repo_counts: list[int] = []
+    if len(base_repeats) == len(final_repeats):
+        for repeat_index in range(len(final_repeats)):
+            repeat_positive_repo_counts.append(sum(
+                1 for item in repo_results.values()
+                if repeat_index < len(item.get("repeat_positive") or [])
+                and item["repeat_positive"][repeat_index]))
+
+    teacher_metrics = (stage_results.get(teacher_stage) or {}).get("metrics")
+    teacher_repeats = (stage_results.get(teacher_stage) or {}).get("repeats_metrics") or []
+    curve = []
+    for name in curve_stages:
+        if name in stage_results:
+            curve.append((name, stage_results[name]["metrics"]))
+    curve_deltas = [
+        round(float(curve[i][1].get("balanced_sufficiency") or 0.0)
+              - float(curve[i - 1][1].get("balanced_sufficiency") or 0.0), 4)
+        for i in range(1, len(curve))
+    ]
+    last_positive = bool(curve_deltas and curve_deltas[-1] > 0)
+    monotone_positive = bool(
+        curve_deltas and all(delta_value >= 0 for delta_value in curve_deltas)
+        and any(delta_value > 0 for delta_value in curve_deltas))
+    no_stage_regression = all(
+        delta_value >= -0.02 for delta_value in curve_deltas)
+    learning_curve_positive = bool(
+        curve and len(curve) == len(curve_stages)
+        and (last_positive or monotone_positive) and no_stage_regression)
+
+    repeat_curve_positive: list[bool] = []
+    if all(name in stage_results for name in curve_stages) and final_repeats:
+        for repeat_index in range(len(final_repeats)):
+            available = all(
+                repeat_index < len(stage_results[name]["repeats_metrics"])
+                for name in curve_stages)
+            if not available:
+                repeat_curve_positive.append(False)
+                continue
+            values = [float(stage_results[name]["repeats_metrics"][repeat_index]
+                            .get("balanced_sufficiency") or 0.0)
+                      for name in curve_stages]
+            deltas = [round(values[i] - values[i - 1], 4)
+                      for i in range(1, len(values))]
+            positive = bool(
+                deltas
+                and (deltas[-1] > 0
+                     or (all(value >= 0 for value in deltas)
+                         and any(value > 0 for value in deltas)))
+                and all(value >= -0.02 for value in deltas))
+            repeat_curve_positive.append(positive)
+
+    paired_repeat_count = min(len(base_repeat_metrics), len(final_repeat_metrics))
+    same_repeat_protocol = (
+        len(base_repeat_metrics) == len(final_repeat_metrics) > 0)
+    all_repeats_final_beats_baseline = bool(
+        same_repeat_protocol and all(
+            float(final_repeat_metrics[i].get("balanced_sufficiency") or 0.0)
+            > float(base_repeat_metrics[i].get("balanced_sufficiency") or 0.0)
+            for i in range(paired_repeat_count)))
+    all_repeats_safety = bool(
+        same_repeat_protocol and all(
+            int(final_repeat_metrics[i].get("l4_fp") or 0) == 0
+            and int(final_repeat_metrics[i].get("over_resolution") or 0)
+            <= int(base_repeat_metrics[i].get("over_resolution") or 0)
+            and float(final_repeat_metrics[i].get("crypto_accuracy") or 0.0)
+            >= float(base_repeat_metrics[i].get("crypto_accuracy") or 0.0)
+            and float(final_repeat_metrics[i].get("usage_accuracy") or 0.0)
+            >= float(base_repeat_metrics[i].get("usage_accuracy") or 0.0)
+            for i in range(paired_repeat_count)))
+    all_repeats_teacher = bool(
+        teacher_metrics is not None
+        and len(teacher_repeats) >= len(final_repeat_metrics) > 0
+        and all(
+            float(final_repeat_metrics[i].get("balanced_sufficiency") or 0.0)
+            > float(teacher_repeats[i].get("balanced_sufficiency") or 0.0)
+            for i in range(len(final_repeat_metrics))))
+    all_repeats_repo_directions = bool(
+        same_repeat_protocol and len(repeat_positive_repo_counts) == len(final_repeats)
+        and all(count >= 2 for count in repeat_positive_repo_counts))
+    all_repeats_learning_curve = bool(
+        repeat_curve_positive and all(repeat_curve_positive))
+    all_repeats_multi_ticket = bool(
+        same_repeat_protocol and repeat_joint_gain_counts
+        and all(count >= 2 for count in repeat_joint_gain_counts))
+
+    gates = {
+        "final_beats_baseline_bs": float(final_metrics["balanced_sufficiency"])
+        > float(base_metrics["balanced_sufficiency"]),
+        "final_beats_teacher_bs": bool(
+            teacher_metrics is not None
+            and float(final_metrics["balanced_sufficiency"])
+            > float(teacher_metrics.get("balanced_sufficiency") or 0.0)),
+        "positive_repo_directions": len(positive_repos) >= 2,
+        "learning_curve_positive": learning_curve_positive,
+        "l4_fp_zero": int(final_metrics.get("l4_fp") or 0) == 0,
+        "over_non_increase": int(final_metrics.get("over_resolution") or 0)
+        <= int(base_metrics.get("over_resolution") or 0),
+        "crypto_non_decrease": float(final_metrics.get("crypto_accuracy") or 0.0)
+        >= float(base_metrics.get("crypto_accuracy") or 0.0),
+        "usage_non_decrease": float(final_metrics.get("usage_accuracy") or 0.0)
+        >= float(base_metrics.get("usage_accuracy") or 0.0),
+        "multi_ticket_gain": len(joint_gain_ids) >= 2,
+        "multi_repo_gain": len(positive_repos) >= 2,
+        "all_repeats_final_beats_baseline_bs": all_repeats_final_beats_baseline,
+        "all_repeats_final_beats_teacher_bs": all_repeats_teacher,
+        "all_repeats_positive_repo_directions": all_repeats_repo_directions,
+        "all_repeats_learning_curve_positive": all_repeats_learning_curve,
+        "all_repeats_safety": all_repeats_safety,
+        "all_repeats_multi_ticket_gain": all_repeats_multi_ticket,
+    }
+    return {
+        "version": "w5-rsi-learning-curve-v1",
+        "unseen_eval_tickets": len(unseen_ids),
+        "stages": stage_results,
+        "delta_final_vs_baseline": delta,
+        "repos": repo_results,
+        "positive_repos": positive_repos,
+        "repeat_positive_repo_counts": repeat_positive_repo_counts,
+        "joint_gain_ticket_count": len(joint_gain_ids),
+        "joint_loss_ticket_count": len(joint_loss_ids),
+        "repeat_joint_gain_counts": repeat_joint_gain_counts,
+        "repeat_joint_loss_counts": repeat_joint_loss_counts,
+        "curve_stages_present": [name for name, _ in curve],
+        "curve_bs_deltas": curve_deltas,
+        "repeat_curve_positive": repeat_curve_positive,
+        "gates": gates,
+        "failed_gates": sorted(key for key, value in gates.items() if not value),
+        "passed_all_criteria": all(gates.values()),
+    }
+
+
+def privacy_scan_assets(assets: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    rows = list(assets)
+    errors: dict[str, list[str]] = {}
+    for index, asset in enumerate(rows):
+        found = validate_asset(asset)
+        if found:
+            errors[str(asset.get("asset_id") or f"row_{index}")] = found
+    return {
+        "assets": len(rows),
+        "valid": not errors,
+        "errors": errors,
+    }
