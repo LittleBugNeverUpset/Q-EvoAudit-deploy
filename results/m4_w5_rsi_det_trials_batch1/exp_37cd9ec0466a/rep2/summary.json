@@ -1,0 +1,78 @@
+{
+  "tickets": 48,
+  "outcomes": {
+    "abstain": 25,
+    "accepted": 23
+  },
+  "usage_resolution": {
+    "unknown": 7,
+    "test_rule": 26,
+    "evidence_v2_direct": 8,
+    "evidence_v2_ambiguous": 1,
+    "evidence_v2_insufficient": 5,
+    "none": 1
+  },
+  "resolution_status": {
+    "abstain": 25,
+    "resolved": 17,
+    "manual_review": 6
+  },
+  "knowledge_counts": {
+    "0": 48
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_crypto_fix_v2.json",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 22,
+  "think": "auto",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-crypto-fix-v2"
+  },
+  "knowledge_enabled": false,
+  "experience_assets": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/m2-server/data/experience/trials/batch1_deterministic/assets/exp_37cd9ec0466a.jsonl",
+  "experience_assets_sha256": "7c6bcf17e6ea27c57602bb4c63c0d0f9702ede738bda8b642e10d3782048b965",
+  "experience_assets_count": 1,
+  "experience_top_k": 1,
+  "experience_include_candidates": true,
+  "experience_asset_statuses": [
+    "kept",
+    "passed",
+    "candidate"
+  ],
+  "experience_counts": {
+    "0": 42,
+    "1": 6
+  },
+  "experience_routes_applied": {
+    "find_calls": 6
+  },
+  "errors": [],
+  "elapsed_s": 225.6,
+  "out": "../results/m4_w5_rsi_det_trials_batch1/exp_37cd9ec0466a/rep2/results.jsonl",
+  "usage_audit_status": {
+    "insufficient": 12,
+    "resolved": 34,
+    "ambiguous": 1,
+    "unknown": 1
+  }
+}

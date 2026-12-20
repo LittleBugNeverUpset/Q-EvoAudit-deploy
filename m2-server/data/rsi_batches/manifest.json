@@ -1,0 +1,32 @@
+{
+  "version": "w5-rsi-batches-v1",
+  "manifest": {
+    "path": "data/experience/w5_rsi_dev_split.json",
+    "sha256": "02f08e6566c55009c1faf054c8d17aa409ae15bd8c2d7db4b8b0fd82e6b3ae5d"
+  },
+  "tickets": {
+    "path": "data/tickets_w4_dev.jsonl",
+    "sha256": "130729eaa123b1d87cb44194968fd512c34a9e9530e316fa8fd1fd8af9b651bf"
+  },
+  "written": {
+    "batch1": {
+      "path": "data/rsi_batches/batch1.jsonl",
+      "tickets": 48,
+      "sha256": "669295e7a7e23b58ab96d8c87cab89434798ba2b7fd98b3e9a97d0fa38e5e6d2",
+      "through_batch": "batch1"
+    },
+    "batch1_2": {
+      "path": "data/rsi_batches/batch1_2.jsonl",
+      "tickets": 99,
+      "sha256": "b7714f7336faef48cdacfb35bb844d31d16b97f68ec80baf99a6553a82124c51",
+      "through_batch": "batch2"
+    },
+    "batch1_2_3": {
+      "path": "data/rsi_batches/batch1_2_3.jsonl",
+      "tickets": 146,
+      "sha256": "8242ade926b0727da48c32457a6e14b02d546bfaa3d57f202382d402048af924",
+      "through_batch": "batch3"
+    }
+  },
+  "heldout_included": false
+}
