@@ -1,0 +1,61 @@
+{
+  "tickets": 300,
+  "outcomes": {
+    "accepted": 215,
+    "abstain": 85
+  },
+  "usage_resolution": {
+    "evidence_v2_direct": 76,
+    "evidence_v2_ambiguous": 19,
+    "test_rule": 133,
+    "evidence_v2_insufficient": 47,
+    "unknown": 23,
+    "none": 2
+  },
+  "resolution_status": {
+    "resolved": 152,
+    "manual_review": 63,
+    "abstain": 85
+  },
+  "knowledge_counts": {
+    "0": 300
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_crypto_fix_v2.json",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 22,
+  "think": "auto",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-crypto-fix-v2"
+  },
+  "knowledge_enabled": false,
+  "errors": [],
+  "elapsed_s": 1377.2,
+  "out": "../results/m4_w5_u2_2_crypto_v2_dev300_14b/rep2/results.jsonl",
+  "usage_audit_status": {
+    "resolved": 209,
+    "ambiguous": 19,
+    "insufficient": 70,
+    "unknown": 2
+  }
+}
