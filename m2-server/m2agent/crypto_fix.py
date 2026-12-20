@@ -645,6 +645,45 @@ def _single_canonical_pqc_mode(primitive: str, value: Any) -> str:
     return matches[0] if len(matches) == 1 else str(value or "")
 
 
+_EC_CURVE_ALIASES = {
+    "P256": "P-256", "P-256": "P-256", "NIST256P": "P-256", "NISTP256": "P-256",
+    "SECP256R1": "P-256", "PRIME256V1": "P-256",
+    "P384": "P-384", "P-384": "P-384", "NIST384P": "P-384", "NISTP384": "P-384",
+    "SECP384R1": "P-384",
+    "P521": "P-521", "P-521": "P-521", "NIST521P": "P-521", "NISTP521": "P-521",
+    "SECP521R1": "P-521",
+    "SECP256K1": "secp256k1",
+}
+_EC_EXPLICIT_CURVE_RE = re.compile(
+    r"(?:"
+    r"SigningKey\s*\.\s*generate\s*\(\s*(?:curve\s*=\s*)?"
+    r"(NIST(?:192|224|256|384|521)p|BRAINPOOLP\d+r1|SECP(?:\d+K1|\d+R1)|P-?(?:256|384|521)|Ed25519|Ed448)"
+    r"|generate_private_key\s*\(\s*(?:curve\s*=\s*)?(?:ec\s*\.\s*)?"
+    r"(SECP(?:256|384|521)R1)\s*\(\s*\)"
+    r")",
+    re.I,
+)
+_EC_DYNAMIC_CURVE_RE = re.compile(
+    r"(?:SigningKey\s*\.\s*generate|generate_private_key)\s*\(\s*"
+    r"(?:curve\s*=\s*)?(?:self\.curve|vk\.curve|[A-Za-z_]\w*\.curve|curve)\b",
+    re.I,
+)
+
+
+def _canonical_ec_curve(token: str) -> str:
+    return _EC_CURVE_ALIASES.get(token.strip().upper(), token.strip())
+
+
+def _ec_callsite(source_at_line: str) -> tuple[str, str | None] | None:
+    explicit = _EC_EXPLICIT_CURVE_RE.search(source_at_line)
+    if explicit:
+        token = explicit.group(1) or explicit.group(2) or ""
+        return "explicit", token
+    if _EC_DYNAMIC_CURVE_RE.search(source_at_line):
+        return "dynamic", None
+    return None
+
+
 def _dsa_signature_mode(source_at_line: str,
                         sources: list[tuple[str, list[str]]]) -> tuple[str, str, int, str] | None:
     match = re.search(
@@ -944,6 +983,64 @@ def apply_crypto_fix(
                         "explicit_pqc_parameter_set", ids,
                         f"ticket-local source evidence contains parameter set {mode}",
                     )
+
+    # 5b. v2 explicit EC callsite normalization and dynamic-curve rejection.
+    # These rules use the exact ticket callsite and never infer a curve from
+    # a sibling method or a whole-file constant.
+    if rules_version == CRYPTO_FIX_RULES_VERSION_V2 and source_at_line:
+        ec_callsite = _ec_callsite(source_at_line)
+        if ec_callsite is not None:
+            ec_kind, ec_token = ec_callsite
+            if ec_kind == "explicit" and ec_token:
+                if ec_token.upper() in {"ED25519", "ED448"}:
+                    self_named = "Ed25519" if ec_token.upper() == "ED25519" else "Ed448"
+                    if fact.get("primitive") != self_named or fact.get("curve") != self_named:
+                        eid = _add_evidence(
+                            fixed, file_path=file_rel, line=ticket_line,
+                            raw_code=source_at_line, supports=["primitive", "curve"],
+                            summary=f"explicit self-named {self_named} generation",
+                        )
+                        if fact.get("primitive") != self_named:
+                            _set_field(
+                                fact, field_evidence, corrections, "primitive", self_named,
+                                "ec_self_named_callsite", [eid],
+                                f"ticket callsite explicitly generates {self_named}",
+                            )
+                            primitive = self_named
+                        if fact.get("curve") != self_named:
+                            _set_field(
+                                fact, field_evidence, corrections, "curve", self_named,
+                                "ec_self_named_callsite", [eid],
+                                f"ticket callsite explicitly generates {self_named}",
+                            )
+                elif primitive in {"ECDSA", "ECDH"}:
+                    canonical = _canonical_ec_curve(ec_token)
+                    if fact.get("curve") != canonical:
+                        eid = _add_evidence(
+                            fixed, file_path=file_rel, line=ticket_line,
+                            raw_code=source_at_line, supports=["curve"],
+                            summary=f"explicit EC curve at callsite ({canonical})",
+                        )
+                        _set_field(
+                            fact, field_evidence, corrections, "curve", canonical,
+                            "ec_explicit_callsite_curve", [eid],
+                            f"ticket callsite explicitly selects curve {canonical}",
+                        )
+            elif ec_kind == "dynamic" and primitive in {"ECDSA", "ECDH"} and fact.get("curve") is not None:
+                ids = list(field_evidence.get("curve") or [])
+                if not ids:
+                    preview_id = next((
+                        str(_get(unit, "evidence_id", "") or "")
+                        for unit in evidence
+                        if str(_get(unit, "source_tool", "") or "") == "preview"
+                    ), "")
+                    ids = [preview_id] if preview_id else []
+                old_curve = fact.get("curve")
+                _set_field(
+                    fact, field_evidence, corrections, "curve", None,
+                    "dynamic_ec_curve_rejected", ids,
+                    f"curve {old_curve} is not fixed at the ticket callsite; the argument is dynamic",
+                )
 
     # 6. DSA signature modes come only from an explicit Signature.getInstance
     # literal or a uniquely resolved constant at that callsite.  DSA keygen

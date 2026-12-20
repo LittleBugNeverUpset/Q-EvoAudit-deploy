@@ -635,6 +635,77 @@ def test_v2_keeps_code_identifier_docstring_and_comment_pqc_evidence(tmp_path):
     assert comment["fact"]["mode"] == "ML-KEM-768"
 
 
+def test_v2_explicit_ec_callsite_normalizes_and_sets_curve(tmp_path):
+    _write(tmp_path, "src/curve.py", "sk = SigningKey.generate(curve=NIST256p)\n")
+    alias = apply_crypto_fix(
+        _row("src/curve.py",
+             {"primitive": "ECDSA", "mode": None, "curve": "NIST256p", "key_size": None},
+             raw="sk = SigningKey.generate(curve=NIST256p)"),
+        _ticket("src/curve.py", 1, "ECDSA", "SigningKey.generate"),
+        tmp_path, rules_version="w5-crypto-fix-v2",
+    )
+    assert alias["fact"]["curve"] == "P-256"
+    assert alias["crypto_fix_audit"]["corrections"][0]["rule"] == "ec_explicit_callsite_curve"
+
+    _write(
+        tmp_path,
+        "src/keygen.py",
+        "pk = ec.generate_private_key(ec.SECP521R1())\n",
+    )
+    explicit = apply_crypto_fix(
+        _row("src/keygen.py",
+             {"primitive": "ECDSA", "mode": None, "curve": "P-256", "key_size": None},
+             raw="pk = ec.generate_private_key(ec.SECP521R1())"),
+        _ticket("src/keygen.py", 1, "ECDSA", "generate_private_key"),
+        tmp_path, rules_version="w5-crypto-fix-v2",
+    )
+    assert explicit["fact"]["curve"] == "P-521"
+
+
+def test_v2_self_named_ec_generation_sets_primitive_and_curve(tmp_path):
+    _write(tmp_path, "src/ed.py", "sk = SigningKey.generate(Ed448)\n")
+    out = apply_crypto_fix(
+        _row("src/ed.py",
+             {"primitive": "ECDSA", "mode": None, "curve": "Ed448", "key_size": None},
+             raw="sk = SigningKey.generate(Ed448)"),
+        _ticket("src/ed.py", 1, "ECDSA", "SigningKey.generate"),
+        tmp_path, rules_version="w5-crypto-fix-v2",
+    )
+    assert out["fact"]["primitive"] == "Ed448"
+    assert out["fact"]["curve"] == "Ed448"
+
+
+def test_v2_dynamic_ec_curve_is_rejected(tmp_path):
+    _write(tmp_path, "src/dynamic.py", "cls.sk2 = SigningKey.generate(vk.curve)\n")
+    row = _row(
+        "src/dynamic.py",
+        {"primitive": "ECDSA", "mode": None, "curve": "NIST256p",
+         "key_size": None, "usage": "Test_Vector"},
+        raw="cls.sk2 = SigningKey.generate(vk.curve)",
+    )
+    ticket = _ticket(
+        "src/dynamic.py", 1, "ECDSA", "SigningKey.generate",
+        difficulty="L4_Hard_Negative", l4_subtype="TEST_CODE")
+    out = finalize_result_with_crypto_fix(
+        row, ticket, tmp_path, crypto_fix_rules_version="w5-crypto-fix-v2")
+    assert out["fact"]["curve"] is None
+    assert out["resolution_status"] == "abstain"
+    assert out["crypto_fix_audit"]["corrections"][0]["rule"] == "dynamic_ec_curve_rejected"
+
+
+def test_v2_no_arg_ec_generation_does_not_clear_default_curve(tmp_path):
+    _write(tmp_path, "src/default.py", "sk = SigningKey.generate()\n")
+    out = apply_crypto_fix(
+        _row("src/default.py",
+             {"primitive": "ECDSA", "mode": None, "curve": "NIST192p", "key_size": None},
+             raw="sk = SigningKey.generate()"),
+        _ticket("src/default.py", 1, "ECDSA", "SigningKey.generate"),
+        tmp_path, rules_version="w5-crypto-fix-v2",
+    )
+    assert out["fact"]["curve"] == "NIST192p"
+    assert not out["crypto_fix_audit"]["corrections"]
+
+
 def test_config_wrapper_reads_crypto_fix_flag():
     from m2agent.s0_cli import _load_scaffold_config
 
