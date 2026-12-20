@@ -17,13 +17,22 @@ The public entry points are:
 
 from __future__ import annotations
 
+import ast
 import copy
+import io
 import re
+import tokenize
 from pathlib import Path
 from typing import Any, Iterable
 
 
-CRYPTO_FIX_RULES_VERSION = "w5-crypto-fix-v1"
+CRYPTO_FIX_RULES_VERSION_V1 = "w5-crypto-fix-v1"
+CRYPTO_FIX_RULES_VERSION_V2 = "w5-crypto-fix-v2"
+CRYPTO_FIX_RULES_VERSION = CRYPTO_FIX_RULES_VERSION_V1
+SUPPORTED_CRYPTO_FIX_RULES_VERSIONS = {
+    CRYPTO_FIX_RULES_VERSION_V1,
+    CRYPTO_FIX_RULES_VERSION_V2,
+}
 CRYPTO_FIELDS = ("primitive", "mode", "curve", "key_size")
 
 _PLACEHOLDER_VALUES = {
@@ -405,6 +414,237 @@ def _local_pqc_mode(
     return mode, ids
 
 
+_EXCEPTION_CONTEXT_RE = re.compile(
+    r"(?:pytest\s*\.\s*raises|assertRaises|assertRaisesRegex|\bmatch\s*=|\braise\s+|\bthrow\s+new|"
+    r"RuntimeError|ValueError|NotImplementedError|IllegalArgumentException|Exception|Error\s*\()",
+    re.I,
+)
+_ERROR_MESSAGE_RE = re.compile(
+    r"\b(?:not implemented|failed|failure|error|exception|unavailable|unsupported|must be)\b",
+    re.I,
+)
+_QUOTED_STRING_RE = re.compile(
+    r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\''
+)
+
+
+def _merge_line_ranges(ranges: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
+    ordered = sorted((max(1, int(start)), int(end)) for start, end in ranges if int(end) >= 1)
+    merged: list[list[int]] = []
+    for start, end in ordered:
+        if not merged or start > merged[-1][1] + 1:
+            merged.append([start, end])
+        else:
+            merged[-1][1] = max(merged[-1][1], end)
+    return [(start, end) for start, end in merged]
+
+
+def _evidence_line_ranges(
+    evidence: Iterable[Any], file_rel: str, ticket_line: int,
+) -> tuple[list[tuple[int, int]], list[str]]:
+    ranges: list[tuple[int, int]] = []
+    ids: list[str] = []
+    for unit in evidence or []:
+        if str(_get(unit, "kind", "") or "") == "knowledge":
+            continue
+        if str(_get(unit, "source_tool", "") or "") not in {
+                "preview", "inspect_code_window"}:
+            continue
+        if str(_get(unit, "file_path", "") or "") != file_rel:
+            continue
+        try:
+            start = int(_get(unit, "start_line", 0) or 0)
+            end = int(_get(unit, "end_line", 0) or 0)
+        except (TypeError, ValueError):
+            start, end = 0, 0
+        if start and end and not (start <= ticket_line <= end):
+            continue
+        if not start or not end:
+            start, end = max(1, ticket_line - 25), ticket_line + 25
+        ranges.append((start, end))
+        eid = str(_get(unit, "evidence_id", "") or "")
+        if eid and eid not in ids:
+            ids.append(eid)
+    return _merge_line_ranges(ranges), ids
+
+
+def _decorate_pqc_constant(value: Any) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "ignore")
+    return str(value)
+
+
+def _ast_call_name(node: ast.AST) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return ""
+
+
+def _is_docstring_node(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
+    parent = parents.get(node)
+    if not isinstance(parent, ast.Expr):
+        return False
+    grand = parents.get(parent)
+    if not isinstance(grand, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return False
+    return bool(getattr(grand, "body", None)) and grand.body[0] is parent
+
+
+def _is_excluded_python_string(
+    node: ast.Constant, parents: dict[ast.AST, ast.AST], source_lines: list[str],
+) -> bool:
+    if _is_docstring_node(node, parents):
+        return False
+    value = _decorate_pqc_constant(node.value)
+    if _ERROR_MESSAGE_RE.search(value):
+        return True
+    line_no = getattr(node, "lineno", 0) or 0
+    if 1 <= line_no <= len(source_lines) and _EXCEPTION_CONTEXT_RE.search(source_lines[line_no - 1]):
+        return True
+    current: ast.AST | None = node
+    while current is not None:
+        current = parents.get(current)
+        if isinstance(current, ast.Raise):
+            return True
+        if isinstance(current, ast.Assert):
+            return True
+        if isinstance(current, ast.Call):
+            name = _ast_call_name(current.func)
+            if re.search(r"raises|assertRaises|Exception|Error", name, re.I):
+                return True
+            for keyword in current.keywords:
+                if keyword.value is node and keyword.arg in {"match", "msg", "message"}:
+                    return True
+    return False
+
+
+def _python_pqc_modes(
+    source_lines: list[str], ranges: list[tuple[int, int]], primitive: str,
+) -> tuple[list[str], list[str]] | None:
+    text = "\n".join(source_lines)
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
+    parents: dict[ast.AST, ast.AST] = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parents[child] = node
+
+    def in_ranges(node: ast.AST) -> bool:
+        start = getattr(node, "lineno", None)
+        if start is None:
+            return False
+        end = getattr(node, "end_lineno", start) or start
+        return any(start <= hi and end >= lo for lo, hi in ranges)
+
+    valid_parts: list[str] = []
+    excluded_parts: list[str] = []
+    for node in ast.walk(tree):
+        if not in_ranges(node):
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            valid_parts.append(node.name)
+            docstring = ast.get_docstring(node, clean=False)
+            if docstring:
+                valid_parts.append(docstring)
+        elif isinstance(node, ast.Name):
+            valid_parts.append(node.id)
+        elif isinstance(node, ast.Attribute):
+            valid_parts.append(node.attr)
+        elif isinstance(node, ast.arg):
+            valid_parts.append(node.arg)
+        elif isinstance(node, ast.alias):
+            valid_parts.append(node.name)
+        elif isinstance(node, ast.keyword) and node.arg:
+            valid_parts.append(node.arg)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
+            if _is_docstring_node(node, parents):
+                continue
+            value = _decorate_pqc_constant(node.value)
+            if _is_excluded_python_string(node, parents, source_lines):
+                excluded_parts.append(value)
+            else:
+                valid_parts.append(value)
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.COMMENT and any(
+                    lo <= token.start[0] <= hi for lo, hi in ranges):
+                valid_parts.append(token.string)
+    except (tokenize.TokenError, IndentationError):
+        pass
+    return (
+        _canonical_pqc_modes(primitive, "\n".join(valid_parts)),
+        _canonical_pqc_modes(primitive, "\n".join(excluded_parts)),
+    )
+
+
+def _fallback_pqc_modes(
+    lines: Iterable[str], primitive: str,
+) -> tuple[list[str], list[str]]:
+    valid_parts: list[str] = []
+    excluded_parts: list[str] = []
+    for raw_line in lines:
+        line = re.sub(r"^\s*\d+\s*\|\s?", "", str(raw_line))
+        if _EXCEPTION_CONTEXT_RE.search(line):
+            excluded_parts.extend(match.group(0) for match in _QUOTED_STRING_RE.finditer(line))
+            valid_parts.append(_QUOTED_STRING_RE.sub("", line))
+        else:
+            valid_parts.append(line)
+    return (
+        _canonical_pqc_modes(primitive, "\n".join(valid_parts)),
+        _canonical_pqc_modes(primitive, "\n".join(excluded_parts)),
+    )
+
+
+def _local_pqc_modes_v2(
+    evidence: Iterable[Any], source: list[str], file_rel: str, ticket_line: int,
+    primitive: str,
+) -> tuple[list[str], list[str], list[str]]:
+    ranges, ids = _evidence_line_ranges(evidence, file_rel, ticket_line)
+    if not ranges or not ids:
+        return [], [], []
+    if source:
+        clipped = [(max(1, lo), min(len(source), hi)) for lo, hi in ranges
+                   if min(len(source), hi) >= max(1, lo)]
+        if not clipped:
+            return [], [], []
+        parsed = (_python_pqc_modes(source, clipped, primitive)
+                  if file_rel.endswith(".py") else None)
+        if parsed is not None:
+            valid_modes, excluded_modes = parsed
+        else:
+            lines: list[str] = []
+            for lo, hi in clipped:
+                lines.extend(source[lo - 1:hi])
+            valid_modes, excluded_modes = _fallback_pqc_modes(lines, primitive)
+    else:
+        raw_lines: list[str] = []
+        for unit in evidence or []:
+            if str(_get(unit, "file_path", "") or "") != file_rel:
+                continue
+            if str(_get(unit, "source_tool", "") or "") not in {
+                    "preview", "inspect_code_window"}:
+                continue
+            try:
+                start = int(_get(unit, "start_line", 0) or 0)
+                end = int(_get(unit, "end_line", 0) or 0)
+            except (TypeError, ValueError):
+                start, end = 0, 0
+            if start and end and not (start <= ticket_line <= end):
+                continue
+            raw_lines.extend(str(_get(unit, "raw_code", "") or "").splitlines())
+        valid_modes, excluded_modes = _fallback_pqc_modes(raw_lines, primitive)
+    return valid_modes, excluded_modes, ids
+
+
+def _single_canonical_pqc_mode(primitive: str, value: Any) -> str:
+    matches = _canonical_pqc_modes(primitive, str(value or ""))
+    return matches[0] if len(matches) == 1 else str(value or "")
+
+
 def _dsa_signature_mode(source_at_line: str,
                         sources: list[tuple[str, list[str]]]) -> tuple[str, str, int, str] | None:
     match = re.search(
@@ -569,14 +809,18 @@ def apply_crypto_fix(
     row: dict[str, Any],
     ticket: dict[str, Any],
     repo_root: str | Path | None = None,
+    *,
+    rules_version: str = CRYPTO_FIX_RULES_VERSION,
 ) -> dict[str, Any]:
     """Return a copy of ``row`` with safe, auditable crypto-fact repairs."""
+    if rules_version not in SUPPORTED_CRYPTO_FIX_RULES_VERSIONS:
+        raise ValueError(f"unsupported crypto fix rules version: {rules_version!r}")
     fixed = copy.deepcopy(row)
     fact = dict(fixed.get("fact") or {})
     if not fact:
         fixed["crypto_fix_audit"] = {
             "enabled": True,
-            "rules_version": CRYPTO_FIX_RULES_VERSION,
+            "rules_version": rules_version,
             "corrections": [],
             "correction_count": 0,
             "skipped": "empty_fact",
@@ -670,15 +914,36 @@ def apply_crypto_fix(
     # or inspect window explicitly exposes exactly one parameter set for the
     # same primitive.  Repository-wide or knowledge tokens are never used.
     if primitive in _PQC_MODES:
-        local_mode = _local_pqc_mode(evidence, file_rel, ticket_line, primitive)
-        if local_mode is not None:
-            mode, ids = local_mode
-            if fact.get("mode") != mode:
-                _set_field(
-                    fact, field_evidence, corrections, "mode", mode,
-                    "explicit_pqc_parameter_set", ids,
-                    f"ticket-local source evidence contains parameter set {mode}",
-                )
+        if rules_version == CRYPTO_FIX_RULES_VERSION_V2:
+            valid_modes, excluded_modes, ids = _local_pqc_modes_v2(
+                evidence, source, file_rel, ticket_line, primitive)
+            if len(valid_modes) == 1:
+                mode = valid_modes[0]
+                if fact.get("mode") != mode:
+                    _set_field(
+                        fact, field_evidence, corrections, "mode", mode,
+                        "explicit_pqc_parameter_set", ids,
+                        f"ticket-local execution/doc evidence contains parameter set {mode}",
+                    )
+            elif not valid_modes and fact.get("mode") is not None:
+                current_mode = _single_canonical_pqc_mode(primitive, fact.get("mode"))
+                if current_mode in excluded_modes:
+                    _set_field(
+                        fact, field_evidence, corrections, "mode", None,
+                        "pqc_exception_string_mode_rejected", ids,
+                        f"mode {current_mode} is supported only by an exception/matcher string, "
+                        "not execution evidence",
+                    )
+        else:
+            local_mode = _local_pqc_mode(evidence, file_rel, ticket_line, primitive)
+            if local_mode is not None:
+                mode, ids = local_mode
+                if fact.get("mode") != mode:
+                    _set_field(
+                        fact, field_evidence, corrections, "mode", mode,
+                        "explicit_pqc_parameter_set", ids,
+                        f"ticket-local source evidence contains parameter set {mode}",
+                    )
 
     # 6. DSA signature modes come only from an explicit Signature.getInstance
     # literal or a uniquely resolved constant at that callsite.  DSA keygen
@@ -774,7 +1039,7 @@ def apply_crypto_fix(
                 supports.append(field_name)
     fixed["crypto_fix_audit"] = {
         "enabled": True,
-        "rules_version": CRYPTO_FIX_RULES_VERSION,
+        "rules_version": rules_version,
         "corrections": corrections,
         "correction_count": len(corrections),
     }
@@ -808,6 +1073,7 @@ def finalize_result_with_crypto_fix(
     repo_map: Any = None,
     usage_resolver: str = "evidence_v2",
     usage_recall_threshold: float = 0.10,
+    crypto_fix_rules_version: str = CRYPTO_FIX_RULES_VERSION,
 ) -> dict[str, Any]:
     """Apply crypto repairs, then recompute the deterministic final decision.
 
@@ -835,7 +1101,8 @@ def finalize_result_with_crypto_fix(
         "usage_resolution": copy.deepcopy(row.get("usage_resolution")),
         "usage_audit": copy.deepcopy(row.get("usage_audit")),
     }
-    fixed = apply_crypto_fix(row, ticket, repo_root)
+    fixed = apply_crypto_fix(
+        row, ticket, repo_root, rules_version=crypto_fix_rules_version)
     repair_audit = dict(fixed.get("crypto_fix_audit") or {})
     corrections = list(repair_audit.get("corrections") or [])
     if not corrections:

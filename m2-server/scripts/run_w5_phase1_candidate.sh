@@ -12,6 +12,7 @@ MODEL=${MODEL:-qwen2.5-coder:14b}
 RUN_BASE=${RUN_BASE:?set RUN_BASE to the frozen candidate run directory name}
 TICKETS=${TICKETS:-data/tickets_w4_power120.jsonl}
 REPS=${REPS:-2}
+SEEDS=${SEEDS:-}
 BASE_URL=${BASE_URL:-http://localhost:11434}
 
 # The frozen W5 protocol uses think=auto for 14B and think=false for 27B.
@@ -37,12 +38,13 @@ case "$MODEL" in
 esac
 export THINK
 
-echo "== model=$MODEL think=$THINK config=$CONFIG"
+echo "== model=$MODEL think=$THINK config=$CONFIG seeds=${SEEDS:-none}"
 
 CONFIG="$CONFIG" \
 TICKETS="$TICKETS" \
 RUN_BASE="$RUN_BASE" \
 REPS="$REPS" \
+SEEDS="$SEEDS" \
 MODEL="$MODEL" \
 BASE_URL="$BASE_URL" \
 bash scripts/run_s0_candidate.sh

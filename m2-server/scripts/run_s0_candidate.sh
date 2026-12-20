@@ -11,9 +11,27 @@ TICKETS=${TICKETS:?set TICKETS to a domain ticket JSONL}
 RUN_BASE=${RUN_BASE:-m4_w4_d65_candidate}
 REPS=${REPS:-2}
 LIMIT=${LIMIT:-0}
+SEEDS=${SEEDS:-}
+
+SEED_VALUES=()
+if [ -n "$SEEDS" ]; then
+  IFS=',' read -r -a SEED_VALUES <<< "$SEEDS"
+  if [ "${#SEED_VALUES[@]}" -ne "$REPS" ]; then
+    echo "ERROR: SEEDS count (${#SEED_VALUES[@]}) must equal REPS ($REPS)" >&2
+    exit 1
+  fi
+  for seed in "${SEED_VALUES[@]}"; do
+    if [[ ! "$seed" =~ ^-?[0-9]+$ ]]; then
+      echo "ERROR: invalid seed '$seed'" >&2
+      exit 1
+    fi
+  done
+fi
 
 for rep in $(seq 1 "$REPS"); do
-  echo "== $RUN_BASE rep$rep config=$CONFIG tickets=$TICKETS"
+  seed="${SEED_VALUES[$((rep - 1))]:-}"
+  echo "== $RUN_BASE rep$rep config=$CONFIG tickets=$TICKETS seed=${seed:-none}"
   RUN="$RUN_BASE/rep$rep" SCAFFOLD_CONFIG="$CONFIG" TICKETS="$TICKETS" LIMIT="$LIMIT" \
+    SEED="$seed" \
     bash scripts/run_s0_smoke.sh
 done

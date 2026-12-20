@@ -19,7 +19,11 @@ from pathlib import Path
 
 from .knowledge import ALLOWED_KINDS, KnowledgeBase, KnowledgeError
 from .models import DeepSeekModel, ModelError, OllamaModel, OpenAICompatModel
-from .crypto_fix import finalize_result_with_crypto_fix
+from .crypto_fix import (
+    CRYPTO_FIX_RULES_VERSION,
+    SUPPORTED_CRYPTO_FIX_RULES_VERSIONS,
+    finalize_result_with_crypto_fix,
+)
 from .s0 import S0_OUTPUT_SCHEMA, run_s0, RepoMap
 
 
@@ -62,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="max generated tokens (num_predict)")
     ap.add_argument("--think", choices=["auto", "true", "false"], default="auto",
                     help="Ollama thinking mode; false for strict JSON")
+    ap.add_argument("--seed", type=int, default=None,
+                    help="optional fixed Ollama inference seed for reproducible repeats")
     ap.add_argument("--knowledge-base", default=None,
                     help="path to reviewed KB JSONL (e.g. data/knowledge/crypto_kb_v1.jsonl)")
     ap.add_argument("--knowledge-top-k", type=int, default=None,
@@ -122,6 +128,11 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"max_usage_gaps must be >= 0, got {max_usage_gaps}")
     crypto_fix = (bool(args.crypto_fix) if args.crypto_fix is not None
                   else bool(s3_cfg.get("crypto_fix", False)))
+    crypto_fix_rules_version = str(
+        s3_cfg.get("crypto_fix_rules_version") or CRYPTO_FIX_RULES_VERSION)
+    if crypto_fix_rules_version not in SUPPORTED_CRYPTO_FIX_RULES_VERSIONS:
+        raise SystemExit(
+            f"invalid crypto_fix_rules_version: {crypto_fix_rules_version!r}")
     knowledge_path = (args.knowledge_base if args.knowledge_base is not None
                       else (s5_cfg.get("knowledge_base") or None))
     if args.knowledge_top_k is not None:
@@ -164,9 +175,11 @@ def main(argv: list[str] | None = None) -> int:
         model = OllamaModel(base_url=args.base_url or "http://localhost:11434",
                             model=model_name, num_ctx=args.num_ctx,
                             max_tokens=args.max_tokens,
-                            format_schema=S0_OUTPUT_SCHEMA, think=think_value)
+                            format_schema=S0_OUTPUT_SCHEMA, think=think_value,
+                            seed=args.seed)
         constructor = (OllamaModel(base_url=args.base_url or "http://localhost:11434",
-                                   model=args.constructor_model, num_ctx=args.num_ctx)
+                                   model=args.constructor_model, num_ctx=args.num_ctx,
+                                   seed=args.seed)
                        if args.constructor_model else None)
     elif args.backend == "openai":
         model = OpenAICompatModel(base_url=args.base_url or "http://localhost:8000/v1",
@@ -247,6 +260,7 @@ def main(argv: list[str] | None = None) -> int:
                     repo_map=repo_map,
                     usage_resolver=usage_resolver,
                     usage_recall_threshold=usage_recall_threshold,
+                    crypto_fix_rules_version=crypto_fix_rules_version,
                 )
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
             written_status = str(row.get("status") or "unknown")
@@ -280,6 +294,7 @@ def main(argv: list[str] | None = None) -> int:
                "scaffold_config": args.scaffold_config,
                "num_ctx": args.num_ctx,
                "max_tokens": args.max_tokens,
+               "seed": args.seed,
                "think": (os.environ.get("DEEPSEEK_THINKING", "enabled")
                          if args.backend == "deepseek" else args.think),
                "loop_config": {"max_rounds": max_rounds,
@@ -296,7 +311,8 @@ def main(argv: list[str] | None = None) -> int:
                                "usage_resolver": usage_resolver,
                                "usage_recall_threshold": usage_recall_threshold,
                                "max_usage_gaps": max_usage_gaps,
-                               "crypto_fix": crypto_fix},
+                               "crypto_fix": crypto_fix,
+                               "crypto_fix_rules_version": crypto_fix_rules_version},
                "knowledge_enabled": kb is not None,
                "errors": errors,
                "elapsed_s": round(time.monotonic() - started, 2), "out": str(out)}

@@ -523,14 +523,128 @@ def test_apply_crypto_fix_does_not_mutate_input():
     assert row["fact"]["curve"] == "curve"
 
 
+def test_v2_ignores_pqc_mode_from_exception_match_string(tmp_path):
+    source = (
+        "def test_keygen_raises():\n"
+        '    with pytest.raises(NotImplementedError, match="OpenSSL ML-KEM-768 keygen not implemented"):\n'
+        "        backend.ml_kem_keygen()\n"
+    )
+    _write(tmp_path, "tests/test_stub.py", source)
+    ticket = _ticket("tests/test_stub.py", 3, "ML-KEM", "ml_kem_keygen")
+    row = _row(
+        "tests/test_stub.py",
+        {"primitive": "ML-KEM", "mode": None, "curve": None, "key_size": None},
+        raw=source,
+    )
+    v2 = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-crypto-fix-v2")
+    assert v2["fact"]["mode"] is None
+    assert not v2["crypto_fix_audit"]["corrections"]
+    # The frozen v1 rule remains unchanged for old config reproducibility.
+    v1 = apply_crypto_fix(row, ticket, tmp_path)
+    assert v1["fact"]["mode"] == "ML-KEM-768"
+
+
+def test_v2_rejects_model_pqc_mode_supported_only_by_exception_message(tmp_path):
+    source = (
+        "def test_keygen_raises():\n"
+        '    with pytest.raises(NotImplementedError, match="OpenSSL ML-KEM-768 keygen not implemented"):\n'
+        "        backend.ml_kem_keygen()\n"
+    )
+    _write(tmp_path, "tests/test_stub.py", source)
+    ticket = _ticket(
+        "tests/test_stub.py", 3, "ML-KEM", "ml_kem_keygen",
+        difficulty="L4_Hard_Negative", l4_subtype="TEST_CODE")
+    row = _row(
+        "tests/test_stub.py",
+        {"primitive": "ML-KEM", "mode": "ML-KEM-768", "curve": None,
+         "key_size": None, "usage": "Test_Vector"},
+        raw=source,
+    )
+    out = finalize_result_with_crypto_fix(
+        row, ticket, tmp_path, crypto_fix_rules_version="w5-crypto-fix-v2")
+    assert out["fact"]["mode"] is None
+    assert out["resolution_status"] == "abstain"
+    correction = out["crypto_fix_audit"]["corrections"][0]
+    assert correction["rule"] == "pqc_exception_string_mode_rejected"
+    assert correction["old"] == "ML-KEM-768"
+    assert correction["new"] is None
+
+
+def test_v2_does_not_clear_pqc_mode_without_local_mode_token(tmp_path):
+    source = (
+        "def test_keygen_runtime_error():\n"
+        '    """Raises RuntimeError when delegated backend is unavailable."""\n'
+        "    backend.ml_kem_keygen()\n"
+    )
+    _write(tmp_path, "tests/test_stub.py", source)
+    ticket = _ticket("tests/test_stub.py", 3, "ML-KEM", "ml_kem_keygen")
+    row = _row(
+        "tests/test_stub.py",
+        {"primitive": "ML-KEM", "mode": "ML-KEM-768", "curve": None, "key_size": None},
+        raw=source,
+    )
+    out = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-crypto-fix-v2")
+    assert out["fact"]["mode"] == "ML-KEM-768"
+    assert not out["crypto_fix_audit"]["corrections"]
+
+
+def test_v2_keeps_code_identifier_docstring_and_comment_pqc_evidence(tmp_path):
+    _write(
+        tmp_path,
+        "src/doc.py",
+        'def keygen():\n    """Generate ML-DSA-65 key pair."""\n    return backend.ml_dsa_keygen()\n',
+    )
+    _write(
+        tmp_path,
+        "src/code.py",
+        "def encaps(pk):\n    return MLKEM768PublicKey.from_public_bytes(pk).encapsulate()\n",
+    )
+    _write(
+        tmp_path,
+        "src/comment.py",
+        "# === ML-KEM-768 error paths ===\ndef run():\n    backend.ml_kem_decaps(sk, ct)\n",
+    )
+
+    doc = apply_crypto_fix(
+        _row("src/doc.py",
+             {"primitive": "ML-DSA", "mode": None, "curve": None, "key_size": None},
+             raw='def keygen():\n    """Generate ML-DSA-65 key pair."""\n    return backend.ml_dsa_keygen()'),
+        _ticket("src/doc.py", 3, "ML-DSA", "ml_dsa_keygen"),
+        tmp_path, rules_version="w5-crypto-fix-v2",
+    )
+    assert doc["fact"]["mode"] == "ML-DSA-65"
+
+    code = apply_crypto_fix(
+        _row("src/code.py",
+             {"primitive": "ML-KEM", "mode": None, "curve": None, "key_size": None},
+             raw="return MLKEM768PublicKey.from_public_bytes(pk).encapsulate()"),
+        _ticket("src/code.py", 2, "ML-KEM", "encapsulate"),
+        tmp_path, rules_version="w5-crypto-fix-v2",
+    )
+    assert code["fact"]["mode"] == "ML-KEM-768"
+
+    comment = apply_crypto_fix(
+        _row("src/comment.py",
+             {"primitive": "ML-KEM", "mode": None, "curve": None, "key_size": None},
+             raw="# === ML-KEM-768 error paths ===\ndef run():\n    backend.ml_kem_decaps(sk, ct)"),
+        _ticket("src/comment.py", 3, "ML-KEM", "ml_kem_decaps"),
+        tmp_path, rules_version="w5-crypto-fix-v2",
+    )
+    assert comment["fact"]["mode"] == "ML-KEM-768"
+
+
 def test_config_wrapper_reads_crypto_fix_flag():
     from m2agent.s0_cli import _load_scaffold_config
 
-    path = (Path(__file__).resolve().parents[1]
-            / "data/w5_candidate_configs/u2_2_with_crypto_fix.json")
-    config = _load_scaffold_config(path)
-    assert config["S3"]["crypto_fix"] is True
-    assert config["S3"]["usage_resolver"] == "evidence_v2"
+    base = Path(__file__).resolve().parents[1] / "data/w5_candidate_configs"
+    v1 = _load_scaffold_config(base / "u2_2_with_crypto_fix.json")
+    assert v1["S3"]["crypto_fix"] is True
+    assert v1["S3"]["usage_resolver"] == "evidence_v2"
+    v2 = _load_scaffold_config(base / "u2_2_crypto_fix_v2.json")
+    assert v2["S3"]["crypto_fix"] is True
+    assert v2["S3"]["crypto_fix_rules_version"] == "w5-crypto-fix-v2"
 
 
 def test_s0_cli_post_verifier_changes_decision_without_changing_loop(tmp_path, monkeypatch, capsys):
@@ -571,9 +685,12 @@ def test_s0_cli_post_verifier_changes_decision_without_changing_loop(tmp_path, m
                   "args": {"symbol": "mode"}}],
     })
 
+    captured_kwargs = []
+
     class FakeOllama:
         def __init__(self, **kwargs):
             self.kwargs = kwargs
+            captured_kwargs.append(kwargs)
 
         def generate(self, messages):
             return response
@@ -592,6 +709,7 @@ def test_s0_cli_post_verifier_changes_decision_without_changing_loop(tmp_path, m
     plain_config.write_text(json.dumps(base_config), encoding="utf-8")
     fixed_cfg = json.loads(json.dumps(base_config))
     fixed_cfg["S3"]["crypto_fix"] = True
+    fixed_cfg["S3"]["crypto_fix_rules_version"] = "w5-crypto-fix-v2"
     fixed_config = tmp_path / "fixed.json"
     fixed_config.write_text(json.dumps(fixed_cfg), encoding="utf-8")
 
@@ -606,6 +724,7 @@ def test_s0_cli_post_verifier_changes_decision_without_changing_loop(tmp_path, m
             "--out", str(out_path),
             "--backend", "ollama",
             "--model", "fake",
+            "--seed", "11",
             "--scaffold-config", str(config_path),
             "--limit", "0",
         ])
@@ -621,3 +740,5 @@ def test_s0_cli_post_verifier_changes_decision_without_changing_loop(tmp_path, m
     assert fixed["tool_calls"] == plain["tool_calls"]
     assert fixed["crypto_fix_audit"]["before"]["resolution_status"] == "abstain"
     assert fixed["crypto_fix_audit"]["changed"] is True
+    assert fixed["crypto_fix_audit"]["rules_version"] == "w5-crypto-fix-v2"
+    assert captured_kwargs and all(item.get("seed") == 11 for item in captured_kwargs)

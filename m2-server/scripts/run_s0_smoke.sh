@@ -13,6 +13,7 @@ SCAFFOLD_CONFIG=${SCAFFOLD_CONFIG:-}
 NUM_CTX=${NUM_CTX:-8192}
 MAX_TOKENS=${MAX_TOKENS:-4096}
 THINK=${THINK:-auto}
+SEED=${SEED:-}
 KNOWLEDGE_BASE=${KNOWLEDGE_BASE:-}
 KNOWLEDGE_TOP_K=${KNOWLEDGE_TOP_K:-3}
 KNOWLEDGE_KIND=${KNOWLEDGE_KIND:-any}
@@ -31,6 +32,7 @@ mkdir -p "$RUN_DIR"
   echo "num_ctx: $NUM_CTX"
   echo "max_tokens: $MAX_TOKENS"
   echo "think: $THINK"
+  echo "seed: ${SEED:-none}"
   echo "knowledge_base: ${KNOWLEDGE_BASE:-none}"
   echo "knowledge_top_k: $KNOWLEDGE_TOP_K"
   echo "knowledge_kind: $KNOWLEDGE_KIND"
@@ -44,6 +46,9 @@ ARGS=(--tickets "$TICKETS" --repo-root repos --out "$OUT"
       --backend ollama --base-url "$BASE_URL" --model "$MODEL"
       --limit "$LIMIT" --num-ctx "$NUM_CTX" \
       --max-tokens "$MAX_TOKENS" --think "$THINK")
+if [ -n "$SEED" ]; then
+  ARGS+=(--seed "$SEED")
+fi
 if [ -n "$SCAFFOLD_CONFIG" ]; then
   ARGS+=(--scaffold-config "$SCAFFOLD_CONFIG")
 fi

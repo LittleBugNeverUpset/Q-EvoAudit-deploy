@@ -251,6 +251,7 @@ class OllamaModel:
         num_ctx: int = 8192,
         format_schema: Optional[dict] = None,
         think: Optional[bool] = None,
+        seed: Optional[int] = None,
         timeout: int = 180,
         model_hash: Optional[str] = None,
         quant: Optional[str] = None,
@@ -262,6 +263,7 @@ class OllamaModel:
         self.num_ctx = num_ctx
         self.format_schema = format_schema
         self.think = think
+        self.seed = seed
         self.timeout = timeout
         self.info = _model_info(model, "ollama", model_hash=model_hash, quant=quant)
         if model_hash is None:
@@ -282,16 +284,19 @@ class OllamaModel:
         import requests
 
         url = f"{self.base_url}/api/chat"
+        options = {
+            "temperature": self.temperature,
+            "num_predict": self.max_tokens,
+            "num_ctx": self.num_ctx,
+        }
+        if self.seed is not None:
+            options["seed"] = int(self.seed)
         body = {
             "model": self.model,
             "messages": messages,
             "stream": False,
             "format": self.format_schema or "json",
-            "options": {
-                "temperature": self.temperature,
-                "num_predict": self.max_tokens,
-                "num_ctx": self.num_ctx,
-            },
+            "options": options,
         }
         if self.think is not None:
             body["think"] = self.think
