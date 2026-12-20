@@ -62,3 +62,13 @@ def test_u2_1_direct_evidence_config_reuses_the_two_gate_with_new_id():
     assert u21["S1"] == u2["S1"]
     assert u21["S2"] == u2["S2"]
     assert u21["S3"] == u2["S3"]
+
+
+def test_u2_2_protocol_context_config_reuses_the_two_gate_with_new_id():
+    u2 = _config("u2_usage_evidence.json")
+    u22 = _config("u2_2_protocol_context.json")
+
+    assert u22["S0"] == u2["S0"]
+    assert u22["S1"] == u2["S1"]
+    assert u22["S2"] == u2["S2"]
+    assert u22["S3"] == u2["S3"]

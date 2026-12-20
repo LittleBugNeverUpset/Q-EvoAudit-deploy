@@ -113,6 +113,52 @@ def test_repo_map_java_scope_and_config(tmp_path):
     assert any("key_size" in line for line in mapping.config_keys())
 
 
+def test_repo_map_protocol_usage_context_for_auth_hash(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    path = repo / "src" / "Applet.java"
+    path.write_text(
+        "import javacard.security.MessageDigest;\n"
+        "class Applet {\n"
+        "  private final MessageDigest md;\n"
+        "  Applet() {\n"
+        "    md = MessageDigest.getInstance(MessageDigest.ALG_SHA_256, false);\n"
+        "  }\n"
+        "  byte[] Sign(byte[] data) {\n"
+        "    md.update(data);\n"
+        "    return md.digest();\n"
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    context = RepoMap(repo).protocol_usage_context("src/Applet.java", 5)
+    assert context["hash_variable"] == "md"
+    assert "Sign" in context["hash_usage_methods"]
+    assert context["hash_auth_methods"] == ["Sign"]
+    assert "javacard" in context["protocols"]
+
+
+def test_repo_map_protocol_usage_context_rejects_generic_hash_helper(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "Helper.java").write_text(
+        "import javacard.security.MessageDigest;\n"
+        "class Helper {\n"
+        "  MessageDigest hashEngine;\n"
+        "  void initialize() {\n"
+        "    hashEngine = MessageDigest.getInstance(MessageDigest.ALG_SHA_256, false);\n"
+        "  }\n"
+        "  void compute(byte[] data) {\n"
+        "    hashEngine.update(data);\n"
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    context = RepoMap(repo).protocol_usage_context("src/Helper.java", 5)
+    assert context["hash_usage_methods"] == ["compute"]
+    assert context["hash_auth_methods"] == []
+
+
 def test_normalize_fact_aliases_and_applicability():
     from m2agent.s0 import normalize_fact
 

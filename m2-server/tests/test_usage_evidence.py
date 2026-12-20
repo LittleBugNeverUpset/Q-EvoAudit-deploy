@@ -637,3 +637,144 @@ def test_multipurpose_ecdsa_keygen_is_not_direct_signature_evidence():
     )
     assert decision.status != "resolved"
     assert decision.value is None
+
+
+def test_applet_hash_with_sign_method_context_is_direct_authentication():
+    ticket = _ticket(file="src/Applet.java", call="MessageDigest.getInstance")
+    preview = _unit(
+        "ev_0",
+        'md = MessageDigest.getInstance(MessageDigest.ALG_SHA_256, false);',
+        file="src/Applet.java",
+    )
+    decision = resolve_usage_evidence(
+        ticket,
+        {"primitive": "SHA-256"},
+        [UsageCandidate("Authentication_Signature", ["ev_0"], 0.8)],
+        [preview],
+        map_context={
+            "protocol_usage": {
+                "hash_auth_methods": ["Sign"],
+                "protocols": ["javacard"],
+                "crypto_context": True,
+            },
+        },
+    )
+    assert decision.status == "resolved"
+    assert decision.value == "Authentication_Signature"
+
+
+def test_generic_hash_helper_without_auth_method_stays_unresolved():
+    ticket = _ticket(file="src/Helper.java", call="MessageDigest.getInstance")
+    preview = _unit(
+        "ev_0",
+        'hashEngine = MessageDigest.getInstance(MessageDigest.ALG_SHA_256, false);',
+        file="src/Helper.java",
+    )
+    decision = resolve_usage_evidence(
+        ticket,
+        {"primitive": "SHA-256"},
+        [UsageCandidate("Authentication_Signature", ["ev_0"], 0.9)],
+        [preview],
+        map_context={
+            "protocol_usage": {
+                "hash_auth_methods": [],
+                "protocols": ["javacard"],
+                "crypto_context": True,
+            },
+        },
+    )
+    assert decision.status != "resolved"
+    assert decision.value is None
+
+
+def test_explicit_dh_algorithm_api_is_key_exchange_but_generic_factory_is_not():
+    explicit = resolve_usage_evidence(
+        _ticket(file="src/Otr.java", call="KeyFactory.getInstance"),
+        {"primitive": "DH"},
+        [UsageCandidate("Key_Exchange", ["ev_0"], 0.8)],
+        [_unit("ev_0", 'KeyFactory.getInstance("DH")', file="src/Otr.java")],
+    )
+    assert explicit.status == "resolved"
+    assert explicit.value == "Key_Exchange"
+
+    generic = resolve_usage_evidence(
+        _ticket(file="src/Otr.java", call="KeyFactory.getInstance"),
+        {"primitive": "DH"},
+        [UsageCandidate("Key_Exchange", ["ev_0"], 0.8)],
+        [_unit("ev_0", "KeyFactory.getInstance(jcaName)", file="src/Otr.java")],
+    )
+    assert generic.status != "resolved"
+
+
+def test_fido2_credential_keypair_context_is_authentication_but_agreement_keypair_is_not():
+    credential = resolve_usage_evidence(
+        _ticket(file="src/Applet.java", call="KeyPair"),
+        {"primitive": "ECDSA"},
+        [UsageCandidate("Authentication_Signature", ["ev_0"], 0.8)],
+        [_unit("ev_0", "ecKeyPair = new KeyPair(publicKey, privateKey);",
+               file="src/Applet.java")],
+        map_context={
+            "protocol_usage": {
+                "protocols": ["fido2", "javacard"],
+                "signature_api": True,
+                "credential_context": True,
+                "target_line": "eckeypair = new keypair(publickey, privatekey)",
+                "target_method": "initcredkey",
+            },
+        },
+    )
+    assert credential.status == "resolved"
+    assert credential.value == "Authentication_Signature"
+
+    agreement = resolve_usage_evidence(
+        _ticket(file="src/Applet.java", call="KeyPair"),
+        {"primitive": "ECDSA"},
+        [UsageCandidate("Authentication_Signature", ["ev_0"], 0.8)],
+        [_unit("ev_0", "authenticatorKeyAgreementKey = new KeyPair(pub, priv);",
+               file="src/Applet.java")],
+        map_context={
+            "protocol_usage": {
+                "protocols": ["fido2", "javacard"],
+                "signature_api": True,
+                "credential_context": True,
+                "key_agreement_api": True,
+                "target_line": "authenticatorkeyagreementkey = new keypair(pub, priv)",
+                "target_method": "initauthenticatorkey",
+            },
+        },
+    )
+    assert agreement.status != "resolved"
+    assert agreement.value is None
+
+
+def test_otr_and_jwe_aes_have_direct_transit_evidence():
+    otr = resolve_usage_evidence(
+        _ticket(file="src/OtrCryptoEngineImpl.java", call="Cipher.getInstance"),
+        {"primitive": "AES"},
+        [UsageCandidate("Data_In_Transit_Encryption", ["ev_0"], 0.8)],
+        [_unit("ev_0", 'Cipher.getInstance("AES/CTR/NoPadding")',
+               file="src/OtrCryptoEngineImpl.java")],
+        map_context={"protocol_usage": {"protocols": ["otr"]}},
+    )
+    assert otr.status == "resolved"
+    assert otr.value == "Data_In_Transit_Encryption"
+
+    jwe = resolve_usage_evidence(
+        _ticket(file="src/jwe.py", call="aesgcm.encrypt"),
+        {"primitive": "AES"},
+        [UsageCandidate("Data_In_Transit_Encryption", ["ev_0"], 0.8)],
+        [_unit("ev_0", "ciphertext_tag = aesgcm.encrypt(nonce, plaintext, aad)",
+               file="src/jwe.py")],
+        map_context={"protocol_usage": {"protocols": ["jwe"]}},
+    )
+    assert jwe.status == "resolved"
+    assert jwe.value == "Data_In_Transit_Encryption"
+
+    generic = resolve_usage_evidence(
+        _ticket(file="src/crypto.py", call="Cipher.getInstance"),
+        {"primitive": "AES"},
+        [UsageCandidate("Data_In_Transit_Encryption", ["ev_0"], 0.9)],
+        [_unit("ev_0", 'Cipher.getInstance("AES/CTR/NoPadding")',
+               file="src/crypto.py")],
+    )
+    assert generic.status != "resolved"

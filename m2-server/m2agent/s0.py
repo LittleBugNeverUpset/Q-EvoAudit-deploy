@@ -350,6 +350,17 @@ _SKIP_DIRS = {".git", ".github", ".gitlab", ".idea", "__pycache__", ".venv", "ve
               "node_modules", "target", "build", "dist"}
 _CONFIG_SUFFIXES = {".yaml", ".yml", ".json", ".properties", ".toml", ".env", ".xml"}
 _SOURCE_SUFFIXES = {".py", ".java"}
+_JAVA_METHOD_RE = re.compile(
+    r"^\s*(?:(?:public|protected|private|static|final|abstract|synchronized|"
+    r"native|default|strictfp)\s+)*"
+    r"(?!if\b|for\b|while\b|switch\b|catch\b|return\b|new\b)"
+    r"(?:<[^>]+>\s*)?[\w<>\[\],.?]+\s+([A-Za-z_]\w*)\s*\("
+)
+_PY_METHOD_RE = re.compile(r"^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(")
+_AUTH_METHOD_RE = re.compile(
+    r"(?:sign|verify|auth|attest|credential|assertion|proofknow|proofequal|pinauth|fingerprint)",
+    re.I,
+)
 
 
 class RepoMap:
@@ -413,6 +424,97 @@ class RepoMap:
                 if match:
                     return match.group(1)
         return ""
+
+    def _method_at(self, lines: list[str], index: int) -> str:
+        """Return the nearest Java/Python method declaration above a line."""
+        for i in range(min(index, len(lines) - 1), max(-1, index - 240), -1):
+            match = _JAVA_METHOD_RE.match(lines[i]) or _PY_METHOD_RE.match(lines[i])
+            if match:
+                return match.group(1)
+        return ""
+
+    def protocol_usage_context(self, file: str, line: int) -> dict[str, Any]:
+        """Extract deterministic protocol/API context for usage attribution.
+
+        This is intentionally only a context summary (method names and explicit
+        protocol identifiers); it never decides a usage by itself.
+        """
+        path = self.root / file
+        if not path.is_file():
+            return {}
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        current = lines[line - 1] if 1 <= line <= len(lines) else ""
+        whole = "\n".join(lines).lower()
+
+        variable = ""
+        for pattern in (
+            r"\b([A-Za-z_]\w*)\s*=\s*MessageDigest\s*\.\s*getInstance\b",
+            r"\bMessageDigest\s+([A-Za-z_]\w*)\s*=",
+        ):
+            match = re.search(pattern, current, re.I)
+            if match:
+                variable = match.group(1)
+                break
+
+        hash_usage_methods: list[str] = []
+        hash_auth_methods: list[str] = []
+        if variable:
+            declarations = [
+                i for i, text in enumerate(lines)
+                if re.search(rf"\bMessageDigest\s+{re.escape(variable)}\b", text, re.I)
+            ]
+            local_declaration = bool(re.search(
+                rf"\bMessageDigest\s+{re.escape(variable)}\b", current, re.I))
+            field_scope = any(i < line - 1 for i in declarations) and not local_declaration
+            current_method = "" if field_scope else self._method_at(lines, line - 1)
+            usage_re = re.compile(
+                rf"\b{re.escape(variable)}\s*\.\s*(?:update|doFinal|digest|reset)\b",
+                re.I,
+            )
+            for i, text in enumerate(lines):
+                if not usage_re.search(text):
+                    continue
+                method = self._method_at(lines, i)
+                if not method:
+                    continue
+                if not field_scope and current_method and method != current_method:
+                    continue
+                if method not in hash_usage_methods:
+                    hash_usage_methods.append(method)
+                if _AUTH_METHOD_RE.search(method) and method not in hash_auth_methods:
+                    hash_auth_methods.append(method)
+
+        protocols: list[str] = []
+        for name, pattern in (
+            ("fido2", r"\b(?:fido2|ctap2?|webauthn|authenticator)\b"),
+            ("javacard", r"\b(?:javacard|smartcard|applet)\b"),
+            ("otr", r"(?:otr4j|otrcrypto|off[- ]the[- ]record|authcontext)"),
+            ("jwe", r"\b(?:jwe|compact_serialization|protected_header)\b"),
+        ):
+            if re.search(pattern, whole, re.I):
+                protocols.append(name)
+
+        return {
+            "target_line": current.strip()[:240].lower(),
+            "target_method": self.enclosing_scope(file, line).lower(),
+            "hash_variable": variable,
+            "hash_usage_methods": hash_usage_methods,
+            "hash_auth_methods": hash_auth_methods,
+            "protocols": protocols,
+            "crypto_context": bool(re.search(
+                r"\b(?:ecpoint|ecprivatekey|ecpublickey|signature|keyagreement|"
+                r"keypair|ecdsa|ecdh|bignat|publickey|privatekey)\b",
+                whole,
+                re.I,
+            )),
+            "key_agreement_api": bool(re.search(
+                r"\bkeyagreement\s*\.\s*getinstance\b", whole, re.I)),
+            "signature_api": bool(re.search(
+                r"\b(?:signature\s*\.\s*getinstance|attester\s*\.\s*sign|"
+                r"getecsig|signedjwt|jwtbuilder)\b", whole, re.I)),
+            "credential_context": bool(re.search(
+                r"(?:credential|credkey|attester|signingkey)", whole, re.I)),
+        }
 
     def callers(self, symbol: str, limit: int = 5) -> list[str]:
         if not symbol:
@@ -1392,6 +1494,10 @@ def run_s0(
         raw_code=json.dumps(map_context, ensure_ascii=False)[:2000],
         source_tool="repo_map", supports=[], confidence=0.3,
     ))
+    # Protocol/usage context is verifier-only. Keep it out of the repo-map
+    # EvidenceUnit and prompt so legacy runs stay byte-for-byte reproducible.
+    usage_map_context = dict(map_context)
+    usage_map_context["protocol_usage"] = repo_map.protocol_usage_context(file_rel, line)
 
     gaps: list[EvidenceGap] = []
     seed = seed_fact(ticket)
@@ -1477,7 +1583,7 @@ def run_s0(
                         and not plan_required_gaps(fact, ticket)):
                     usage_decision = resolve_usage_evidence(
                         ticket, fact, usage_candidates, evidence,
-                        map_context=map_context,
+                        map_context=usage_map_context,
                         knowledge_evidence=knowledge_evidence,
                         recall_threshold=usage_recall_threshold,
                     )
@@ -1559,7 +1665,7 @@ def run_s0(
             if usage_resolver == "evidence_v2":
                 usage_decision = resolve_usage_evidence(
                     ticket, fact, usage_candidates, evidence,
-                    map_context=map_context,
+                    map_context=usage_map_context,
                     knowledge_evidence=knowledge_evidence,
                     recall_threshold=usage_recall_threshold,
                 )
@@ -1609,7 +1715,7 @@ def run_s0(
             usage_gap_count = 0
             for action in build_usage_followups(
                     ticket, evidence, usage_decision,
-                    map_context=map_context, max_gaps=max_usage_gaps):
+                    map_context=usage_map_context, max_gaps=max_usage_gaps):
                 followup = EvidenceGap.from_dict(action)
                 key = json.dumps({
                     "field": followup.field,
@@ -1832,7 +1938,7 @@ def run_s0(
                 and not _is_l4(ticket)):
             usage_decision = resolve_usage_evidence(
                 ticket, fact, usage_candidates, evidence,
-                map_context=map_context,
+                map_context=usage_map_context,
                 knowledge_evidence=knowledge_evidence,
                 recall_threshold=usage_recall_threshold,
             )

@@ -236,6 +236,7 @@ _TRANSPORT_PATTERNS = (
 _STORAGE_PATTERNS = (
     r"\b(?:fileoutputstream|files\s*\.\s*write|write_bytes|write_text)\b",
     r"\b(?:sqlite|jdbc|sharedpreferences|keychain|persistence|persist)\b",
+    r"\b(?:largeblobstore|persistentaeskey|persistentkey)\b",
     r"\b(?:insert|update)\b.{0,80}\b(?:blob|ciphertext|encrypted)\b",
 )
 
@@ -285,6 +286,20 @@ def _direct_usages_for_unit(
     text = _unit_text(unit, direct=True, ticket=ticket)
     if not text:
         return set()
+    unit_file = str(_get(unit, "file_path", "") or "")
+    ticket_file = str(_get(ticket, "file", "") or "") if ticket is not None else ""
+    same_file = bool(unit_file and ticket_file and unit_file == ticket_file)
+    protocol_usage = (
+        map_context.get("protocol_usage")
+        if isinstance(map_context, dict)
+        and isinstance(map_context.get("protocol_usage"), dict)
+        else {}
+    )
+    protocols = set(protocol_usage.get("protocols") or [])
+    target_context = "\n".join((
+        str(protocol_usage.get("target_line") or ""),
+        str(protocol_usage.get("target_method") or ""),
+    ))
 
     usages: set[str] = set()
     signature_primitive = primitive in SIGNATURE_PRIMITIVES or primitive == "HMAC"
@@ -292,12 +307,9 @@ def _direct_usages_for_unit(
     if not token_signing and "jwts" in text and "signwith" in text:
         token_signing = True
 
-    unit_file = str(_get(unit, "file_path", "") or "")
-    ticket_file = str(_get(ticket, "file", "") or "") if ticket is not None else ""
     context_text = ""
     if (signature_primitive
-            and unit_file
-            and unit_file == ticket_file
+            and same_file
             and isinstance(map_context, dict)):
         context_parts = []
         for key in ("imports", "classes"):
@@ -344,6 +356,42 @@ def _direct_usages_for_unit(
                 and re.search(r"\bhmac\b", text, re.I)):
             usages.add("Authentication_Signature")
 
+    # Protocol/method context for hash/applet authentication.  This only uses
+    # same-file method evidence collected by RepoMap; class names or repo names
+    # alone never enter this branch.
+    if (primitive in HASH_PRIMITIVES
+            and same_file
+            and protocol_usage.get("hash_auth_methods")
+            and (protocols or protocol_usage.get("crypto_context"))):
+        usages.add("Authentication_Signature")
+
+    # Explicit DH algorithm APIs are key-exchange evidence; generic
+    # KeyFactory.getInstance(jcaName) without a literal algorithm stays out.
+    if primitive == "DH" and re.search(
+            r"(?:(?:keyfactory|keypairgenerator|keyagreement)\s*\.\s*getinstance\s*\("
+            r"[^)]*[\"'][^\"']*dh[^\"']*[\"']|dhpublickeyspec|dhparameterspec)",
+            text, re.I):
+        usages.add("Key_Exchange")
+
+    # ECDH keypairs whose same-file context explicitly names a KeyAgreement
+    # API and an agreement key are direct key-exchange evidence.
+    if (primitive == "ECDH"
+            and same_file
+            and protocol_usage.get("key_agreement_api")
+            and re.search(r"key\s*agreement|keyagreement", target_context, re.I)):
+        usages.add("Key_Exchange")
+
+    # FIDO2/JavaCard credential keypairs are authentication keys when the
+    # same file contains an explicit signature API and credential context.
+    if (primitive in {"ECDSA", "RSA"}
+            and same_file
+            and protocol_usage.get("signature_api")
+            and protocol_usage.get("credential_context")
+            and re.search(r"(?:credential|credkey|ec\s*key\s*pair|attester|signing)",
+                         target_context, re.I)
+            and re.search(r"\b(?:keypair|keybuilder|buildkey)", target_context, re.I)):
+        usages.add("Authentication_Signature")
+
     key_exchange = (
         _matches(_KEY_EXCHANGE_PATTERNS, text)
         or _matches(_KEM_PATTERNS, text)
@@ -360,6 +408,14 @@ def _direct_usages_for_unit(
     encryption_primitive = primitive in (SYMMETRIC_PRIMITIVES - {"HMAC"})
     if encryption_primitive:
         if _matches(_TRANSPORT_PATTERNS, text):
+            usages.add("Data_In_Transit_Encryption")
+        if (same_file and "otr" in protocols
+                and re.search(r"\baes\b|\bcipher\b|\bencrypt\b|\bdecrypt\b", text, re.I)):
+            usages.add("Data_In_Transit_Encryption")
+        if (same_file and "jwe" in protocols
+                and re.search(r"\b(?:aesgcm|aes|cipher|encrypt|decrypt)\b", text, re.I)
+                and re.search(r"\b(?:compact_serialization|protected_header|ciphertext_tag|aad|jwe)\b",
+                              text, re.I)):
             usages.add("Data_In_Transit_Encryption")
         if (_matches(_CIPHER_OPERATION_PATTERNS, text)
                 and _matches(_STORAGE_PATTERNS, text)):
