@@ -1,0 +1,77 @@
+{
+  "tickets": 99,
+  "outcomes": {
+    "accepted": 63,
+    "abstain": 36
+  },
+  "usage_resolution": {
+    "evidence_v2_direct": 14,
+    "none": 13,
+    "test_rule": 57,
+    "evidence_v2_insufficient": 8,
+    "unknown": 7
+  },
+  "resolution_status": {
+    "resolved": 62,
+    "abstain": 36,
+    "manual_review": 1
+  },
+  "knowledge_counts": {
+    "0": 99
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_crypto_fix_v2.json",
+  "s0_agent_version": "w5.s0.v3",
+  "s0_system_prompt_sha256": "c5869c30c19b9b6db444487af30257a9e2d269304ebc81bbe55e245b9699ce6a",
+  "experience_hint_delivery": "system_checklist",
+  "usage_evidence_rules_version": "w5-usage-evidence-v3",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 22,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-crypto-fix-v2"
+  },
+  "knowledge_enabled": false,
+  "experience_assets": null,
+  "experience_assets_sha256": null,
+  "experience_assets_count": 0,
+  "experience_top_k": 3,
+  "experience_include_candidates": false,
+  "experience_asset_statuses": [
+    "kept",
+    "passed"
+  ],
+  "experience_counts": {
+    "0": 99
+  },
+  "experience_routes_applied": {},
+  "forced_diagnostic_tool": null,
+  "errors": [],
+  "elapsed_s": 777.31,
+  "out": "../results/m4_w5_rsi_27b_a0_batch1_2_usage_v3/rep2/results.jsonl",
+  "usage_audit_status": {
+    "resolved": 71,
+    "unknown": 13,
+    "insufficient": 15
+  }
+}
