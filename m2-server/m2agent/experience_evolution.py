@@ -1607,6 +1607,7 @@ def compile_trials(
     evaluated: list[dict[str, Any]] = []
     single_trials: list[dict[str, Any]] = []
     combined_trials: list[dict[str, Any]] = []
+    bundle_trials: list[dict[str, Any]] = []
     memory_entries: list[dict[str, Any]] = []
     for index, trial_spec in enumerate(trials):
         asset_ids = [str(item) for item in trial_spec.get("asset_ids") or []]
@@ -1633,6 +1634,12 @@ def compile_trials(
             if ineligible:
                 raise ValueError(
                     f"combined trial {trial_id} includes non-passed assets: {ineligible}")
+        elif mode == "bundle":
+            ineligible = [asset_id for asset_id in asset_ids
+                          if asset_by_id[asset_id].get("status") in {"rejected", "retired"}]
+            if ineligible:
+                raise ValueError(
+                    f"bundle trial {trial_id} includes rejected assets: {ineligible}")
         repeat_results: list[dict[str, Any]] = []
         if baseline_repeats is not None and len(baseline_repeats) != len(result_paths):
             raise ValueError(
@@ -1667,6 +1674,47 @@ def compile_trials(
         result["passed"] = bool(
             result["passed"] and result["gates"]["evidence_policy_clean"])
         evaluated.append(result)
+        if mode == "bundle":
+            bundle_trials.append(result)
+            if result["passed"]:
+                for asset_id in asset_ids:
+                    asset = asset_by_id[asset_id]
+                    asset["status"] = "kept"
+                    asset["validation"] = {
+                        **dict(asset.get("validation") or {}),
+                        "bundle_trial_passed": True,
+                        "bundle_trial_id": trial_id,
+                        "bundle_bs_delta": result["delta"].get("balanced_sufficiency"),
+                        "evidence_policy_clean": True,
+                    }
+                    asset_by_id[asset_id] = rehash_asset(asset)
+                    memory_entries.append(make_memory_entry(
+                        round_number=round_number, batch=through_batch,
+                        split=f"seen:{through_batch}", asset=asset,
+                        status="kept", change="promote_bundle",
+                        reason="passed bundle seen-batch trial",
+                        observed=result["delta"], trial_id=trial_id))
+            else:
+                for asset_id in asset_ids:
+                    asset = asset_by_id[asset_id]
+                    if asset.get("status") in {"candidate", "passed"}:
+                        asset["status"] = "rejected"
+                    validation = dict(asset.get("validation") or {})
+                    validation["bundle_trial_passed"] = False
+                    validation["bundle_trial_id"] = trial_id
+                    validation["evidence_policy_violations"] = list(
+                        (result.get("evidence_policy_violations") or {}).get(asset_id, []))
+                    validation["evidence_policy_clean"] = not validation["evidence_policy_violations"]
+                    asset["validation"] = validation
+                    asset_by_id[asset_id] = rehash_asset(asset)
+                    memory_entries.append(make_memory_entry(
+                        round_number=round_number, batch=through_batch,
+                        split=f"seen:{through_batch}", asset=asset,
+                        status="rejected", change="bundle_failed",
+                        reason="bundle seen-batch trial failed: "
+                               + ",".join(result["failed_gates"]),
+                        observed=result["delta"], trial_id=trial_id))
+            continue
         if mode == "combined":
             combined_trials.append(result)
             if result["passed"]:
@@ -1787,6 +1835,7 @@ def compile_trials(
             "trials": len(evaluated),
             "single_trials": len(single_trials),
             "combined_trials": len(combined_trials),
+            "bundle_trials": len(bundle_trials),
             "passed_single_trials": len(passed_items),
             "pareto_front": len(front_ids),
             "selected_single_assets": len(selected_ids),

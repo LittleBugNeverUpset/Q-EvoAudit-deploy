@@ -719,3 +719,80 @@ def test_compile_rejects_policy_violating_asset_even_when_numeric_gates_pass(tmp
     assert "evidence_policy_clean" in result["failed_gates"]
     assert compiled["assets"][0]["status"] == "rejected"
     assert compiled["assets"][0]["validation"]["evidence_policy_clean"] is False
+
+
+def test_compile_bundle_trial_promotes_candidate_pair_on_pass(tmp_path):
+    tickets = [
+        _ticket("T-2026-120001", "seed_alpha"),
+        _ticket("T-2026-120002", "seed_alpha"),
+    ]
+    labels = [_label("T-2026-120001"), _label("T-2026-120002")]
+    baseline = [
+        _row("T-2026-120001", resolved=False, usage="Unknown"),
+        _row("T-2026-120002", resolved=False, usage="Unknown"),
+    ]
+    hint = _trial_asset("Route-companion key-size hint")
+    route = _trial_asset("Key-size tool route")
+    asset_ids = [hint["asset_id"], route["asset_id"]]
+    trial_rows = [
+        _row("T-2026-120001", resolved=True, key_size=40, retrieved=asset_ids),
+        _row("T-2026-120002", resolved=True, key_size=40, retrieved=asset_ids),
+    ]
+    trial_path = tmp_path / "bundle.jsonl"
+    write_jsonl(trial_path, trial_rows)
+    compiled = compile_trials(
+        [hint, route],
+        [{"trial_id": "bundle", "mode": "bundle", "asset_ids": asset_ids,
+          "results": [str(trial_path)]}],
+        baseline_rows=baseline, tickets=tickets, labels=labels,
+        manifest=_manifest(), through_batch="batch1", min_triggered=2,
+    )
+    assert compiled["summary"]["bundle_trials"] == 1
+    assert {asset["status"] for asset in compiled["assets"]} == {"kept"}
+    assert all(asset["validation"]["bundle_trial_passed"] is True
+               for asset in compiled["assets"])
+    assert {entry["change"] for entry in compiled["memory_entries"]} == {
+        "promote_bundle"}
+
+
+def test_compile_bundle_trial_rejects_pair_when_crypto_accuracy_falls(tmp_path):
+    tickets = [
+        _ticket("T-2026-130001", "seed_alpha"),
+        _ticket("T-2026-130002", "seed_alpha"),
+        _ticket("T-2026-130003", "seed_alpha"),
+    ]
+    labels = [
+        _label("T-2026-130001", key_size=48),
+        _label("T-2026-130002", key_size=48),
+        _label("T-2026-130003", key_size=48),
+    ]
+    baseline = [
+        _row("T-2026-130001", resolved=True, key_size=48),
+        _row("T-2026-130002", resolved=False, usage="Unknown"),
+        _row("T-2026-130003", resolved=False, usage="Unknown"),
+    ]
+    hint = _trial_asset("Route-companion key-size hint")
+    route = _trial_asset("Key-size tool route")
+    asset_ids = [hint["asset_id"], route["asset_id"]]
+    trial_rows = [
+        _row("T-2026-130001", resolved=True, key_size=48, retrieved=asset_ids),
+        _row("T-2026-130002", resolved=True, key_size=48, retrieved=asset_ids),
+        _row("T-2026-130003", resolved=True, key_size=None, retrieved=asset_ids),
+    ]
+    trial_path = tmp_path / "bundle_regression.jsonl"
+    write_jsonl(trial_path, trial_rows)
+    manifest = _manifest()
+    manifest["scan_batches"]["batch1"]["tickets"] = 3
+    compiled = compile_trials(
+        [hint, route],
+        [{"trial_id": "bundle_regression", "mode": "bundle",
+          "asset_ids": asset_ids, "results": [str(trial_path)]}],
+        baseline_rows=baseline, tickets=tickets, labels=labels,
+        manifest=manifest, through_batch="batch1", min_triggered=2,
+    )
+    result = compiled["trials"][0]
+    assert result["passed"] is False
+    assert result["failed_gates"] == ["crypto_non_decrease"]
+    assert {asset["status"] for asset in compiled["assets"]} == {"rejected"}
+    assert {entry["change"] for entry in compiled["memory_entries"]} == {
+        "bundle_failed"}

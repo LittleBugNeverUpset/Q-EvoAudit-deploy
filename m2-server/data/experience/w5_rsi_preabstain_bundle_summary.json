@@ -1,0 +1,11 @@
+{
+  "version": "w5-rsi-preabstain-bundle-v1",
+  "bundle_file": "data/experience/w5_rsi_preabstain_bundle_candidates_27b_batch1.jsonl",
+  "bundle_sha256": "b60724a1a1cd06d468846b475510f14b25eb079ea8cd8aa0706c2ba0239bfdbf",
+  "trial_manifest": "data/experience/trials/batch1_preabstain_bundle_27b/trial_manifest.json",
+  "asset_ids": [
+    "exp_cbba771b402b",
+    "exp_5692986efc8f"
+  ],
+  "hint_policy_violations": []
+}

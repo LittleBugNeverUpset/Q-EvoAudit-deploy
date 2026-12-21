@@ -29,8 +29,11 @@ No RSI positive result exists yet. Do not treat the baseline or the historical
 B1 round 1 on batch1 produced 2 candidates and both were rejected. One had a
 +0.0312 BS pseudo-gain from assuming the default HS256 algorithm with zero tools
 and no explicit source evidence; the new evidence_policy_clean gate rejected it.
-The forced-tool diagnostic and formal pre_abstain candidate are complete. The
-next experiment is the revised command-and-key evidence trial exp_cbba771b402b.
+The forced-tool diagnostic, formal pre_abstain route, and grep revision are
+complete. Both formal pre-abstain candidates failed only crypto_non_decrease:
+the grep revision retrieved the literal `return "secret"` fixture, but the
+model still emitted key_size=null. The next experiment is the joint bundle trial
+for exp_cbba771b402b plus companion evidence_hint exp_5692986efc8f.
 
 ## Current artifacts
 
@@ -61,6 +64,11 @@ next experiment is the revised command-and-key evidence trial exp_cbba771b402b.
 | w5_experience_assets_preabstain_route_27b_batch1.jsonl | formal pre_abstain candidate compile: rejected by crypto_non_decrease |
 | w5_rsi_preabstain_grep_candidate_27b_batch1.jsonl | revised pre-abstain grep candidate exp_cbba771b402b |
 | trials/batch1_preabstain_grep_27b/ | prepared revised candidate trial manifest |
+| w5_experience_assets_preabstain_grep_27b_batch1.jsonl | grep revision compile: rejected by crypto_non_decrease |
+| w5_experience_memory_preabstain_grep_27b_batch1.jsonl | grep revision proposal and negative memory |
+| w5_rsi_preabstain_bundle_candidates_27b_batch1.jsonl | bundle candidates: grep route + literal key-size evidence_hint |
+| w5_rsi_preabstain_bundle_memory_27b_batch1.jsonl | bundle proposal memory |
+| trials/batch1_preabstain_bundle_27b/ | prepared bundle trial manifest and combined asset store |
 
 Candidate assets are not retrieved by default: S0 retrieves only kept/passed
 unless a trial explicitly sets EXPERIENCE_INCLUDE_CANDIDATES=1.
@@ -269,36 +277,47 @@ resolved 19→31, BS .75→.9375, joint 15→23, under 14→2, over 1→1, L4 FP
 It failed only crypto_non_decrease because 4 newly resolved tickets lacked
 key_size=48. The gate was not loosened.
 
-The revised candidate exp_cbba771b402b (parent exp_dd4c1b47612d) uses
-grep_repo with pattern def encode|def key|return " to retrieve both the
-encode default and the literal key definition; expected_support is
-[primitive, mode, key_size]. Run it on all 48 batch1 tickets:
+The revised candidate exp_cbba771b402b (parent exp_dd4c1b47612d) completed on
+all 48 batch1 tickets. It retained the pre_abstain gain (resolved 19→31,
+BS .75→.9375, joint 15→23) but still failed crypto_non_decrease
+(.7895→.7419): four newly resolved HMAC test tickets returned key_size=null even
+though grep evidence contained the six-byte literal `"secret"` (48 bits).
+
+The companion evidence_hint exp_5692986efc8f now forms a bundle with the grep
+route. It asks the model to derive key_size from an explicit string/bytes literal
+or fixture definition and to leave key_size null for dynamic or unseen keys.
+Both assets are retrieved together on all 20 matched batch1 tickets. Run the
+prepared bundle on all 48 batch1 tickets:
 
 ~~~bash
-TRIAL_DIR=data/experience/trials/batch1_preabstain_grep_27b \
-RUN_BASE=m4_w5_rsi_preabstain_grep_trials_batch1 \
-TICKETS=data/rsi_batches/batch1.jsonl \
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+RUN_BASE=m4_w5_rsi_preabstain_bundle_trials_batch1 \
+TICKETS=data/rsi_batches/batch1.jsonl \
 REPS=2 SEEDS=11,22 \
-bash scripts/run_rsi_trial_matrix.sh
+EXPERIENCE_ASSETS=data/experience/trials/batch1_preabstain_bundle_27b/assets/bundle.jsonl \
+EXPERIENCE_INCLUDE_CANDIDATES=1 \
+EXPERIENCE_TOP_K=3 \
+bash scripts/run_w5_phase1_candidate.sh
 ~~~
 
-Compile the returned trials against the same-run 27B A0 control:
+After the results are synced back, compile the bundle against the same-run 27B
+A0 control:
 
 ~~~bash
 python scripts/compile_experience_assets.py \
-  --candidates data/experience/w5_rsi_preabstain_grep_candidate_27b_batch1.jsonl \
-  --trial-manifest data/experience/trials/batch1_preabstain_grep_27b/trial_manifest.json \
+  --candidates data/experience/w5_rsi_preabstain_bundle_candidates_27b_batch1.jsonl \
+  --trial-manifest data/experience/trials/batch1_preabstain_bundle_27b/trial_manifest.json \
   --baseline-results \
     ../results/m4_w5_rsi_27b_a0_batch1/rep1/results.jsonl \
     ../results/m4_w5_rsi_27b_a0_batch1/rep2/results.jsonl \
   --tickets data/tickets_w4_dev.jsonl \
   --labels ../../data-module/annotations/pilot/w5_v1/adjudicated_real_w5_v1.jsonl \
   --through-batch batch1 \
-  --input-memory data/experience/w5_rsi_preabstain_grep_memory_27b_batch1.jsonl \
-  --out-assets data/experience/w5_experience_assets_preabstain_grep_27b_batch1.jsonl \
-  --out-memory data/experience/w5_experience_memory_preabstain_grep_27b_batch1.jsonl \
-  --out-report data/experience/w5_rsi_compile_preabstain_grep_27b_batch1.json
+  --input-memory data/experience/w5_rsi_preabstain_bundle_memory_27b_batch1.jsonl \
+  --out-assets data/experience/w5_experience_assets_preabstain_bundle_27b_batch1.jsonl \
+  --out-memory data/experience/w5_experience_memory_preabstain_bundle_27b_batch1.jsonl \
+  --out-report data/experience/w5_rsi_compile_preabstain_bundle_27b_batch1.json
 ~~~
 
 ## Optional external teacher B2/B3
