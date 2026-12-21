@@ -1,0 +1,49 @@
+{
+  "version": "w5-rsi-trial-manifest-v1",
+  "through_batch": "batch1",
+  "candidates": {
+    "path": "data/experience/w5_rsi_b1_candidates_27b_batch1.jsonl",
+    "sha256": "842ff887d12d3f325bf359fcf2172f82d124df7d4a789ac8a677461ddcfafc9f"
+  },
+  "required_env": {
+    "EXPERIENCE_INCLUDE_CANDIDATES": "1"
+  },
+  "trials": [
+    {
+      "trial_id": "single_exp_b5351dfa5355",
+      "mode": "single",
+      "asset_ids": [
+        "exp_b5351dfa5355"
+      ],
+      "asset_store": "data/experience/trials/batch1_b1_27b/assets/exp_b5351dfa5355.jsonl",
+      "asset_store_sha256": "e6f63fa66eb0becdee38f28f3956d21dc49a64272c720636f5f929829e0a0893",
+      "run_base": "m4_w5_rsi_b1_27b_trials_batch1/exp_b5351dfa5355",
+      "seeds": [
+        11,
+        22
+      ],
+      "results": [
+        "../results/m4_w5_rsi_b1_27b_trials_batch1/exp_b5351dfa5355/rep1/results.jsonl",
+        "../results/m4_w5_rsi_b1_27b_trials_batch1/exp_b5351dfa5355/rep2/results.jsonl"
+      ]
+    },
+    {
+      "trial_id": "single_exp_e24cb15466bc",
+      "mode": "single",
+      "asset_ids": [
+        "exp_e24cb15466bc"
+      ],
+      "asset_store": "data/experience/trials/batch1_b1_27b/assets/exp_e24cb15466bc.jsonl",
+      "asset_store_sha256": "6ce5b33bc9c56908aceb50f6367aa0bc62f7f2e6af98ce8d6cddf25185581899",
+      "run_base": "m4_w5_rsi_b1_27b_trials_batch1/exp_e24cb15466bc",
+      "seeds": [
+        11,
+        22
+      ],
+      "results": [
+        "../results/m4_w5_rsi_b1_27b_trials_batch1/exp_e24cb15466bc/rep1/results.jsonl",
+        "../results/m4_w5_rsi_b1_27b_trials_batch1/exp_e24cb15466bc/rep2/results.jsonl"
+      ]
+    }
+  ]
+}
