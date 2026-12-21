@@ -1,0 +1,31 @@
+{
+  "version": "w5-rsi-trial-manifest-v1",
+  "through_batch": "batch1",
+  "candidates": {
+    "path": "data/experience/w5_rsi_preabstain_route_candidate_27b_batch1.jsonl",
+    "sha256": "19d49a955ee0742624fff90950849bc7ed375e4a335530c045cb7bffb6d96272"
+  },
+  "required_env": {
+    "EXPERIENCE_INCLUDE_CANDIDATES": "1"
+  },
+  "trials": [
+    {
+      "trial_id": "single_exp_dd4c1b47612d",
+      "mode": "single",
+      "asset_ids": [
+        "exp_dd4c1b47612d"
+      ],
+      "asset_store": "data/experience/trials/batch1_preabstain_route_27b/assets/exp_dd4c1b47612d.jsonl",
+      "asset_store_sha256": "19d49a955ee0742624fff90950849bc7ed375e4a335530c045cb7bffb6d96272",
+      "run_base": "m4_w5_rsi_preabstain_route_trials_batch1/exp_dd4c1b47612d",
+      "seeds": [
+        11,
+        22
+      ],
+      "results": [
+        "../results/m4_w5_rsi_preabstain_route_trials_batch1/exp_dd4c1b47612d/rep1/results.jsonl",
+        "../results/m4_w5_rsi_preabstain_route_trials_batch1/exp_dd4c1b47612d/rep2/results.jsonl"
+      ]
+    }
+  ]
+}

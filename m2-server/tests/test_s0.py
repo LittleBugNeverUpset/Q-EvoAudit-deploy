@@ -117,6 +117,75 @@ def test_forced_diagnostic_trace_symbol_prepends_source_definition(tmp_path):
     assert "HS256" in unit.raw_code
 
 
+def test_pre_abstain_tool_route_runs_once_and_enables_resynthesis(tmp_path):
+    repo = tmp_path
+    (repo / "src").mkdir()
+    (repo / "src" / "call.py").write_text(
+        "def use():\n    return jwt.encode(claims, key)\n", encoding="utf-8")
+    (repo / "lib.py").write_text(
+        'def encode(claims, key, algorithm="HS256"):\n    return "token"\n',
+        encoding="utf-8")
+    ticket = {
+        "ticket_id": "T-2026-999997",
+        "repo_id": "demo",
+        "file": "src/call.py",
+        "line": 2,
+        "language": "python",
+        "difficulty": "L4_Hard_Negative",
+        "l4_subtype": "TEST_CODE",
+        "candidate": {
+            "primitive": "UNKNOWN", "call": "jwt.encode",
+            "unresolved_slots": ["algorithm"], "literal_params": {},
+        },
+    }
+    from m2agent.experience import make_asset, retrieve_assets, ticket_features
+
+    asset = make_asset(
+        asset_type="tool_route",
+        title="Trace encode definition before abstaining",
+        when={"language": "python", "call_family": "jwt.encode", "l4": True},
+        action={
+            "tool": "trace_symbol_def",
+            "when_gap": "primitive",
+            "expected_support": ["primitive", "mode"],
+            "allow_pre_abstain": True,
+            "args_template": {
+                "symbol": "{ticket.call_symbol}",
+                "from_file": "{ticket.file}",
+            },
+        },
+        status="kept",
+    )
+    hints = retrieve_assets([asset], ticket_features(ticket), top_k=1)
+    abstain = json.dumps({"resolution": "Abstain", "abstain_reason": "algorithm missing"})
+    final = json.dumps({
+        "fact": {"primitive": "HMAC", "mode": "HMAC-SHA256"},
+        "field_evidence": {"primitive": ["ev_2"], "mode": ["ev_2"]},
+        "gaps": [], "confidence": 0.9,
+    })
+    result = run_s0(
+        ticket, repo, DummyModel([abstain, final]),
+        max_rounds=3, max_tool_calls=2,
+        usage_resolver="evidence_v2", experience_hints=hints,
+    )
+    assert result.status == "accepted"
+    assert result.rounds == 2
+    assert result.tool_calls == 1
+    routes = result.experience_audit["routes_applied"]
+    assert routes == [{
+        "asset_id": asset["asset_id"],
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def",
+        "phase": "pre_abstain",
+        "round": 1,
+    }]
+    unit = result.evidence[-1]
+    assert unit.evidence_id == "ev_2"
+    assert unit.supports == ["primitive", "mode"]
+    assert unit.file_path == "lib.py"
+    assert "HS256" in unit.raw_code
+
+
 def test_s0_explicit_abstain_without_seed(tmp_path):
     repo = _repo(tmp_path)
     ticket = _ticket()

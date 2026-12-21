@@ -869,6 +869,29 @@ def _hint_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
 def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
     keys = list(cluster.get("failure_keys") or [])
     when = _cluster_when(cluster)
+    if any(key == "under_resolution:unspecified" for key in keys) and cluster.get("call_family"):
+        explicit_when = dict(when)
+        if cluster.get("primitive_hint") and "primitive_hint" not in explicit_when:
+            explicit_when["primitive_hint"] = cluster["primitive_hint"]
+        return {
+            "title": "Trace called symbol definition before abstaining",
+            "when": explicit_when,
+            "action": {
+                "tool": "trace_symbol_def",
+                "when_gap": "primitive",
+                "expected_support": ["primitive", "mode"],
+                "allow_pre_abstain": True,
+                "args_template": {
+                    "symbol": "{ticket.call_symbol}",
+                    "from_file": "{ticket.file}",
+                },
+            },
+            "tags": ["under_resolution", "tool_route", "pre_abstain"],
+            "rationale": (
+                "Complete tickets abstained without emitting any gap; trace the "
+                "called symbol definition before accepting the abstention."
+            ),
+        }
     if not when or cluster.get("l4"):
         return None
     if any(key.endswith(":usage") for key in keys):

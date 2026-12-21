@@ -29,8 +29,8 @@ No RSI positive result exists yet. Do not treat the baseline or the historical
 B1 round 1 on batch1 produced 2 candidates and both were rejected. One had a
 +0.0312 BS pseudo-gain from assuming the default HS256 algorithm with zero tools
 and no explicit source evidence; the new evidence_policy_clean gate rejected it.
-The next experiment is the forced-tool diagnostic on the 20 matched batch1
-tickets. B1 round 3 remains the next asset-proposal round after that diagnosis.
+The forced-tool diagnostic is complete. The next experiment is the formal
+pre_abstain tool_route trial for exp_dd4c1b47612d on full batch1.
 
 ## Current artifacts
 
@@ -55,6 +55,9 @@ tickets. B1 round 3 remains the next asset-proposal round after that diagnosis.
 | w5_experience_assets_27b_batch1_r2.jsonl | compiled B1 round 2 assets: 6/6 rejected |
 | w5_experience_memory_27b_batch1_r2.jsonl | B1 round 2 proposal + rejected memory |
 | w5_rsi_compile_27b_batch1_r2.json | B1 round 2 paired compile report |
+| w5_rsi_forced_tool_trace_jwt_batch1.json | forced-tool diagnostic subset comparison |
+| w5_rsi_preabstain_route_candidate_27b_batch1.jsonl | formal pre_abstain tool_route candidate |
+| trials/batch1_preabstain_route_27b/ | prepared formal candidate trial manifest |
 
 Candidate assets are not retrieved by default: S0 retrieves only kept/passed
 unless a trial explicitly sets EXPERIENCE_INCLUDE_CANDIDATES=1.
@@ -251,6 +254,41 @@ python scripts/evaluate_forced_tool_diagnostic.py \
   --seeds 11,22 --forced-tool trace_symbol_def \
   --out-json data/experience/w5_rsi_forced_tool_trace_jwt_batch1.json \
   --out-md ../../docs/analysis/w5-rsi-forced-tool-trace-jwt-batch1.md
+~~~
+
+Diagnostic result: both seeds gave BS .1842→.5000, joint 4→12, resolved 8→20,
+under-resolution 12→0, over-resolution 1→1, L4 FP 0, and 19/20 successful
+trace_symbol_def calls. The remaining 8 crypto errors are mainly missing
+key_size=48 evidence and one mode conflict.
+
+The formal candidate exp_dd4c1b47612d uses the new allow_pre_abstain tool_route
+semantics and is tested on all 48 batch1 tickets:
+
+~~~bash
+TRIAL_DIR=data/experience/trials/batch1_preabstain_route_27b \
+RUN_BASE=m4_w5_rsi_preabstain_route_trials_batch1 \
+TICKETS=data/rsi_batches/batch1.jsonl \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+REPS=2 SEEDS=11,22 \
+bash scripts/run_rsi_trial_matrix.sh
+~~~
+
+Compile the returned trials against the same-run 27B A0 control:
+
+~~~bash
+python scripts/compile_experience_assets.py \
+  --candidates data/experience/w5_rsi_preabstain_route_candidate_27b_batch1.jsonl \
+  --trial-manifest data/experience/trials/batch1_preabstain_route_27b/trial_manifest.json \
+  --baseline-results \
+    ../results/m4_w5_rsi_27b_a0_batch1/rep1/results.jsonl \
+    ../results/m4_w5_rsi_27b_a0_batch1/rep2/results.jsonl \
+  --tickets data/tickets_w4_dev.jsonl \
+  --labels ../../data-module/annotations/pilot/w5_v1/adjudicated_real_w5_v1.jsonl \
+  --through-batch batch1 \
+  --input-memory data/experience/w5_rsi_preabstain_route_memory_27b_batch1.jsonl \
+  --out-assets data/experience/w5_experience_assets_preabstain_route_27b_batch1.jsonl \
+  --out-memory data/experience/w5_experience_memory_preabstain_route_27b_batch1.jsonl \
+  --out-report data/experience/w5_rsi_compile_preabstain_route_27b_batch1.json
 ~~~
 
 ## Optional external teacher B2/B3

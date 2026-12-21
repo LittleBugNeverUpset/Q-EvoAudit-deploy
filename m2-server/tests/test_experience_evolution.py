@@ -505,6 +505,26 @@ def test_proposer_messages_compact_repeated_failure_cards():
     assert compact_chars < 18000
 
 
+def test_deterministic_proposer_emits_pre_abstain_tool_route():
+    cards = _synthetic_failure_cards()
+    assets = propose_deterministic(cards, min_support=2)
+    routes = [
+        asset for asset in assets
+        if asset["asset_type"] == "tool_route"
+        and asset["action"].get("allow_pre_abstain")
+    ]
+    assert len(routes) == 1
+    route = routes[0]
+    assert route["when"]["call_family"] == "jwt.encode"
+    assert route["when"]["primitive_hint"] == "unknown"
+    assert route["action"]["tool"] == "trace_symbol_def"
+    assert route["action"]["expected_support"] == ["primitive", "mode"]
+    assert route["action"]["args_template"] == {
+        "symbol": "{ticket.call_symbol}",
+        "from_file": "{ticket.file}",
+    }
+
+
 def test_proposer_cli_uses_compact_prompt_and_accepts_model_output(tmp_path, monkeypatch):
     script_path = Path(__file__).resolve().parents[1] / "scripts" / "propose_experience_assets.py"
     spec = importlib.util.spec_from_file_location("propose_experience_assets_test", script_path)

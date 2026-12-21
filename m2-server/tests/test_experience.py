@@ -153,6 +153,38 @@ def test_tool_route_requires_placeholders_for_files_and_known_gaps():
         })
 
 
+def test_tool_route_supports_pre_abstain_and_call_symbol_placeholder():
+    ticket = _ticket()
+    asset = _route_asset(
+        when={"language": "python", "call_family": "jwt.encode", "l4": True},
+        action={
+            "tool": "trace_symbol_def",
+            "when_gap": "primitive",
+            "expected_support": ["primitive", "mode"],
+            "allow_pre_abstain": True,
+            "args_template": {
+                "symbol": "{ticket.call_symbol}",
+                "from_file": "{ticket.file}",
+            },
+        },
+    )
+    gap = EvidenceGap(field="primitive", gap_type="pre_abstain_route",
+                      tool=None, args={})
+    args = compile_tool_route(ticket, gap, asset)
+    assert args == {"symbol": "encode", "from_file": "src/private_module.py"}
+    applied = apply_experience_tool_routes([gap], [asset], ticket)
+    assert applied[0]["tool"] == "trace_symbol_def"
+    assert gap.supports == ["primitive", "mode"]
+    with pytest.raises(ValueError):
+        _route_asset(action={
+            "tool": "trace_symbol_def",
+            "when_gap": "primitive",
+            "expected_support": ["primitive"],
+            "allow_pre_abstain": "yes",
+            "args_template": {"symbol": "{ticket.call_symbol}"},
+        })
+
+
 def test_tool_route_compiles_placeholders_and_only_fills_missing_tool_by_default():
     ticket = _ticket()
     ticket["candidate"]["call"] = "rsa.newkeys"

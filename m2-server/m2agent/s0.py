@@ -283,6 +283,7 @@ class EvidenceGap:
     why: str = ""
     tool: Optional[str] = None
     args: dict[str, Any] = field(default_factory=dict)
+    supports: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "EvidenceGap":
@@ -1358,6 +1359,11 @@ def _modulus_bits(text: str) -> Optional[int]:
 def _make_unit(evidence_id: str, gap: EvidenceGap, observation: str, ticket: Any, source_tool: str) -> EvidenceUnit:
     file, start, end = _scope_file_line(gap.args, ticket)
     first = next((ln.strip() for ln in observation.splitlines() if ln.strip()), "(no output)")
+    if gap.tool == "trace_symbol_def":
+        match = re.match(r"^([^:\n]+):(\d+):", observation)
+        if match:
+            file = match.group(1)
+            start = end = int(match.group(2))
     if gap.tool == "trace_symbol_def" and gap.field == "key_size":
         bits = _modulus_bits(observation)
         if bits:
@@ -1371,7 +1377,7 @@ def _make_unit(evidence_id: str, gap: EvidenceGap, observation: str, ticket: Any
         end_line=end,
         raw_code=observation[:6000],
         source_tool=source_tool,
-        supports=[gap.field] if gap.field else [],
+        supports=list(gap.supports) if gap.supports else ([gap.field] if gap.field else []),
         confidence=0.6,
     )
 
@@ -1625,6 +1631,69 @@ def run_s0(
             diagnostic_audit["executed"] = True
             diagnostic_audit["evidence_id"] = unit.evidence_id
 
+    pre_abstain_attempted = False
+
+    def _try_pre_abstain_route(round_number: int) -> bool:
+        """Use one explicitly enabled tool route before accepting an early abstain."""
+        nonlocal pre_abstain_attempted
+        if (pre_abstain_attempted or not experience_hints or box.calls
+                or round_number >= max_rounds):
+            return False
+        allowed_gap_fields = set(CRYPTO_FIELDS) | {"usage"}
+        for hint in experience_hints:
+            action = hint.get("action") or {}
+            if (hint.get("asset_type") != "tool_route"
+                    or not action.get("allow_pre_abstain")):
+                continue
+            when_gap = action.get("when_gap")
+            gap_field = (when_gap[0] if isinstance(when_gap, list) and when_gap
+                         else when_gap)
+            if gap_field not in allowed_gap_fields:
+                continue
+            route_gap = EvidenceGap(
+                field=str(gap_field),
+                gap_type="pre_abstain_route",
+                why="pre-abstain evidence acquisition",
+                tool=None,
+                args={},
+            )
+            applied = apply_experience_tool_routes(
+                [route_gap], [hint], ticket_dict, only_missing=True)
+            if not applied or route_gap.tool not in ALLOWED_TOOLS:
+                continue
+            pre_abstain_attempted = True
+            key = json.dumps({
+                "field": route_gap.field,
+                "tool": route_gap.tool,
+                "args": route_gap.args,
+            }, sort_keys=True)
+            if key in attempted:
+                return False
+            attempted.add(key)
+            try:
+                observation = box.call(route_gap.tool, route_gap.args)
+            except (BudgetExceeded, ToolError) as exc:
+                observation = f"ERROR: {exc}"
+            if (not observation or observation.startswith("ERROR:")
+                    or observation.strip() in _NO_RESULT):
+                return False
+            evidence_id = f"ev_{len(evidence)}"
+            unit = _make_unit(
+                evidence_id, route_gap, observation, ticket, route_gap.tool)
+            identity = (
+                unit.source_tool, unit.file_path, unit.start_line, unit.summary)
+            if identity in seen_units:
+                return False
+            seen_units.add(identity)
+            evidence.append(unit)
+            experience_audit["routes_applied"].append({
+                **applied[0],
+                "phase": "pre_abstain",
+                "round": round_number,
+            })
+            return True
+        return False
+
     def _result(status: str, reason: Optional[str] = None) -> S0Result:
         knowledge_audit = {
             "n_hits": len(knowledge_evidence),
@@ -1661,6 +1730,12 @@ def run_s0(
             return _result("abstain", "synthesis returned invalid JSON")
 
         if payload.get("resolution") in {"Abstain", "Failed_Evidence"}:
+            if _try_pre_abstain_route(rounds):
+                feedback = [
+                    "A pre-abstain tool route retrieved evidence; "
+                    "re-synthesize from the new evidence before abstaining."
+                ]
+                continue
             # One challenge: if the locator gives a seed and a targeted task is
             # possible, do not accept a premature abstain; try the gaps first.
             if rounds == 1 and seed:

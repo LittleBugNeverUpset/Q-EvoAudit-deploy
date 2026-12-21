@@ -47,7 +47,7 @@ ALLOWED_TOOL_ARG_KEYS = {
 }
 PLACEHOLDERS = {
     "{ticket.file}", "{ticket.line}", "{ticket.call}",
-    "{ticket.language}", "{gap.field}",
+    "{ticket.call_symbol}", "{ticket.language}", "{gap.field}",
 }
 
 _REPO_ID_RE = re.compile(
@@ -414,6 +414,7 @@ def _validate_action(asset_type: str, action: Any) -> list[str]:
     elif asset_type == "tool_route":
         allowed_keys = {
             "tool", "when_gap", "args_template", "expected_support",
+            "allow_pre_abstain",
         }
         for key in action:
             if key not in allowed_keys:
@@ -429,6 +430,9 @@ def _validate_action(asset_type: str, action: Any) -> list[str]:
         supports = action.get("expected_support", [])
         if not isinstance(supports, list) or any(s not in ALLOWED_SUPPORTS for s in supports):
             errors.append(f"expected_support must use {sorted(ALLOWED_SUPPORTS)}")
+        if "allow_pre_abstain" in action and not isinstance(
+                action.get("allow_pre_abstain"), bool):
+            errors.append("allow_pre_abstain must be boolean")
     else:
         errors.append(f"unsupported asset_type:{asset_type}")
     return errors
@@ -758,6 +762,7 @@ def render_experience_hints(retrieved: Iterable[dict[str, Any]]) -> list[dict[st
                 "tool": action.get("tool"),
                 "when_gap": action.get("when_gap"),
                 "expected_support": list(action.get("expected_support") or []),
+                "allow_pre_abstain": bool(action.get("allow_pre_abstain", False)),
                 "args_template": action.get("args_template") or {},
             }
         else:
@@ -806,6 +811,8 @@ def compile_tool_route(ticket: dict[str, Any], gap: Any,
         raise ValueError(f"unsupported gap field:{gap_field}")
     raw_ticket = ticket if isinstance(ticket, dict) else {}
     call = str((raw_ticket.get("candidate") or {}).get("call") or "")
+    call_parts = re.findall(r"[A-Za-z_][A-Za-z0-9_]*", call)
+    call_symbol = call_parts[-1] if call_parts else ""
     try:
         line_no = int(raw_ticket.get("line") or 1)
     except (TypeError, ValueError):
@@ -814,6 +821,7 @@ def compile_tool_route(ticket: dict[str, Any], gap: Any,
         "{ticket.file}": str(raw_ticket.get("file") or ""),
         "{ticket.line}": str(max(1, line_no)),
         "{ticket.call}": call,
+        "{ticket.call_symbol}": call_symbol,
         "{ticket.language}": str(raw_ticket.get("language") or ""),
         "{gap.field}": gap_field,
     }
@@ -907,9 +915,11 @@ def apply_experience_tool_routes(gaps: list[Any],
             if isinstance(gap, dict):
                 gap["tool"] = str(action.get("tool"))
                 gap["args"] = args
+                gap["supports"] = list(action.get("expected_support") or [])
             else:
                 gap.tool = str(action.get("tool"))
                 gap.args = args
+                gap.supports = list(action.get("expected_support") or [])
             applied.append({
                 "asset_id": hint.get("asset_id"),
                 "gap_field": field,

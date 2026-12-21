@@ -1,0 +1,72 @@
+{
+  "version": "w5-rsi-preabstain-route-candidate-v1",
+  "candidate_file": "data/experience/w5_rsi_preabstain_route_candidate_27b_batch1.jsonl",
+  "candidate_sha256": "19d49a955ee0742624fff90950849bc7ed375e4a335530c045cb7bffb6d96272",
+  "asset_id": "exp_dd4c1b47612d",
+  "asset_sha256": "333a8835aca045c33005de15d31c74e5e75d732ff6f54ce74a0df4ed52fb8fd8",
+  "source_cards": {
+    "path": "data/experience/w5_rsi_failure_cards_27b_batch1.jsonl",
+    "sha256": "7c6e4dc504207866db4e1702b2e3eea0f19846f8657302ecf07d7e68fd872521",
+    "count": 18
+  },
+  "policy_violations": [],
+  "basis": "forced-tool diagnostic on 20 batch1 matched tickets: forced trace_symbol_def(\"encode\") improved joint 4->12 and BS .1842->.5000",
+  "asset": {
+    "asset_id": "exp_dd4c1b47612d",
+    "version": 1,
+    "generation": 1,
+    "parent_id": null,
+    "asset_type": "tool_route",
+    "title": "Trace called symbol definition before abstaining",
+    "when": {
+      "language": "python",
+      "call_family": "jwt.encode",
+      "l4": true,
+      "primitive_hint": "unknown"
+    },
+    "action": {
+      "tool": "trace_symbol_def",
+      "when_gap": "primitive",
+      "expected_support": [
+        "primitive",
+        "mode"
+      ],
+      "allow_pre_abstain": true,
+      "args_template": {
+        "symbol": "{ticket.call_symbol}",
+        "from_file": "{ticket.file}"
+      }
+    },
+    "tags": [
+      "under_resolution",
+      "tool_route",
+      "pre_abstain"
+    ],
+    "rationale": "Complete tickets abstained without emitting any gap; trace the called symbol definition before accepting the abstention.",
+    "provenance": {
+      "proposer": "deterministic_v1",
+      "failure_cluster_id": "fcl_8bef3dd14ecd",
+      "source_card_ids": [
+        "fc_1777bcb4d886",
+        "fc_21d32295332b",
+        "fc_2604490ccaa2",
+        "fc_4b23af7d2cd8",
+        "fc_547291aaf941",
+        "fc_7d1e65da12aa",
+        "fc_91a55464efc9",
+        "fc_93eec64af4fb",
+        "fc_bbaad9ae6c36",
+        "fc_e3208663701d",
+        "fc_efd20e757261"
+      ],
+      "support": 11,
+      "batches": [
+        "batch1"
+      ],
+      "diagnostic_basis": "forced_tool_trace_jwt_batch1"
+    },
+    "validation": {},
+    "status": "candidate",
+    "sha256": "333a8835aca045c33005de15d31c74e5e75d732ff6f54ce74a0df4ed52fb8fd8"
+  }
+}
