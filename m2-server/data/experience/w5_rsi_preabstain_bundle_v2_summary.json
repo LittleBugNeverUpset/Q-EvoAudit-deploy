@@ -1,0 +1,13 @@
+{
+  "version": "w5-rsi-preabstain-bundle-v2",
+  "bundle_file": "data/experience/w5_rsi_preabstain_bundle_v2_candidates_27b_batch1.jsonl",
+  "bundle_sha256": "e6da9f438672fbaa755f34f3a4970b35668d37ca913137bfd255990592723b5a",
+  "trial_manifest": "data/experience/trials/batch1_preabstain_bundle_systemhint_v2_27b/trial_manifest.json",
+  "asset_ids": [
+    "exp_cbba771b402b",
+    "exp_631bdbf87f5a"
+  ],
+  "hint_policy_violations": [],
+  "retrieval_hits": 20,
+  "joint_retrieval_hits": 20
+}

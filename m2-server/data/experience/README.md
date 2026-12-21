@@ -35,8 +35,13 @@ the grep revision retrieved the literal `return "secret"` fixture, but the
 model still emitted key_size=null. The user-message bundle trial also failed
 only crypto_non_decrease and dropped mode on one ticket. S0 v3 now injects
 retrieved evidence_hints as a system-level checklist only when assets are
-present (the no-asset A0 prompt is byte-identical). The next experiment is the
-systemhint bundle trial with the same two assets.
+present (the no-asset A0 prompt is byte-identical). The first systemhint run
+made the model fill key_size, but it counted quotes (64 instead of 48). It also
+exposed a label-policy drift: W5-dev-v1 left 12 of 19 same-file key() fixture
+HMAC tickets at null although annotation guide v0.13 section 6.12 requires 48.
+W5-dev-v1 is preserved; W5-dev-v2 corrects only those 12 labels. The next
+experiment is the systemhint v2 bundle trial with revised hint
+exp_631bdbf87f5a and W5-dev-v2 labels.
 
 ## Current artifacts
 
@@ -75,6 +80,11 @@ systemhint bundle trial with the same two assets.
 | w5_experience_assets_preabstain_bundle_27b_batch1.jsonl | user-message bundle compile: both assets rejected by crypto_non_decrease |
 | w5_experience_memory_preabstain_bundle_27b_batch1.jsonl | user-message bundle proposal and negative memory |
 | trials/batch1_preabstain_bundle_systemhint_27b/ | S0 v3 systemhint trial manifest and combined asset store |
+| w5_experience_assets_preabstain_bundle_systemhint_27b_batch1.jsonl | systemhint v1 compile: rejected because key_size was counted as 64 |
+| w5_rsi_compile_preabstain_bundle_systemhint_w5v2_27b_batch1.json | systemhint v1 rescored with corrected W5-dev-v2 labels |
+| w5_rsi_preabstain_bundle_v2_candidates_27b_batch1.jsonl | bundle v2: grep route + revised hint exp_631bdbf87f5a |
+| w5_rsi_preabstain_bundle_v2_memory_27b_batch1.jsonl | bundle v2 proposal memory |
+| trials/batch1_preabstain_bundle_systemhint_v2_27b/ | prepared systemhint v2 trial manifest and combined asset store |
 
 Candidate assets are not retrieved by default: S0 retrieves only kept/passed
 unless a trial explicitly sets EXPERIENCE_INCLUDE_CANDIDATES=1.
@@ -298,37 +308,40 @@ rejected because crypto_accuracy stayed .7419 and one mode regressed to null.
 
 S0 v3 now injects the same two assets as a system-level evidence-handling
 checklist only when assets are present. Run the systemhint bundle on all 48
-batch1 tickets:
+batch1 tickets. The first systemhint run completed and was rejected: the model
+filled key_size=64 by counting quote delimiters instead of 48. The revised hint
+exp_631bdbf87f5a explicitly excludes quotes and binds the literal to a same-file
+fixture. Run the systemhint v2 bundle on all 48 batch1 tickets:
 
 ~~~bash
 CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-RUN_BASE=m4_w5_rsi_preabstain_bundle_systemhint_trials_batch1 \
+RUN_BASE=m4_w5_rsi_preabstain_bundle_systemhint_v2_trials_batch1 \
 TICKETS=data/rsi_batches/batch1.jsonl \
 REPS=2 SEEDS=11,22 \
-EXPERIENCE_ASSETS=data/experience/trials/batch1_preabstain_bundle_systemhint_27b/assets/bundle.jsonl \
+EXPERIENCE_ASSETS=data/experience/trials/batch1_preabstain_bundle_systemhint_v2_27b/assets/bundle.jsonl \
 EXPERIENCE_INCLUDE_CANDIDATES=1 \
 EXPERIENCE_TOP_K=3 \
 bash scripts/run_w5_phase1_candidate.sh
 ~~~
 
-After the results are synced back, compile the systemhint bundle against the
-existing 27B A0 control:
+After the results are synced back, compile the systemhint v2 bundle against the
+existing 27B A0 control using the corrected W5-dev-v2 labels:
 
 ~~~bash
 python scripts/compile_experience_assets.py \
-  --candidates data/experience/w5_rsi_preabstain_bundle_candidates_27b_batch1.jsonl \
-  --trial-manifest data/experience/trials/batch1_preabstain_bundle_systemhint_27b/trial_manifest.json \
+  --candidates data/experience/w5_rsi_preabstain_bundle_v2_candidates_27b_batch1.jsonl \
+  --trial-manifest data/experience/trials/batch1_preabstain_bundle_systemhint_v2_27b/trial_manifest.json \
   --baseline-results \
     ../results/m4_w5_rsi_27b_a0_batch1/rep1/results.jsonl \
     ../results/m4_w5_rsi_27b_a0_batch1/rep2/results.jsonl \
   --tickets data/tickets_w4_dev.jsonl \
-  --labels ../../data-module/annotations/pilot/w5_v1/adjudicated_real_w5_v1.jsonl \
+  --labels ../../data-module/annotations/pilot/w5_v2/adjudicated_real_w5_v2.jsonl \
   --through-batch batch1 \
-  --input-memory data/experience/w5_rsi_preabstain_bundle_memory_27b_batch1.jsonl \
-  --out-assets data/experience/w5_experience_assets_preabstain_bundle_systemhint_27b_batch1.jsonl \
-  --out-memory data/experience/w5_experience_memory_preabstain_bundle_systemhint_27b_batch1.jsonl \
-  --out-report data/experience/w5_rsi_compile_preabstain_bundle_systemhint_27b_batch1.json
+  --input-memory data/experience/w5_rsi_preabstain_bundle_v2_memory_27b_batch1.jsonl \
+  --out-assets data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
+  --out-memory data/experience/w5_experience_memory_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
+  --out-report data/experience/w5_rsi_compile_preabstain_bundle_systemhint_v2_27b_batch1.json
 ~~~
 
 ## Optional external teacher B2/B3
