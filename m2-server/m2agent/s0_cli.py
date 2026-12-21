@@ -33,6 +33,7 @@ from .s0 import (
     run_s0,
     RepoMap,
 )
+from .usage_evidence import USAGE_EVIDENCE_RULES_VERSION
 
 
 def _load(path: Path) -> list[dict]:
@@ -350,6 +351,7 @@ def main(argv: list[str] | None = None) -> int:
                "s0_system_prompt_sha256": hashlib.sha256(
                    S0_SYSTEM_PROMPT.encode("utf-8")).hexdigest(),
                "experience_hint_delivery": S0_EXPERIENCE_HINT_DELIVERY,
+               "usage_evidence_rules_version": USAGE_EVIDENCE_RULES_VERSION,
                "num_ctx": args.num_ctx,
                "max_tokens": args.max_tokens,
                "seed": args.seed,

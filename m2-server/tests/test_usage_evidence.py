@@ -1,4 +1,5 @@
 from m2agent.usage_evidence import (
+    USAGE_EVIDENCE_RULES_VERSION,
     build_usage_followups,
     resolve_usage_evidence,
 )
@@ -23,8 +24,8 @@ def _ticket(file="src/A.java", call="Signature.getInstance"):
 
 
 def _unit(eid, raw, *, tool="preview", kind="local", summary="", file="src/A.java",
-          start=1, end=30):
-    return {
+          start=1, end=30, focus_line=None):
+    unit = {
         "evidence_id": eid,
         "kind": kind,
         "summary": summary,
@@ -36,6 +37,9 @@ def _unit(eid, raw, *, tool="preview", kind="local", summary="", file="src/A.jav
         "supports": [],
         "confidence": 0.8,
     }
+    if focus_line is not None:
+        unit["focus_line"] = focus_line
+    return unit
 
 
 def test_unique_direct_evidence_resolves_usage():
@@ -57,6 +61,7 @@ def test_unique_direct_evidence_resolves_usage():
     assert decision.resolution.manual_review is False
     assert decision.resolution.evidence_ids == ["ev_0"]
     assert decision.direct_support == {"Authentication_Signature": ["ev_0"]}
+    assert decision.to_audit()["rules_version"] == USAGE_EVIDENCE_RULES_VERSION
 
 
 def test_preview_direct_evidence_is_focused_near_ticket_line():
@@ -778,3 +783,75 @@ def test_otr_and_jwe_aes_have_direct_transit_evidence():
                file="src/crypto.py")],
     )
     assert generic.status != "resolved"
+
+
+def test_same_file_signature_class_evidence_is_direct_for_rsa_keygen():
+    raw = """
+class BaseRSASigAlg(BaseSignatureAlg):
+    \"\"\"Base class for RSA based signature algorithms.\"\"\"
+    min_key_size: int = 2048
+
+    @classmethod
+    def with_random_key(cls):
+        return cls(rsa.generate_private_key(65537, key_size=cls.min_key_size))
+
+    def sign(self, data: bytes) -> bytes:
+        return b""
+"""
+    ticket = _ticket(file="src/rsa.py", call="rsa.generate_private_key")
+    decision = resolve_usage_evidence(
+        ticket,
+        {"primitive": "RSA"},
+        [
+            UsageCandidate("Token_Signing", ["ev_0"], 0.95),
+            UsageCandidate("Authentication_Signature", ["ev_0"], 0.6),
+        ],
+        [_unit("ev_0", raw, tool="inspect_code_window", file="src/rsa.py",
+               start=1, end=20, focus_line=7)],
+    )
+    assert decision.status == "resolved"
+    assert decision.value == "Authentication_Signature"
+    assert decision.direct_support == {"Authentication_Signature": ["ev_0"]}
+
+
+def test_same_file_rsa_key_wrapping_class_is_direct_key_exchange():
+    raw = """
+class BaseRsaKeyWrap(BaseKeyManagementAlg):
+    \"\"\"Base class for RSA Key Wrapping algorithms.\"\"\"
+    def wrap_key(self, plainkey: bytes) -> bytes:
+        return plainkey
+"""
+    ticket = _ticket(file="src/rsa_keymgmt.py", call="rsa.generate_private_key")
+    decision = resolve_usage_evidence(
+        ticket,
+        {"primitive": "RSA"},
+        [
+            UsageCandidate("Data_In_Transit_Encryption", ["ev_0"], 0.85),
+            UsageCandidate("Key_Exchange", ["ev_0"], 0.6),
+        ],
+        [_unit("ev_0", raw, tool="inspect_code_window",
+               file="src/rsa_keymgmt.py", start=1, end=20, focus_line=4)],
+    )
+    assert decision.status == "resolved"
+    assert decision.value == "Key_Exchange"
+    assert decision.direct_support == {"Key_Exchange": ["ev_0"]}
+
+
+def test_generic_rsa_jwk_generation_stays_unresolved():
+    raw = """
+class RSAJwk:
+    @classmethod
+    def generate(cls, key_size: int = 4096):
+        private_key = rsa.generate_private_key(65537, key_size=key_size)
+        return cls.private(n=private_key)
+"""
+    ticket = _ticket(file="src/jwk_rsa.py", call="rsa.generate_private_key")
+    decision = resolve_usage_evidence(
+        ticket,
+        {"primitive": "RSA"},
+        [UsageCandidate("Key_Exchange", ["ev_0"], 0.8)],
+        [_unit("ev_0", raw, tool="inspect_code_window", file="src/jwk_rsa.py",
+               start=1, end=20, focus_line=4)],
+    )
+    assert decision.status != "resolved"
+    assert decision.value is None

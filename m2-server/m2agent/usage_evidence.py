@@ -32,6 +32,7 @@ from .usage_policy import (
 
 DEFAULT_RECALL_THRESHOLD = 0.10
 USAGE_STATUSES = {"resolved", "ambiguous", "insufficient"}
+USAGE_EVIDENCE_RULES_VERSION = "w5-usage-evidence-v3"
 
 
 @dataclass
@@ -57,6 +58,7 @@ class UsageEvidenceDecision:
     def to_audit(self) -> dict[str, Any]:
         return {
             "mode": "evidence_v2",
+            "rules_version": USAGE_EVIDENCE_RULES_VERSION,
             "status": self.status,
             "value": self.value,
             "recall_threshold": self.recall_threshold,
@@ -286,6 +288,7 @@ def _direct_usages_for_unit(
     text = _unit_text(unit, direct=True, ticket=ticket)
     if not text:
         return set()
+    full_text = _unit_text(unit, direct=False)
     unit_file = str(_get(unit, "file_path", "") or "")
     ticket_file = str(_get(ticket, "file", "") or "") if ticket is not None else ""
     same_file = bool(unit_file and ticket_file and unit_file == ticket_file)
@@ -303,6 +306,25 @@ def _direct_usages_for_unit(
 
     usages: set[str] = set()
     signature_primitive = primitive in SIGNATURE_PRIMITIVES or primitive == "HMAC"
+
+    # Key-generation sites often have no downstream sign/encrypt call in the
+    # immediate window.  Accept the same-file class declaration/docstring plus
+    # its own method as direct evidence, while keeping generic keygen classes
+    # (for example generic RSA JWK generation) unresolved.
+    if (same_file and primitive in SIGNATURE_PRIMITIVES
+            and re.search(
+                r"\b(?:signature\s+algorithms?|signaturealg|basesignaturealg)\b",
+                full_text, re.I)
+            and re.search(
+                r"\bdef\s+(?:sign|verify)\s*\(|\b(?:sign|verify)\s*\(",
+                full_text, re.I)):
+        usages.add("Authentication_Signature")
+    if (same_file and primitive == "RSA"
+            and re.search(
+                r"\b(?:rsa\s+key\s+wrapping|key\s+wrapping|basekeymanagementalg|wrap_key)\b",
+                full_text, re.I)
+            and re.search(r"\b(?:def\s+)?wrap_key\s*\(", full_text, re.I)):
+        usages.add("Key_Exchange")
     token_signing = _matches(_TOKEN_SIGNING_PATTERNS, text)
     if not token_signing and "jwts" in text and "signwith" in text:
         token_signing = True

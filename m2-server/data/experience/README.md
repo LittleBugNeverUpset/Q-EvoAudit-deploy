@@ -54,8 +54,13 @@ changed any fact/status, and each only removed one tool call. The active store
 remains A5_batch1. The proposer output shape was fixed to show distinct
 evidence_hint and tool_route schemas. Round 2 then produced a valid executable
 tool_route `exp_8b516f01eb41` (usage gap -> inspect_code_window radius 50) and
-a near-duplicate hint that was locally rejected. Next is the route-only
-incremental trial for `exp_8b516f01eb41`.
+a near-duplicate hint that was locally rejected. The route-only trial then
+executed on all 3 RSA tickets but changed no fact/status (tools increased), so
+it was rejected. Root cause was `evidence_v2` not treating same-file class
+declarations/docstrings plus `def sign`/`wrap_key` as direct evidence; `w5-usage-evidence-v3`
+now handles those classes, while generic RSAJwk generation stays Unknown.
+Because the verifier changed, old A0/A5_batch1 v2 results are historical; next
+rerun batch1_2 A0 and A5_batch1 under usage_v3.
 
 ## Current artifacts
 
@@ -116,6 +121,9 @@ incremental trial for `exp_8b516f01eb41`.
 | w5_rsi_a5_batch2_r2_candidates_27b_batch1_2.jsonl | round 2 proposer output (2 valid candidates) |
 | w5_rsi_a5_batch2_r2_local_review_memory_27b_batch1_2.jsonl | local review rejection of duplicate hint |
 | trials/batch1_2_a5_batch2_r2_incremental/ | route-only incremental trial (A5_batch1 + exp_8b516f01eb41) |
+| w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile: route rejected, 2 kept base assets |
+| w5_experience_memory_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile memory with route rejection |
+| w5_rsi_compile_a5_batch2_r2_27b_batch1_2.json | route-only incremental compile report |
 
 Candidate assets are not retrieved by default: S0 retrieves only kept/passed
 unless a trial explicitly sets EXPERIENCE_INCLUDE_CANDIDATES=1.
@@ -450,35 +458,29 @@ to provide separate evidence_hint and tool_route action schemas. Round 2 ran
 and produced the executable route `exp_8b516f01eb41`; its near-duplicate hint
 `exp_81e59e50faf3` is locally recorded as rejected and not trialed again.
 
-Run the route-only incremental trial (99 tickets, two seeds):
+The route-only trial was run and compiled (route rejected; active store remains
+A5_batch1). Because `w5-usage-evidence-v3` changed the verifier, rerun the
+same-code A0 and A5_batch1 controls on batch1_2 (two seeds each) before any new
+comparison:
 
 ~~~bash
-TRIAL_DIR=data/experience/trials/batch1_2_a5_batch2_r2_incremental \
-RUN_BASE=m4_w5_rsi_a5_batch2_r2_incremental_27b_batch1_2 \
-TICKETS=data/rsi_batches/batch1_2.jsonl \
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+RUN_BASE=m4_w5_rsi_27b_a0_batch1_2_usage_v3 \
+TICKETS=data/rsi_batches/batch1_2.jsonl \
 REPS=2 SEEDS=11,22 \
-EXPERIENCE_TOP_K=3 \
-bash scripts/run_rsi_trial_matrix.sh
+bash scripts/run_w5_phase1_candidate.sh
 ~~~
 
-After results are synced back, compile incrementally against A5_batch1 with
-W5-dev-v3 labels (non-model steps can be run locally):
-
 ~~~bash
-python scripts/compile_experience_assets.py \
-  --candidates data/experience/trials/batch1_2_a5_batch2_r2_incremental/candidates.jsonl \
-  --trial-manifest data/experience/trials/batch1_2_a5_batch2_r2_incremental/trial_manifest.json \
-  --baseline-results \
-    ../results/m4_w5_rsi_a5_batch1_seen_batch1_2/rep1/results.jsonl \
-    ../results/m4_w5_rsi_a5_batch1_seen_batch1_2/rep2/results.jsonl \
-  --tickets data/tickets_w4_dev.jsonl \
-  --labels ../../data-module/annotations/pilot/w5_v3/adjudicated_real_w5_v3.jsonl \
-  --through-batch batch2 \
-  --input-memory data/experience/w5_experience_memory_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
-  --out-assets data/experience/w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl \
-  --out-memory data/experience/w5_experience_memory_a5_batch2_r2_27b_batch1_2.jsonl \
-  --out-report data/experience/w5_rsi_compile_a5_batch2_r2_27b_batch1_2.json
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+RUN_BASE=m4_w5_rsi_a5_batch1_seen_batch1_2_usage_v3 \
+TICKETS=data/rsi_batches/batch1_2.jsonl \
+REPS=2 SEEDS=11,22 \
+EXPERIENCE_ASSETS=data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
+EXPERIENCE_TOP_K=3 \
+bash scripts/run_w5_rsi_candidate.sh
 ~~~
 
 ## Optional external teacher B2/B3
