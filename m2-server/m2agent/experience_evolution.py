@@ -1109,11 +1109,18 @@ def build_proposer_messages(cards: list[dict[str, Any]],
          "when": a.get("when"), "status": a.get("status")}
         for a in existing[-12:]
     ]
-    memory_view = [
-        {"status": entry.get("status"), "reason": entry.get("reason"),
-         "observed": entry.get("observed") or {}}
-        for entry in (memory or [])[-8:]
-    ]
+    memory_view = []
+    for entry in (memory or [])[-8:]:
+        observed = {
+            key: value
+            for key, value in (entry.get("observed") or {}).items()
+            if value not in (None, 0, 0.0, "", [], {})
+        }
+        memory_view.append({
+            "status": entry.get("status"),
+            "reason": str(entry.get("reason") or "")[:160],
+            "observed": dict(list(observed.items())[:6]),
+        })
     system = (
         "You distill durable, generalizable experience assets for a cryptography "
         "audit agent. Return JSON only. Assets are constrained data, never code. "
@@ -1123,6 +1130,8 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "file, path, ticket id, or domain whitelists. Never quote source code. "
         "A tool_route must use one of inspect_code_window, grep_repo, trace_symbol_def, "
         "find_calls, lookup_config, with when_gap in primitive/mode/curve/key_size/usage. "
+        "A tool_route action must contain only tool, when_gap, expected_support, "
+        "args_template, and optional allow_pre_abstain; never guidance/checklist/avoid. "
         "File references must be the placeholder {ticket.file}, line references "
         "{ticket.line}, and call references {ticket.call}. Prefer short structural "
         "triggers that cover multiple cards. Teach evidence acquisition and verification; "
@@ -1134,7 +1143,9 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "non-null crypto fact needs explicit source evidence. If a cluster has "
         "resolution_status abstain or manual_review and empty gap_types, prefer an "
         "asset that forces a concrete first evidence step (emit a gap and inspect "
-        "the callsite/source) instead of a generic reminder."
+        "the callsite/source) instead of a generic reminder. Do not repeat a gap the "
+        "baseline already emits; prefer a concrete tool_route or a sharper evidence "
+        "distinction."
     )
     if compact:
         failure_context = {
@@ -1154,13 +1165,27 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "recent_memory": memory_view,
         "output_shape": {
             "assets": [{
-                "asset_type": "evidence_hint or tool_route",
-                "title": "short descriptive title",
+                "asset_type": "<type>",
+                "title": "...",
                 "when": {"language": "python", "call_family": "..."},
-                "action": {"guidance": "...", "checklist": [], "avoid": []},
+                "action": {},
                 "tags": [],
-                "rationale": "why this generalizes from the seen failure cluster",
-            }]
+                "rationale": "...",
+            }],
+            "action_schemas": {
+                "evidence_hint": {"guidance": "...", "checklist": [], "avoid": []},
+                "tool_route": {
+                    "tool": "<allowed tool>",
+                    "when_gap": "<gap>",
+                    "expected_support": ["usage"],
+                    "args_template": {
+                        "file": "{ticket.file}",
+                        "line": "{ticket.line}",
+                        "radius": 20,
+                    },
+                    "allow_pre_abstain": False,
+                },
+            },
         },
     }, ensure_ascii=False, indent=2)
     return [{"role": "system", "content": system},

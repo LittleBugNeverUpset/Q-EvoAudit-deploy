@@ -49,7 +49,10 @@ completed under the label-corrected W5-dev-v3: A0 → A5_batch1 gives resolved
 60→72, BS .8725→.9525, joint 26→50, crypto .4333→.6944, with 24 joint gains
 and 0 losses; 16 gains are in batch2 seed_pyjwt. The A5_batch2 proposer has
 returned two valid candidates (RSA and AES usage hints) and two schema-rejected
-proposals. The next experiment is their incremental trials on top of A5_batch1.
+proposals. Their incremental trials completed and both were rejected: neither
+changed any fact/status, and each only removed one tool call. The active store
+remains A5_batch1. The proposer output shape was fixed to show distinct
+evidence_hint and tool_route schemas; next is A5_batch2 round 2 proposer.
 
 ## Current artifacts
 
@@ -104,6 +107,9 @@ proposals. The next experiment is their incremental trials on top of A5_batch1.
 | w5_rsi_a5_batch2_rejected_27b_batch1_2.jsonl | rejected malformed tool_route proposals |
 | w5_rsi_a5_batch2_memory_27b_batch1_2.jsonl | A5_batch2 proposal memory |
 | trials/batch1_2_a5_batch2_incremental/ | incremental trial stores and manifest (A5_batch1 + each candidate) |
+| w5_experience_assets_a5_batch2_27b_batch1_2.jsonl | A5_batch2 incremental compile: 2 kept base + 2 rejected candidates |
+| w5_experience_memory_a5_batch2_27b_batch1_2.jsonl | A5_batch2 memory including rejected incremental candidates |
+| w5_rsi_compile_a5_batch2_27b_batch1_2.json | A5_batch2 incremental compile report |
 
 Candidate assets are not retrieved by default: S0 retrieves only kept/passed
 unless a trial explicitly sets EXPERIENCE_INCLUDE_CANDIDATES=1.
@@ -429,6 +435,30 @@ python scripts/compile_experience_assets.py \
   --out-assets data/experience/w5_experience_assets_a5_batch2_27b_batch1_2.jsonl \
   --out-memory data/experience/w5_experience_memory_a5_batch2_27b_batch1_2.jsonl \
   --out-report data/experience/w5_rsi_compile_a5_batch2_27b_batch1_2.json
+~~~
+
+The incremental trials completed and both candidates were rejected with
+`mechanism_improves` and `multi_ticket_gain`: no fact/status changed and only one
+tool call was removed on one ticket per candidate. The proposer was then fixed
+to provide separate evidence_hint and tool_route action schemas. Run round 2:
+
+~~~bash
+python scripts/propose_experience_assets.py \
+  --cards data/experience/w5_rsi_failure_cards_27b_a5_batch1_2.jsonl \
+  --through-batch batch2 \
+  --mode ollama \
+  --model modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+  --think false \
+  --num-ctx 8192 \
+  --max-assets 4 \
+  --round 8 --generation 3 \
+  --proposer-role main_policy_27b_a5_batch2_r2 \
+  --existing-assets data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
+  --memory data/experience/w5_experience_memory_a5_batch2_27b_batch1_2.jsonl \
+  --rejected-out data/experience/w5_rsi_a5_batch2_r2_rejected_27b_batch1_2.jsonl \
+  --out data/experience/w5_rsi_a5_batch2_r2_candidates_27b_batch1_2.jsonl \
+  --out-memory data/experience/w5_rsi_a5_batch2_r2_memory_27b_batch1_2.jsonl \
+  --summary data/experience/w5_rsi_a5_batch2_r2_candidates_27b_batch1_2.summary.json
 ~~~
 
 ## Optional external teacher B2/B3

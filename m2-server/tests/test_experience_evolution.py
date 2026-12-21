@@ -505,6 +505,18 @@ def test_proposer_messages_compact_repeated_failure_cards():
     assert compact_chars < 18000
 
 
+def test_proposer_messages_include_distinct_action_shapes():
+    cards = _synthetic_failure_cards()
+    messages = build_proposer_messages(cards, compact=True)
+    user = json.loads(messages[1]["content"])
+    schemas = user["output_shape"]["action_schemas"]
+    assert set(schemas) == {"evidence_hint", "tool_route"}
+    assert set(schemas["tool_route"]) == {
+        "tool", "when_gap", "expected_support", "args_template", "allow_pre_abstain"}
+    assert "guidance" not in schemas["tool_route"]
+    assert "guidance/checklist/avoid" in messages[0]["content"]
+
+
 def test_deterministic_proposer_emits_pre_abstain_tool_route():
     cards = _synthetic_failure_cards()
     assets = propose_deterministic(cards, min_support=2)
