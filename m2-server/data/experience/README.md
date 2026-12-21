@@ -98,6 +98,10 @@ Reuse it unless the model, code, or runtime environment changes.
 
 ### Step 2: B1 round 2 27B self-proposer
 
+Round 2 proposer has already been run (commit b127d29); the new candidate is
+exp_9672c13e6d73 and the single-asset trial manifest is already prepared under
+trials/batch1_b1_27b_r2. Proceed directly to Step 3.
+
 Use only seen batch1 failure cards plus the compiled B1 round 1 rejected assets
 and memory as negative feedback.
 

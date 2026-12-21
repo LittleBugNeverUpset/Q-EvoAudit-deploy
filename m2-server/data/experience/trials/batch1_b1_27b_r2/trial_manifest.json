@@ -1,0 +1,31 @@
+{
+  "version": "w5-rsi-trial-manifest-v1",
+  "through_batch": "batch1",
+  "candidates": {
+    "path": "data/experience/w5_rsi_b1_r2_candidates_27b_batch1.jsonl",
+    "sha256": "44112247ae034c6bebd91b65153e1f717a637b8a1405a445cad027b27c1d7f66"
+  },
+  "required_env": {
+    "EXPERIENCE_INCLUDE_CANDIDATES": "1"
+  },
+  "trials": [
+    {
+      "trial_id": "single_exp_9672c13e6d73",
+      "mode": "single",
+      "asset_ids": [
+        "exp_9672c13e6d73"
+      ],
+      "asset_store": "data/experience/trials/batch1_b1_27b_r2/assets/exp_9672c13e6d73.jsonl",
+      "asset_store_sha256": "9d2359633cddb6cafd75d4578b8496d331f5cd43d8ef4fb0e423fb166e6776ca",
+      "run_base": "m4_w5_rsi_b1_27b_trials_batch1_r2/exp_9672c13e6d73",
+      "seeds": [
+        11,
+        22
+      ],
+      "results": [
+        "../results/m4_w5_rsi_b1_27b_trials_batch1_r2/exp_9672c13e6d73/rep1/results.jsonl",
+        "../results/m4_w5_rsi_b1_27b_trials_batch1_r2/exp_9672c13e6d73/rep2/results.jsonl"
+      ]
+    }
+  ]
+}
