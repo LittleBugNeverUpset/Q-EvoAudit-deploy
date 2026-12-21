@@ -659,11 +659,15 @@ def _clean_curve(value: Any, primitive: Optional[str]) -> Optional[str]:
     return mapping.get(upper, text)
 
 
-def _plausible_key_size(primitive: Optional[str], value: int) -> bool:
+def _plausible_key_size(primitive: Optional[str], value: int,
+                        ticket: Any = None) -> bool:
     """Reject semantically impossible key sizes (e.g. DH 320)."""
     if primitive == "RSA":
-        # Small RSA sizes occur in L4 test vectors (e.g. 384 bits).
-        return value >= 256 and value % 8 == 0
+        # Production RSA stays at >=256 bits.  L4 test vectors may use
+        # intentionally tiny keys (e.g. rsa.newkeys(64)) to exercise integer
+        # arithmetic; allow those only for L4/test tickets.
+        min_bits = 64 if ticket is not None and _is_l4(ticket) else 256
+        return value >= min_bits and value % 8 == 0
     if primitive in {"DSA", "DH"}:
         return value >= 512 and value % 8 == 0
     if primitive == "AES":
@@ -798,7 +802,8 @@ def plan_required_gaps(fact: dict[str, Any], ticket: Any) -> list[EvidenceGap]:
     return gaps
 
 
-def normalize_crypto_fact(raw: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+def normalize_crypto_fact(raw: dict[str, Any], *,
+                          ticket: Any = None) -> tuple[dict[str, Any], list[str]]:
     """Normalize the four crypto fields; usage is deliberately not part of it."""
     errors: list[str] = []
     primitive = normalize_primitive(raw.get("primitive"))
@@ -807,7 +812,8 @@ def normalize_crypto_fact(raw: dict[str, Any]) -> tuple[dict[str, Any], list[str
     mode = _clean_mode(raw.get("mode"), primitive)
     curve = _clean_curve(raw.get("curve"), primitive)
     key_size = _clean_key_size(raw.get("key_size"), primitive)
-    if key_size is not None and not _plausible_key_size(primitive, key_size):
+    if key_size is not None and not _plausible_key_size(
+            primitive, key_size, ticket):
         errors.append(f"key_size is not plausible for {primitive}")
         key_size = None
 
@@ -850,9 +856,11 @@ def validate_crypto_fact(
     raw: dict[str, Any],
     field_evidence: dict[str, list[str]],
     evidence_by_id: dict[str, EvidenceUnit],
+    *,
+    ticket: Any = None,
 ) -> tuple[dict[str, Any], dict[str, list[str]], list[EvidenceGap], list[str]]:
     """Evidence-gate only the crypto fields; usage is resolved separately."""
-    fact, errors = normalize_crypto_fact(raw)
+    fact, errors = normalize_crypto_fact(raw, ticket=ticket)
     filtered: dict[str, list[str]] = {}
     gaps: list[EvidenceGap] = []
     dropped: list[str] = []
@@ -1819,7 +1827,7 @@ def run_s0(
                     seen_usage.add(kb_candidate.usage)
 
         fact, field_evidence, validation_gaps, _ = validate_crypto_fact(
-            raw_fact, raw_field_evidence, evidence_by_id)
+            raw_fact, raw_field_evidence, evidence_by_id, ticket=ticket)
         if fact.get("primitive") == "UNKNOWN":
             ids = field_evidence.get("primitive") or []
             backed = any(

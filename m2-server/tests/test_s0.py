@@ -878,6 +878,40 @@ def test_rsa_test_vector_size_allowed():
     assert errors == []
 
 
+def test_rsa_l4_tiny_test_vector_allowed_but_production_rejected():
+    from m2agent.s0 import EvidenceUnit, normalize_crypto_fact, validate_crypto_fact
+
+    l4_ticket = {
+        "difficulty": "L4_Hard_Negative",
+        "l4_subtype": "TEST_CODE",
+    }
+    raw = {
+        "primitive": "RSA", "mode": None, "curve": None,
+        "key_size": 64,
+    }
+    fact, errors = normalize_crypto_fact(raw, ticket=l4_ticket)
+    assert fact["key_size"] == 64
+    assert errors == []
+
+    prod_fact, prod_errors = normalize_crypto_fact(
+        raw, ticket={"difficulty": "L1_Direct", "l4_subtype": None})
+    assert prod_fact["key_size"] is None
+    assert any("not plausible" in error for error in prod_errors)
+
+    unit = EvidenceUnit(
+        "ev_0", "local", "tiny RSA test key", "tests/test_integers.py", 25, 25,
+        "rsa.newkeys(64)", "preview", supports=["primitive", "key_size"],
+        confidence=0.8,
+    )
+    fact, filtered, gaps, _ = validate_crypto_fact(
+        raw, {"primitive": ["ev_0"], "key_size": ["ev_0"]},
+        {"ev_0": unit}, ticket=l4_ticket,
+    )
+    assert fact["key_size"] == 64
+    assert filtered["key_size"] == ["ev_0"]
+    assert gaps == []
+
+
 def test_recursive_modulus_text_and_key_iv_filter():
     from m2agent.s0 import _constant_symbols, _modulus_bits
 

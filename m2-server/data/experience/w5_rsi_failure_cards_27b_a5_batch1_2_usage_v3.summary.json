@@ -1,0 +1,47 @@
+{
+  "version": "w5-rsi-failure-cards-v1",
+  "inputs": {
+    "manifest": {
+      "path": "data/experience/w5_rsi_dev_split.json",
+      "sha256": "02f08e6566c55009c1faf054c8d17aa409ae15bd8c2d7db4b8b0fd82e6b3ae5d"
+    },
+    "tickets": {
+      "path": "data/tickets_w4_dev.jsonl",
+      "sha256": "130729eaa123b1d87cb44194968fd512c34a9e9530e316fa8fd1fd8af9b651bf"
+    },
+    "labels": {
+      "path": "../../data-module/annotations/pilot/w5_v3/adjudicated_real_w5_v3.jsonl",
+      "sha256": "cb597031eccdb01dbd385b40d514c4490b8e49412625f68da190f3f57a977394"
+    },
+    "results": {
+      "path": "../results/m4_w5_rsi_a5_batch1_seen_batch1_2_usage_v3/rep1/results.jsonl",
+      "sha256": "fe6b5443383a75a6d0998177e6e3f6ab3c68dec58a5d8d4c48d08b045df574da"
+    }
+  },
+  "source_model_role": "main_policy_27b",
+  "out": {
+    "path": "data/experience/w5_rsi_failure_cards_27b_a5_batch1_2_usage_v3.jsonl",
+    "sha256": "1ae9ba7f502c2000632921593e331c8511c9d873613f96c0b2b6213284ec5709"
+  },
+  "through_batch": "batch2",
+  "batches": [
+    "batch1",
+    "batch2"
+  ],
+  "seen_tickets": 99,
+  "seen_repos": 6,
+  "cards": 24,
+  "by_batch": {
+    "batch1": 12,
+    "batch2": 12
+  },
+  "failure_counts": {
+    "crypto_error:key_size": 21,
+    "crypto_error:mode_or_curve": 2,
+    "crypto_error:primitive": 1,
+    "over_resolution": 1,
+    "under_resolution:key_size": 1,
+    "under_resolution:usage": 1
+  },
+  "unseen_eval_touched": false
+}

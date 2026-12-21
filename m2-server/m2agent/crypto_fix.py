@@ -1212,13 +1212,15 @@ def finalize_result_with_crypto_fix(
         return fixed
 
     raw_fact = dict(fixed.get("fact") or {})
-    normalized, _ = normalize_crypto_fact({k: raw_fact.get(k) for k in CRYPTO_FIELDS})
+    normalized, _ = normalize_crypto_fact(
+        {k: raw_fact.get(k) for k in CRYPTO_FIELDS}, ticket=ticket)
     fixed_evidence = list(fixed.get("evidence") or [])
     evidence_units = [_unit_from_dict(item) for item in fixed_evidence if isinstance(item, dict)]
     evidence_by_id = {unit.evidence_id: unit for unit in evidence_units if unit.evidence_id}
 
     validated_fact, filtered_evidence, validation_gaps, dropped = validate_crypto_fact(
         normalized, dict(fixed.get("field_evidence") or {}), evidence_by_id,
+        ticket=ticket,
     )
 
     primitive = validated_fact.get("primitive")

@@ -59,8 +59,11 @@ executed on all 3 RSA tickets but changed no fact/status (tools increased), so
 it was rejected. Root cause was `evidence_v2` not treating same-file class
 declarations/docstrings plus `def sign`/`wrap_key` as direct evidence; `w5-usage-evidence-v3`
 now handles those classes, while generic RSAJwk generation stays Unknown.
-Because the verifier changed, old A0/A5_batch1 v2 results are historical; next
-rerun batch1_2 A0 and A5_batch1 under usage_v3.
+Because the verifier changed, old A0/A5_batch1 v2 results are historical. The
+usage_v3 corrected reruns completed: A0 resolved 62 / joint 28, A5_batch1
+resolved 74 / joint 52, 24 gains and 0 losses, all gates passed. The RSA64 L4
+test-key threshold bug is fixed. Next is the 26-ticket HMAC v3 diagnostic
+(21 failures + 5 controls) for the broadened trigger and gap-before-null hint.
 
 ## Current artifacts
 
@@ -121,6 +124,10 @@ rerun batch1_2 A0 and A5_batch1 under usage_v3.
 | w5_rsi_a5_batch2_r2_candidates_27b_batch1_2.jsonl | round 2 proposer output (2 valid candidates) |
 | w5_rsi_a5_batch2_r2_local_review_memory_27b_batch1_2.jsonl | local review rejection of duplicate hint |
 | trials/batch1_2_a5_batch2_r2_incremental/ | route-only incremental trial (A5_batch1 + exp_8b516f01eb41) |
+| w5_rsi_a5_batch1_seen_batch1_2_usage_v3_eval.json | A0 vs A5_batch1 under usage_v3 (24 gains, 0 losses) |
+| w5_rsi_failure_cards_27b_a5_batch1_2_usage_v3.jsonl | 24 failure cards after usage_v3 |
+| w5_rsi_hmac_v3_candidates_27b_batch1_2.jsonl | HMAC trigger/quote revision assets |
+| trials/hmac_v3_diagnostic_27b_batch1_2/ | 26-ticket HMAC v3 diagnostic bundle |
 | w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile: route rejected, 2 kept base assets |
 | w5_experience_memory_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile memory with route rejection |
 | w5_rsi_compile_a5_batch2_r2_27b_batch1_2.json | route-only incremental compile report |
@@ -409,6 +416,27 @@ RUN_BASE=m4_w5_rsi_a5_batch1_seen_batch1_2 \
 TICKETS=data/rsi_batches/batch1_2.jsonl \
 REPS=2 SEEDS=11,22 \
 EXPERIENCE_ASSETS=data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
+EXPERIENCE_TOP_K=3 \
+bash scripts/run_w5_rsi_candidate.sh
+~~~
+
+usage_v3 corrected runs completed (seeds identical):
+
+- A0: resolved 62, BS .8858, joint 28, crypto .4516;
+- A5_batch1: resolved 74, BS .9658, joint 52, crypto .7027;
+- 24 gains / 0 losses, all gates passed; T-160005/160008 resolved, T-160010 Unknown.
+
+The RSA64 L4 threshold fix is in the code. HMAC v3 assets
+`exp_40033dc706f8` + `exp_fc38bc211341` are ready. Run the 26-ticket diagnostic first:
+
+~~~bash
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+RUN_BASE=m4_w5_rsi_hmac_v3_diagnostic_27b_batch1_2 \
+TICKETS=data/rsi_batches/hmac_v3_diagnostic_batch1_2.jsonl \
+REPS=2 SEEDS=11,22 \
+EXPERIENCE_ASSETS=data/experience/trials/hmac_v3_diagnostic_27b_batch1_2/assets/bundle.jsonl \
+EXPERIENCE_INCLUDE_CANDIDATES=1 \
 EXPERIENCE_TOP_K=3 \
 bash scripts/run_w5_rsi_candidate.sh
 ~~~
