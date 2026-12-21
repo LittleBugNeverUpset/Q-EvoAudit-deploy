@@ -26,6 +26,12 @@ BS .8733, resolved 168, joint 147, over 1, L4 FP 0.
 No RSI positive result exists yet. Do not treat the baseline or the historical
 14B deterministic smoke as evidence that the RSI loop works.
 
+B1 round 1 on batch1 produced 2 candidates and both were rejected. One had a
++0.0312 BS pseudo-gain from assuming the default HS256 algorithm with zero tools
+and no explicit source evidence; the new evidence_policy_clean gate rejected it.
+The next experiment is B1 round 2 using the compiled rejected assets and memory
+as negative feedback.
+
 ## Current artifacts
 
 | artifact | meaning |
@@ -40,6 +46,11 @@ No RSI positive result exists yet. Do not treat the baseline or the historical
 | w5_experience_assets_batch1.jsonl | historical 14B compiled statuses: 3 rejected |
 | w5_experience_memory_batch1.jsonl | historical 14B proposal + rejected memory |
 | w5_rsi_compile_batch1.json | historical 14B paired fixed-seed report |
+| deploy/results/m4_w5_rsi_27b_a0_batch1/ | 27B batch1 A0 control (two seeds) |
+| w5_rsi_b1_candidates_27b_batch1.jsonl | B1 round 1 raw proposer output (2 new candidates) |
+| w5_experience_assets_27b_batch1.jsonl | compiled B1 round 1 assets: 5/5 rejected |
+| w5_experience_memory_27b_batch1.jsonl | B1 round 1 proposal + rejected memory |
+| w5_rsi_compile_27b_batch1.json | B1 round 1 paired compile report |
 
 Candidate assets are not retrieved by default: S0 retrieves only kept/passed
 unless a trial explicitly sets EXPERIENCE_INCLUDE_CANDIDATES=1.
@@ -62,7 +73,7 @@ cd m2-server
 python scripts/prepare_rsi_batches.py
 ~~~
 
-### Step 1: same-code 27B batch1 A0 control
+### Step 1: same-code 27B batch1 A0 control (completed; reuse)
 
 ~~~bash
 CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
@@ -82,10 +93,13 @@ Outputs:
 
 Commit and push those results, then pull locally.
 
-### Step 2: B1 27B self-proposer
+This control is already complete and valid (two seeds: resolved 19, BS .7500).
+Reuse it unless the model, code, or runtime environment changes.
 
-Only seen batch1 failure cards are used. The historical 14B rejected memory can
-be supplied as negative feedback context; it is optional.
+### Step 2: B1 round 2 27B self-proposer
+
+Use only seen batch1 failure cards plus the compiled B1 round 1 rejected assets
+and memory as negative feedback.
 
 ~~~bash
 python scripts/propose_experience_assets.py \
@@ -96,11 +110,11 @@ python scripts/propose_experience_assets.py \
   --think false \
   --proposer-role main_policy_27b \
   --max-assets 4 \
-  --existing-assets data/experience/w5_experience_assets_batch1.jsonl \
-  --memory data/experience/w5_experience_memory_batch1.jsonl \
-  --out data/experience/w5_rsi_b1_candidates_27b_batch1.jsonl \
-  --out-memory data/experience/w5_rsi_b1_memory_27b_batch1.jsonl \
-  --summary data/experience/w5_rsi_b1_candidates_27b_batch1.summary.json
+  --existing-assets data/experience/w5_experience_assets_27b_batch1.jsonl \
+  --memory data/experience/w5_experience_memory_27b_batch1.jsonl \
+  --out data/experience/w5_rsi_b1_r2_candidates_27b_batch1.jsonl \
+  --out-memory data/experience/w5_rsi_b1_r2_memory_27b_batch1.jsonl \
+  --summary data/experience/w5_rsi_b1_r2_candidates_27b_batch1.summary.json
 ~~~
 
 The proposer compresses repeated failure cards into cluster summaries and
@@ -108,17 +122,17 @@ automatically splits clusters across calls when the prompt budget is exceeded.
 Defaults are --num-ctx 8192 and --max-tokens 2048; use --num-ctx 16384 if a
 future batch still needs more context.
 
-### Step 3: prepare and run 27B B1 trials
+### Step 3: prepare and run 27B B1 round 2 trials
 
 ~~~bash
 python scripts/prepare_experience_trials.py \
-  --candidates data/experience/w5_rsi_b1_candidates_27b_batch1.jsonl \
-  --out-dir data/experience/trials/batch1_b1_27b \
-  --run-base m4_w5_rsi_b1_27b_trials_batch1 \
+  --candidates data/experience/w5_rsi_b1_r2_candidates_27b_batch1.jsonl \
+  --out-dir data/experience/trials/batch1_b1_27b_r2 \
+  --run-base m4_w5_rsi_b1_27b_trials_batch1_r2 \
   --through-batch batch1 --seeds 11,22
 
-TRIAL_DIR=data/experience/trials/batch1_b1_27b \
-RUN_BASE=m4_w5_rsi_b1_27b_trials_batch1 \
+TRIAL_DIR=data/experience/trials/batch1_b1_27b_r2 \
+RUN_BASE=m4_w5_rsi_b1_27b_trials_batch1_r2 \
 TICKETS=data/rsi_batches/batch1.jsonl \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
 REPS=2 SEEDS=11,22 \
@@ -128,31 +142,47 @@ bash scripts/run_rsi_trial_matrix.sh
 Results are written to:
 
 ~~~text
-../results/m4_w5_rsi_b1_27b_trials_batch1/<asset_id>/rep1/results.jsonl
-../results/m4_w5_rsi_b1_27b_trials_batch1/<asset_id>/rep2/results.jsonl
+../results/m4_w5_rsi_b1_27b_trials_batch1_r2/<asset_id>/rep1/results.jsonl
+../results/m4_w5_rsi_b1_27b_trials_batch1_r2/<asset_id>/rep2/results.jsonl
 ~~~
 
 ### Step 4: compile locally against the same-run 27B A0 control
 
 ~~~bash
 python scripts/compile_experience_assets.py \
-  --candidates data/experience/w5_rsi_b1_candidates_27b_batch1.jsonl \
-  --trial-manifest data/experience/trials/batch1_b1_27b/trial_manifest.json \
+  --candidates data/experience/w5_rsi_b1_r2_candidates_27b_batch1.jsonl \
+  --trial-manifest data/experience/trials/batch1_b1_27b_r2/trial_manifest.json \
   --baseline-results \
     ../results/m4_w5_rsi_27b_a0_batch1/rep1/results.jsonl \
     ../results/m4_w5_rsi_27b_a0_batch1/rep2/results.jsonl \
   --tickets data/tickets_w4_dev.jsonl \
   --labels ../../data-module/annotations/pilot/w5_v1/adjudicated_real_w5_v1.jsonl \
   --through-batch batch1 \
-  --out-assets data/experience/w5_experience_assets_27b_batch1.jsonl \
-  --out-memory data/experience/w5_experience_memory_27b_batch1.jsonl \
-  --out-report data/experience/w5_rsi_compile_27b_batch1.json
+  --input-memory data/experience/w5_rsi_b1_r2_memory_27b_batch1.jsonl \
+  --out-assets data/experience/w5_experience_assets_27b_batch1_r2.jsonl \
+  --out-memory data/experience/w5_experience_memory_27b_batch1_r2.jsonl \
+  --out-report data/experience/w5_rsi_compile_27b_batch1_r2.json
 ~~~
 
 The compiler requires every fixed-seed repeat to pass hard gates and compares
 each seed to the matching baseline seed. Passing single trials become passed;
 failed/dominated candidates become rejected. Only an explicit combined trial
 can promote a passed set to kept.
+
+## B1 round 1 result
+
+B1 round 1 generated two candidates; both were rejected after pairing against
+the 27B batch1 A0 control:
+
+- exp_b5351dfa5355: BS +0.0312 and joint +2 on paper, but both gains were
+  zero-tool answers based on "assume the library default HS256" with no explicit
+  source evidence. evidence_policy_clean rejected it.
+- exp_e24cb15466bc: no metric gain, and its checklist told the model to set
+  key_size to 256/384/512 from the hash length. Rejected.
+
+All 5 assets in w5_experience_assets_27b_batch1.jsonl are rejected. The detailed
+analysis is in the main workspace at
+docs/analysis/w5-rsi-batch1-b1-27b-results.md.
 
 ## Historical 14B deterministic smoke
 

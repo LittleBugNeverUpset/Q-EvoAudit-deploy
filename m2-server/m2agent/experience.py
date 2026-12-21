@@ -495,6 +495,90 @@ def validate_asset(asset: dict[str, Any]) -> list[str]:
     return errors
 
 
+_UNSAFE_EVIDENCE_PATTERNS = (
+    (
+        "assume_library_default",
+        re.compile(r"\bassume\s+(?:the\s+)?(?:library\s+)?default\b", re.I),
+    ),
+    (
+        "assume_default_algorithm",
+        re.compile(r"\bassume\b.{0,30}\b(?:default|HS256|HS384|HS512)\b", re.I),
+    ),
+    (
+        "guess_value",
+        re.compile(r"\bguess\b", re.I),
+    ),
+    (
+        "without_evidence",
+        re.compile(r"\bwithout\s+(?:source\s+)?evidence\b", re.I),
+    ),
+    (
+        "no_need_to_verify",
+        re.compile(r"\bno\s+need\s+to\s+(?:verify|confirm|check)\b", re.I),
+    ),
+    (
+        "key_size_from_hash",
+        re.compile(
+            r"\bkey[_\s-]*size\b.{0,60}\b(?:based\s+on|from)\s+"
+            r"(?:the\s+)?hash", re.I),
+    ),
+    (
+        "key_size_hash_length_list",
+        re.compile(
+            r"\bkey[_\s-]*size\s+(?:to|is|=)\s*(?:128|192|256|384|512)\b"
+            r".{0,80}\b(?:128|192|256|384|512)\b", re.I),
+    ),
+    (
+        "hash_bits_as_key_size",
+        re.compile(
+            r"\b(?:128|192|256|384|512)\s*bits?\s+(?:for|based\s+on)\s+sha", re.I),
+    ),
+)
+
+
+def evidence_policy_violations(asset: dict[str, Any]) -> list[str]:
+    """Flag affirmative guidance that tells the model to guess without evidence.
+
+    This is deliberately separate from schema validation: numeric trial gates
+    must not promote an evidence hint that contradicts the audit contract
+    ("hints are not source evidence; verify every claim").
+    """
+    if not isinstance(asset, dict) or asset.get("asset_type") != "evidence_hint":
+        return []
+    action = asset.get("action") or {}
+    violations: set[str] = set()
+
+    def scan_text(text: Any, field_name: str) -> None:
+        if not isinstance(text, str) or not text.strip():
+            return
+        for code, pattern in _UNSAFE_EVIDENCE_PATTERNS:
+            for match in pattern.finditer(text):
+                prefix = text[max(0, match.start() - 20):match.start()]
+                if re.search(
+                        r"\b(?:do\s+not|don't|never|avoid|not)\s*$",
+                        prefix, re.I):
+                    continue
+                violations.add(f"{code}:{field_name}")
+
+    scan_text(action.get("guidance"), "guidance")
+    checklist = action.get("checklist") or []
+    if isinstance(checklist, list):
+        for item in checklist:
+            scan_text(item, "checklist")
+
+    # The avoid list normally contains prohibitions, but a model can accidentally
+    # put an unsafe affirmative instruction there (e.g. "avoid abstaining when a
+    # default is implied"). Catch that specific pattern as well.
+    avoid = action.get("avoid") or []
+    if isinstance(avoid, list):
+        for item in avoid:
+            if isinstance(item, str) and re.search(
+                    r"\babstain(?:ing)?\s+when.{0,80}\bdefault\b",
+                    item, re.I):
+                violations.add("avoid_abstain_on_default:avoid")
+    return sorted(violations)
+
+
 def make_asset(
     *,
     asset_type: str,

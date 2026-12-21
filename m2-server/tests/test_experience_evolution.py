@@ -212,6 +212,29 @@ def test_model_proposal_must_ground_triggers_in_source_cards():
     assert len(rejected) == 2
 
 
+def test_model_proposal_rejects_unsupported_default_inference():
+    ticket = _ticket("T-2026-020002", "seed_alpha")
+    manifest = _manifest()
+    manifest["scan_batches"]["batch1"]["tickets"] = 1
+    cards, _ = build_failure_cards(
+        [_row("T-2026-020002")], [ticket], [_label("T-2026-020002")],
+        manifest, through_batch="batch1", source_model="same_policy")
+    payload = {"assets": [{
+        "asset_type": "evidence_hint",
+        "title": "Assume default JWT algorithm",
+        "when": {"language": "python", "call_family": "jwt.encode"},
+        "action": {
+            "guidance": "If missing, assume the library default HS256.",
+        },
+        "tags": ["jwt"],
+        "rationale": "Seen failure cluster.",
+    }]}
+    accepted, rejected = propose_from_model_payload(
+        payload, cards, model_role="main_policy_27b")
+    assert accepted == []
+    assert "evidence policy violation" in rejected[0]["reason"]
+
+
 def _trial_asset(title, *, status="candidate", parent_id=None):
     return make_asset(
         asset_type="evidence_hint",
@@ -636,3 +659,43 @@ def test_compile_pairs_each_seed_with_its_own_baseline(tmp_path):
     assert trial["repeat_results"][0]["passed"] is True
     assert trial["repeat_results"][1]["passed"] is False
     assert trial["passed"] is False
+
+
+def test_compile_rejects_policy_violating_asset_even_when_numeric_gates_pass(tmp_path):
+    tickets = [
+        _ticket("T-2026-110001", "seed_alpha"),
+        _ticket("T-2026-110002", "seed_alpha"),
+    ]
+    labels = [_label("T-2026-110001"), _label("T-2026-110002")]
+    baseline = [
+        _row("T-2026-110001", resolved=False, usage="Unknown"),
+        _row("T-2026-110002", resolved=False, usage="Unknown"),
+    ]
+    unsafe = make_asset(
+        asset_type="evidence_hint",
+        title="Unsafe default inference",
+        when={"language": "python", "call_family": "jwt.encode"},
+        action={"guidance": "If missing, assume the library default HS256."},
+        tags=["jwt"],
+        rationale="Unsafe proposal for regression testing.",
+    )
+    trial_rows = [
+        _row("T-2026-110001", resolved=True, retrieved=[unsafe["asset_id"]]),
+        _row("T-2026-110002", resolved=True, retrieved=[unsafe["asset_id"]]),
+    ]
+    trial_path = tmp_path / "unsafe_trial.jsonl"
+    write_jsonl(trial_path, trial_rows)
+    compiled = compile_trials(
+        [unsafe], [{"trial_id": "unsafe", "mode": "single",
+                    "asset_ids": [unsafe["asset_id"]],
+                    "results": [str(trial_path)]}],
+        baseline_rows=baseline, tickets=tickets, labels=labels,
+        manifest=_manifest(), through_batch="batch1", min_triggered=2,
+    )
+    result = compiled["trials"][0]
+    assert result["gates"]["bs_non_decrease"] is True
+    assert result["gates"]["mechanism_improves"] is True
+    assert result["gates"]["evidence_policy_clean"] is False
+    assert "evidence_policy_clean" in result["failed_gates"]
+    assert compiled["assets"][0]["status"] == "rejected"
+    assert compiled["assets"][0]["validation"]["evidence_policy_clean"] is False

@@ -5,6 +5,7 @@ import pytest
 from m2agent.experience import (
     apply_experience_tool_routes,
     compile_tool_route,
+    evidence_policy_violations,
     load_assets,
     make_asset,
     render_experience_hints,
@@ -97,6 +98,26 @@ def test_privacy_allows_algorithm_slashes_but_rejects_real_paths():
         _hint_asset(rationale="Derived from jwt/algorithms.py")
     with pytest.raises(ValueError):
         _hint_asset(provenance={"source": "unseen_pyjwt"})
+
+
+def test_evidence_policy_rejects_unsupported_default_and_key_size_guessing():
+    unsafe_default = _hint_asset(action={
+        "guidance": "If no explicit algorithm is provided, assume the library default HS256.",
+    })
+    unsafe_key_size = _hint_asset(action={
+        "guidance": "Determine key size based on the hash function (256 bits for SHA256).",
+    })
+    unsafe_list = _hint_asset(action={
+        "guidance": "Resolve JWT HMAC parameters.",
+        "checklist": ["Set key_size to 256, 384, or 512 bits respectively."],
+    })
+    safe_negated = _hint_asset(action={
+        "guidance": "Do not assume the library default; verify the explicit callsite evidence.",
+    })
+    assert evidence_policy_violations(unsafe_default)
+    assert evidence_policy_violations(unsafe_key_size)
+    assert evidence_policy_violations(unsafe_list)
+    assert evidence_policy_violations(safe_negated) == []
 
 
 def _route_asset(**overrides):

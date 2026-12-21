@@ -27,6 +27,7 @@ from .experience import (
     ALLOWED_TRIGGER_KEYS,
     _safe_text,
     condition_matches,
+    evidence_policy_violations,
     make_asset,
     rehash_asset,
     safe_literal_summary,
@@ -965,6 +966,8 @@ def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 
                 generation=generation,
                 parent_id=None,
             )
+            if evidence_policy_violations(asset):
+                continue
             proposals.append(asset)
     return _dedupe_assets(proposals)[:max_assets]
 
@@ -1060,6 +1063,13 @@ def propose_from_model_payload(
         except ValueError as exc:
             rejected.append({"index": index, "reason": str(exc)})
             continue
+        violations = evidence_policy_violations(asset)
+        if violations:
+            rejected.append({
+                "index": index,
+                "reason": "evidence policy violation:" + ",".join(violations),
+            })
+            continue
         accepted.append(asset)
     return _dedupe_assets(accepted)[:max_assets], rejected
 
@@ -1096,7 +1106,9 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "do not memorize a target answer from one ticket. Failure cards are grouped "
         "into structural/failure clusters; support is the number of matching seen "
         "tickets in that cluster. Use support and failure keys to prefer transferable "
-        "assets over one-ticket rules."
+        "assets over one-ticket rules. Never advise assuming a library default, "
+        "guessing a missing value, or deriving key_size from a hash length; every "
+        "non-null crypto fact needs explicit source evidence."
     )
     if compact:
         failure_context = {
@@ -1614,6 +1626,20 @@ def compile_trials(
             repeat_results.append(repeat_result)
         result = _aggregate_trial_repeats(repeat_results)
         result["result_files"] = [str(path) for path in result_paths]
+        policy_violations = {
+            asset_id: evidence_policy_violations(asset_by_id[asset_id])
+            for asset_id in asset_ids
+        }
+        policy_violations = {
+            asset_id: violations
+            for asset_id, violations in policy_violations.items() if violations
+        }
+        result["evidence_policy_violations"] = policy_violations
+        result["gates"]["evidence_policy_clean"] = not policy_violations
+        result["failed_gates"] = sorted(
+            key for key, value in result["gates"].items() if not value)
+        result["passed"] = bool(
+            result["passed"] and result["gates"]["evidence_policy_clean"])
         evaluated.append(result)
         if mode == "combined":
             combined_trials.append(result)
@@ -1626,6 +1652,7 @@ def compile_trials(
                         "combined_trial_passed": True,
                         "combined_trial_id": trial_id,
                         "combined_bs_delta": result["delta"].get("balanced_sufficiency"),
+                        "evidence_policy_clean": True,
                     }
                     asset_by_id[asset_id] = rehash_asset(asset)
                     memory_entries.append(make_memory_entry(
@@ -1640,6 +1667,9 @@ def compile_trials(
                     validation = dict(asset.get("validation") or {})
                     validation["combined_trial_passed"] = False
                     validation["combined_trial_id"] = trial_id
+                    validation["evidence_policy_violations"] = list(
+                        (result.get("evidence_policy_violations") or {}).get(asset_id, []))
+                    validation["evidence_policy_clean"] = not validation["evidence_policy_violations"]
                     asset["validation"] = validation
                     asset_by_id[asset_id] = rehash_asset(asset)
                     memory_entries.append(make_memory_entry(
@@ -1684,6 +1714,10 @@ def compile_trials(
             "seen_triggered_tickets": result["triggered_tickets"],
             "seen_passed": bool(result["passed"]),
             "seen_delta": dict(result["delta"]),
+            "evidence_policy_violations": list(
+                (result.get("evidence_policy_violations") or {}).get(asset_id, [])),
+            "evidence_policy_clean": not bool(
+                (result.get("evidence_policy_violations") or {}).get(asset_id)),
         })
         if result["passed"] and asset_id in selected_ids:
             asset["status"] = "passed"
