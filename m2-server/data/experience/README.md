@@ -29,8 +29,8 @@ No RSI positive result exists yet. Do not treat the baseline or the historical
 B1 round 1 on batch1 produced 2 candidates and both were rejected. One had a
 +0.0312 BS pseudo-gain from assuming the default HS256 algorithm with zero tools
 and no explicit source evidence; the new evidence_policy_clean gate rejected it.
-The forced-tool diagnostic is complete. The next experiment is the formal
-pre_abstain tool_route trial for exp_dd4c1b47612d on full batch1.
+The forced-tool diagnostic and formal pre_abstain candidate are complete. The
+next experiment is the revised command-and-key evidence trial exp_cbba771b402b.
 
 ## Current artifacts
 
@@ -58,6 +58,9 @@ pre_abstain tool_route trial for exp_dd4c1b47612d on full batch1.
 | w5_rsi_forced_tool_trace_jwt_batch1.json | forced-tool diagnostic subset comparison |
 | w5_rsi_preabstain_route_candidate_27b_batch1.jsonl | formal pre_abstain tool_route candidate |
 | trials/batch1_preabstain_route_27b/ | prepared formal candidate trial manifest |
+| w5_experience_assets_preabstain_route_27b_batch1.jsonl | formal pre_abstain candidate compile: rejected by crypto_non_decrease |
+| w5_rsi_preabstain_grep_candidate_27b_batch1.jsonl | revised pre-abstain grep candidate exp_cbba771b402b |
+| trials/batch1_preabstain_grep_27b/ | prepared revised candidate trial manifest |
 
 Candidate assets are not retrieved by default: S0 retrieves only kept/passed
 unless a trial explicitly sets EXPERIENCE_INCLUDE_CANDIDATES=1.
@@ -261,12 +264,19 @@ under-resolution 12→0, over-resolution 1→1, L4 FP 0, and 19/20 successful
 trace_symbol_def calls. The remaining 8 crypto errors are mainly missing
 key_size=48 evidence and one mode conflict.
 
-The formal candidate exp_dd4c1b47612d uses the new allow_pre_abstain tool_route
-semantics and is tested on all 48 batch1 tickets:
+Formal candidate exp_dd4c1b47612d completed on all 48 batch1 tickets:
+resolved 19→31, BS .75→.9375, joint 15→23, under 14→2, over 1→1, L4 FP 0.
+It failed only crypto_non_decrease because 4 newly resolved tickets lacked
+key_size=48. The gate was not loosened.
+
+The revised candidate exp_cbba771b402b (parent exp_dd4c1b47612d) uses
+grep_repo with pattern def encode|def key|return " to retrieve both the
+encode default and the literal key definition; expected_support is
+[primitive, mode, key_size]. Run it on all 48 batch1 tickets:
 
 ~~~bash
-TRIAL_DIR=data/experience/trials/batch1_preabstain_route_27b \
-RUN_BASE=m4_w5_rsi_preabstain_route_trials_batch1 \
+TRIAL_DIR=data/experience/trials/batch1_preabstain_grep_27b \
+RUN_BASE=m4_w5_rsi_preabstain_grep_trials_batch1 \
 TICKETS=data/rsi_batches/batch1.jsonl \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
 REPS=2 SEEDS=11,22 \
@@ -277,18 +287,18 @@ Compile the returned trials against the same-run 27B A0 control:
 
 ~~~bash
 python scripts/compile_experience_assets.py \
-  --candidates data/experience/w5_rsi_preabstain_route_candidate_27b_batch1.jsonl \
-  --trial-manifest data/experience/trials/batch1_preabstain_route_27b/trial_manifest.json \
+  --candidates data/experience/w5_rsi_preabstain_grep_candidate_27b_batch1.jsonl \
+  --trial-manifest data/experience/trials/batch1_preabstain_grep_27b/trial_manifest.json \
   --baseline-results \
     ../results/m4_w5_rsi_27b_a0_batch1/rep1/results.jsonl \
     ../results/m4_w5_rsi_27b_a0_batch1/rep2/results.jsonl \
   --tickets data/tickets_w4_dev.jsonl \
   --labels ../../data-module/annotations/pilot/w5_v1/adjudicated_real_w5_v1.jsonl \
   --through-batch batch1 \
-  --input-memory data/experience/w5_rsi_preabstain_route_memory_27b_batch1.jsonl \
-  --out-assets data/experience/w5_experience_assets_preabstain_route_27b_batch1.jsonl \
-  --out-memory data/experience/w5_experience_memory_preabstain_route_27b_batch1.jsonl \
-  --out-report data/experience/w5_rsi_compile_preabstain_route_27b_batch1.json
+  --input-memory data/experience/w5_rsi_preabstain_grep_memory_27b_batch1.jsonl \
+  --out-assets data/experience/w5_experience_assets_preabstain_grep_27b_batch1.jsonl \
+  --out-memory data/experience/w5_experience_memory_preabstain_grep_27b_batch1.jsonl \
+  --out-report data/experience/w5_rsi_compile_preabstain_grep_27b_batch1.json
 ~~~
 
 ## Optional external teacher B2/B3

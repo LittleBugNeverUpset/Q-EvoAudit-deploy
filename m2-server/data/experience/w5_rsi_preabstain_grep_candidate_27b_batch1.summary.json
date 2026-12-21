@@ -1,0 +1,56 @@
+{
+  "version": "w5-rsi-preabstain-grep-candidate-v1",
+  "parent_asset_id": "exp_dd4c1b47612d",
+  "asset_id": "exp_cbba771b402b",
+  "asset_sha256": "4ec3df1f618808b9fe8206e669a0d66d234abcefc6a170760c6fbf876eed78c9",
+  "candidate_file": "data/experience/w5_rsi_preabstain_grep_candidate_27b_batch1.jsonl",
+  "candidate_sha256": "1f9142a9a265c48ea9103f9c6c0a155e83d0c4bc00cde90cc3dae1f0aeab8b04",
+  "policy_violations": [],
+  "asset": {
+    "asset_id": "exp_cbba771b402b",
+    "version": 1,
+    "generation": 2,
+    "parent_id": "exp_dd4c1b47612d",
+    "asset_type": "tool_route",
+    "title": "Gather encode default and literal key definitions before abstaining",
+    "when": {
+      "language": "python",
+      "call_family": "jwt.encode",
+      "l4": true,
+      "primitive_hint": "unknown"
+    },
+    "action": {
+      "tool": "grep_repo",
+      "when_gap": "primitive",
+      "expected_support": [
+        "primitive",
+        "mode",
+        "key_size"
+      ],
+      "allow_pre_abstain": true,
+      "args_template": {
+        "pattern": "def encode|def key|return \"",
+        "max_hits": 12
+      }
+    },
+    "tags": [
+      "jwt",
+      "l4",
+      "pre_abstain",
+      "key_size"
+    ],
+    "rationale": "Formal pre_abstain trace route improved joint by 8 but failed crypto_non_decrease because 4 newly resolved HMAC test tickets lacked key_size=48. This revision retrieves both the encode default and the literal key fixture in one grep.",
+    "provenance": {
+      "proposer": "forced_tool_diagnostic_v1",
+      "revision_of": "exp_dd4c1b47612d",
+      "failure_cluster_id": "fcl_8bef3dd14ecd",
+      "support": 20,
+      "batches": [
+        "batch1"
+      ]
+    },
+    "validation": {},
+    "status": "candidate",
+    "sha256": "4ec3df1f618808b9fe8206e669a0d66d234abcefc6a170760c6fbf876eed78c9"
+  }
+}
