@@ -1,0 +1,37 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "ollama",
+  "proposer_role": "main_policy_27b",
+  "through_batch": "batch1",
+  "inputs": {
+    "cards": {
+      "path": "data/experience/w5_rsi_failure_cards_27b_batch1.jsonl",
+      "sha256": "7c6e4dc504207866db4e1702b2e3eea0f19846f8657302ecf07d7e68fd872521",
+      "count": 18
+    },
+    "existing_assets": "data/experience/w5_experience_assets_27b_batch1.jsonl"
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/w5_rsi_b1_r2_candidates_27b_batch1.jsonl",
+      "sha256": "44112247ae034c6bebd91b65153e1f717a637b8a1405a445cad027b27c1d7f66",
+      "count": 6
+    },
+    "new_assets": 1,
+    "rejected": 3
+  },
+  "new_asset_ids": [
+    "exp_9672c13e6d73"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 6,
+    "chunks": 1,
+    "prompt_chars": [
+      17241
+    ],
+    "max_prompt_chars": 17280
+  }
+}
