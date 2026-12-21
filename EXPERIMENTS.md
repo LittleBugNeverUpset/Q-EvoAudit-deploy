@@ -1,5 +1,8 @@
 # 实验记录（Experiment Log）
 
+> **2026-12-21 状态提示：以下主要是 pre-W5 历史实验日志。**
+> 当前 W5 推荐式 RSI 的进度、27B 主策略和下一步命令，请查看主工作区 docs/reports/HANDOFF-2026-12-21.md、docs/plans/W5-Recommender-RSI-Plan.md 以及 m2-server/data/experience/README.md。
+
 > **单一事实来源**：每次实验 = 一个新的 `E0x` 报告 + `results/<RUN>/` 原始轨迹。
 > 不改历史报告；结论变化写新的 step。服务器端看本文件的“当前状态”和下一步命令即可。
 

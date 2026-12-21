@@ -1,5 +1,8 @@
 # Q-EvoAudit · M2 Agent 部署仓库
 
+> **2026-12-21 状态提示：本文档中的 E11–E14 状态是历史记录，不代表当前 W5 RSI 进度。**
+> 当前本地主策略为 27B，主研究线为推荐式 RSI；请以主工作区的 AGENTS.md、docs/reports/HANDOFF-2026-12-21.md、docs/plans/W5-Recommender-RSI-Plan.md v2.0 和 m2-server/data/experience/README.md 为准。
+
 这个仓库只做一件事：把 **M2 核验 Agent 的代码** 和 **它跑出来的实验结果** 放到同一棵
 git 树里，让本地与服务器通过 `git pull/push` 同步，不再手工拷文件。
 
