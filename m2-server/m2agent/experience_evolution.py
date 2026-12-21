@@ -1108,7 +1108,10 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "tickets in that cluster. Use support and failure keys to prefer transferable "
         "assets over one-ticket rules. Never advise assuming a library default, "
         "guessing a missing value, or deriving key_size from a hash length; every "
-        "non-null crypto fact needs explicit source evidence."
+        "non-null crypto fact needs explicit source evidence. If a cluster has "
+        "resolution_status abstain or manual_review and empty gap_types, prefer an "
+        "asset that forces a concrete first evidence step (emit a gap and inspect "
+        "the callsite/source) instead of a generic reminder."
     )
     if compact:
         failure_context = {
