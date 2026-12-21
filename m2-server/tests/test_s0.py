@@ -73,6 +73,50 @@ def test_s0_accepts_after_gap_closure(tmp_path):
     assert result.evidence[-1].supports == ["key_size"]
 
 
+def test_forced_diagnostic_trace_symbol_prepends_source_definition(tmp_path):
+    repo = tmp_path
+    (repo / "src").mkdir()
+    (repo / "src" / "call.py").write_text(
+        "def use():\n    return jwt.encode(claims, key)\n", encoding="utf-8")
+    (repo / "lib.py").write_text(
+        'def encode(claims, key, algorithm="HS256"):\n    return "token"\n',
+        encoding="utf-8")
+    ticket = {
+        "ticket_id": "T-2026-999998",
+        "repo_id": "demo",
+        "file": "src/call.py",
+        "line": 2,
+        "language": "python",
+        "difficulty": "L1_Direct",
+        "l4_subtype": None,
+        "candidate": {
+            "primitive": "UNKNOWN", "call": "jwt.encode",
+            "unresolved_slots": ["algorithm"], "literal_params": {},
+        },
+    }
+    response = json.dumps({
+        "fact": {"primitive": "HMAC", "mode": "HMAC-SHA256"},
+        "field_evidence": {"primitive": ["ev_2"], "mode": ["ev_2"]},
+        "gaps": [], "confidence": 0.9,
+    })
+    result = run_s0(
+        ticket, repo, DummyModel([response]),
+        max_rounds=1, max_tool_calls=2,
+        forced_diagnostic_tool="trace_symbol_def",
+    )
+    assert result.status == "accepted"
+    assert result.diagnostic_audit["enabled"] is True
+    assert result.diagnostic_audit["executed"] is True
+    assert result.diagnostic_audit["tool"] == "trace_symbol_def"
+    assert result.diagnostic_audit["evidence_id"] == "ev_2"
+    assert result.tool_calls == 1
+    unit = result.evidence[-1]
+    assert unit.evidence_id == "ev_2"
+    assert unit.kind == "diagnostic"
+    assert unit.file_path == "lib.py"
+    assert "HS256" in unit.raw_code
+
+
 def test_s0_explicit_abstain_without_seed(tmp_path):
     repo = _repo(tmp_path)
     ticket = _ticket()

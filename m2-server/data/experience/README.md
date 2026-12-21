@@ -29,8 +29,8 @@ No RSI positive result exists yet. Do not treat the baseline or the historical
 B1 round 1 on batch1 produced 2 candidates and both were rejected. One had a
 +0.0312 BS pseudo-gain from assuming the default HS256 algorithm with zero tools
 and no explicit source evidence; the new evidence_policy_clean gate rejected it.
-The next experiment is B1 round 3 using the compiled rejected assets and memory
-as negative feedback.
+The next experiment is the forced-tool diagnostic on the 20 matched batch1
+tickets. B1 round 3 remains the next asset-proposal round after that diagnosis.
 
 ## Current artifacts
 
@@ -215,6 +215,43 @@ The trial validated the execution/compilation chain and led to two fixes:
 fixed-seed paired compilation and tool_route fill_missing/fallback semantics.
 It is not an RSI gain. See docs/analysis/w5-rsi-batch1-deterministic-results.md
 in the main workspace for details.
+
+## Forced-tool diagnostic
+
+The prepared 20-ticket subset is data/rsi_batches/forced_tool_jwt_batch1.jsonl.
+It contains the seen batch1 tickets that matched exp_9672c13e6d73.
+
+The diagnostic flag is default-off. When set, S0 executes one read-only tool
+before the first model call, adds the result as a diagnostic EvidenceUnit, and
+records diagnostic_audit in the result row.
+
+~~~bash
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+RUN_BASE=m4_w5_forced_tool_trace_jwt_batch1 \
+TICKETS=data/rsi_batches/forced_tool_jwt_batch1.jsonl \
+REPS=2 SEEDS=11,22 \
+FORCED_DIAGNOSTIC_TOOL=trace_symbol_def \
+bash scripts/run_w5_phase1_candidate.sh
+~~~
+
+Local comparison against the same-ticket A0 slice:
+
+~~~bash
+python scripts/evaluate_forced_tool_diagnostic.py \
+  --baseline-results \
+    ../results/m4_w5_rsi_27b_a0_batch1/rep1/results.jsonl \
+    ../results/m4_w5_rsi_27b_a0_batch1/rep2/results.jsonl \
+  --diagnostic-results \
+    ../results/m4_w5_forced_tool_trace_jwt_batch1/rep1/results.jsonl \
+    ../results/m4_w5_forced_tool_trace_jwt_batch1/rep2/results.jsonl \
+  --tickets data/tickets_w4_dev.jsonl \
+  --labels ../../data-module/annotations/pilot/w5_v1/adjudicated_real_w5_v1.jsonl \
+  --subset data/rsi_batches/forced_tool_jwt_batch1.jsonl \
+  --seeds 11,22 --forced-tool trace_symbol_def \
+  --out-json data/experience/w5_rsi_forced_tool_trace_jwt_batch1.json \
+  --out-md ../../docs/analysis/w5-rsi-forced-tool-trace-jwt-batch1.md
+~~~
 
 ## Optional external teacher B2/B3
 

@@ -49,6 +49,7 @@ ALLOWED_TOOLS = {
     "lookup_config",
     "lookup_knowledge",
 }
+FORCED_DIAGNOSTIC_TOOLS = {"trace_symbol_def", "inspect_code_window"}
 
 CRYPTO_FIELDS = ("primitive", "mode", "curve", "key_size")
 # Backward-compatible alias for the pre-v7 validator/tests.
@@ -316,6 +317,7 @@ class S0Result:
     hypothesis_audit: dict[str, Any] = field(default_factory=dict)
     usage_audit: dict[str, Any] = field(default_factory=dict)
     experience_audit: dict[str, Any] = field(default_factory=dict)
+    diagnostic_audit: dict[str, Any] = field(default_factory=dict)
 
     def resolution_status(self) -> str:
         if self.status != "accepted":
@@ -347,6 +349,8 @@ class S0Result:
             payload["usage_audit"] = dict(self.usage_audit)
         if self.experience_audit:
             payload["experience_audit"] = dict(self.experience_audit)
+        if self.diagnostic_audit:
+            payload["diagnostic_audit"] = dict(self.diagnostic_audit)
         return payload
 
 
@@ -1108,6 +1112,25 @@ def _default_task_args(tool: str, gap: EvidenceGap, ticket: Any) -> dict[str, An
     return {}
 
 
+def _forced_diagnostic_args(tool: str, ticket: Any) -> dict[str, Any]:
+    """Args for the explicit, default-off forced-tool diagnostic only."""
+    if tool == "trace_symbol_def":
+        candidate = _get(ticket, "candidate", {}) or {}
+        if not isinstance(candidate, dict):
+            candidate = candidate.model_dump()
+        call = str(candidate.get("call") or "")
+        parts = re.findall(r"[A-Za-z_][A-Za-z0-9_]*", call)
+        symbol = parts[-1] if parts else "encode"
+        return {"symbol": symbol, "from_file": _get(ticket, "file")}
+    if tool == "inspect_code_window":
+        return {
+            "file": _get(ticket, "file"),
+            "line": int(_get(ticket, "line") or 1),
+            "radius": 45,
+        }
+    return {}
+
+
 def _template_tools(templates: Any, field: str) -> list[str]:
     if isinstance(templates, dict):
         raw = templates.get(field) or templates.get("*") or []
@@ -1461,12 +1484,20 @@ def run_s0(
     usage_recall_threshold: float = DEFAULT_RECALL_THRESHOLD,
     max_usage_gaps: int = 2,
     experience_hints: Optional[Iterable[dict[str, Any]]] = None,
+    forced_diagnostic_tool: Optional[str] = None,
 ) -> S0Result:
     if usage_resolver not in {"legacy", "evidence_v2"}:
         raise ValueError(f"unsupported usage_resolver: {usage_resolver!r}")
     usage_recall_threshold = max(0.0, min(1.0, float(usage_recall_threshold)))
     max_usage_gaps = max(0, int(max_usage_gaps))
     hypothesis_k = max(1, min(int(hypothesis_k), 4))
+    if forced_diagnostic_tool is not None:
+        forced_diagnostic_tool = str(forced_diagnostic_tool).strip().lower()
+        if forced_diagnostic_tool in {"", "none", "off"}:
+            forced_diagnostic_tool = None
+        elif forced_diagnostic_tool not in FORCED_DIAGNOSTIC_TOOLS:
+            raise ValueError(
+                f"unsupported forced_diagnostic_tool: {forced_diagnostic_tool!r}")
     experience_hints = list(experience_hints or [])
     experience_audit = ({
         "retrieved_count": len(experience_hints),
@@ -1547,6 +1578,53 @@ def run_s0(
         for u in evidence if isinstance(u, EvidenceUnit)
     }
 
+    diagnostic_audit: dict[str, Any] = {}
+    if forced_diagnostic_tool:
+        diag_args = _forced_diagnostic_args(forced_diagnostic_tool, ticket)
+        diagnostic_audit = {
+            "enabled": True,
+            "tool": forced_diagnostic_tool,
+            "args": diag_args,
+            "executed": False,
+            "evidence_id": None,
+            "support_scope": "diagnostic_all_crypto_fields",
+        }
+        try:
+            observation = box.call(forced_diagnostic_tool, diag_args)
+        except (BudgetExceeded, ToolError) as exc:
+            observation = f"ERROR: {exc}"
+            diagnostic_audit["error"] = str(exc)
+        diagnostic_audit["tool_calls"] = len(box.calls)
+        diagnostic_audit["observation_nonempty"] = bool(observation.strip())
+        if (observation and not observation.startswith("ERROR:")
+                and observation.strip() not in {"(no hits)", "(definition not found)"}):
+            file_path = str(diag_args.get("file") or file_rel)
+            start_line = int(diag_args.get("line") or line)
+            match = re.match(r"^([^:\n]+):(\d+):", observation)
+            if match:
+                file_path = match.group(1)
+                start_line = int(match.group(2))
+            unit = EvidenceUnit(
+                evidence_id=f"ev_{len(evidence)}",
+                kind="diagnostic",
+                summary=next(
+                    (ln.strip() for ln in observation.splitlines() if ln.strip()),
+                    "(no output)",
+                )[:240],
+                file_path=file_path,
+                start_line=start_line,
+                end_line=start_line,
+                raw_code=observation[:6000],
+                source_tool=forced_diagnostic_tool,
+                supports=list(CRYPTO_FIELDS),
+                confidence=0.6,
+            )
+            evidence.append(unit)
+            seen_units.add((
+                unit.source_tool, unit.file_path, unit.start_line, unit.summary))
+            diagnostic_audit["executed"] = True
+            diagnostic_audit["evidence_id"] = unit.evidence_id
+
     def _result(status: str, reason: Optional[str] = None) -> S0Result:
         knowledge_audit = {
             "n_hits": len(knowledge_evidence),
@@ -1568,6 +1646,7 @@ def run_s0(
             },
             usage_audit=dict(usage_audit),
             experience_audit=dict(experience_audit),
+            diagnostic_audit=dict(diagnostic_audit),
         )
 
     for rounds in range(1, max_rounds + 1):

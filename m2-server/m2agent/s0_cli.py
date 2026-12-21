@@ -76,6 +76,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--experience-include-candidates",
                     action=argparse.BooleanOptionalAction, default=False,
                     help="explicitly allow candidate-status assets during a trial run")
+    ap.add_argument("--forced-diagnostic-tool",
+                    choices=["none", "trace_symbol_def", "inspect_code_window"],
+                    default="none",
+                    help="diagnostic-only: force one read-only tool before the first model call")
     ap.add_argument("--knowledge-base", default=None,
                     help="path to reviewed KB JSONL (e.g. data/knowledge/crypto_kb_v1.jsonl)")
     ap.add_argument("--knowledge-top-k", type=int, default=None,
@@ -164,6 +168,8 @@ def main(argv: list[str] | None = None) -> int:
         ("kept", "passed", "candidate")
         if args.experience_include_candidates else ("kept", "passed")
     )
+    forced_diagnostic_tool = (None if args.forced_diagnostic_tool == "none"
+                              else args.forced_diagnostic_tool)
     kb = None
     kb_sha256 = None
     if knowledge_path:
@@ -281,6 +287,7 @@ def main(argv: list[str] | None = None) -> int:
                     usage_recall_threshold=usage_recall_threshold,
                     max_usage_gaps=max_usage_gaps,
                     experience_hints=experience_hints,
+                    forced_diagnostic_tool=forced_diagnostic_tool,
                 )
             except (ModelError, RuntimeError, OSError) as exc:
                 counts["error"] += 1
@@ -364,6 +371,7 @@ def main(argv: list[str] | None = None) -> int:
                "experience_counts": {str(k): v for k, v in sorted(experience_counts.items())},
                "experience_routes_applied": {
                    str(k): v for k, v in sorted(experience_route_counts.items())},
+               "forced_diagnostic_tool": forced_diagnostic_tool,
                "errors": errors,
                "elapsed_s": round(time.monotonic() - started, 2), "out": str(out)}
     if usage_resolver == "evidence_v2":

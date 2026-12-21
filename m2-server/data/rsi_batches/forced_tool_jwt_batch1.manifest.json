@@ -1,0 +1,43 @@
+{
+  "version": "w5-forced-tool-diagnostic-subset-v1",
+  "role": "diagnostic_only_not_rsi_trial",
+  "through_batch": "batch1",
+  "batches": [
+    "batch1"
+  ],
+  "seen_repos": [
+    "unseen_jwskate",
+    "unseen_kafka_e2ee",
+    "unseen_python_jose"
+  ],
+  "asset_id": "exp_9672c13e6d73",
+  "asset_sha256": "7ea6175109623069caee60c8083c9f29f7c916b2a08d8a366b6d8b29cf6510fb",
+  "asset_when": {
+    "call_family": "jwt.encode",
+    "l4": true,
+    "language": "python",
+    "primitive_hint": "unknown"
+  },
+  "tickets": 20,
+  "ticket_ids_sha256": "a1d23c6cc73a882772c94f5f9337dee23be280c608f66aa2c952081a6ec220d4",
+  "inputs": {
+    "tickets": {
+      "path": "data/tickets_w4_dev.jsonl",
+      "sha256": "130729eaa123b1d87cb44194968fd512c34a9e9530e316fa8fd1fd8af9b651bf"
+    },
+    "manifest": {
+      "path": "data/experience/w5_rsi_dev_split.json",
+      "sha256": "02f08e6566c55009c1faf054c8d17aa409ae15bd8c2d7db4b8b0fd82e6b3ae5d"
+    },
+    "assets": {
+      "path": "data/experience/w5_rsi_b1_r2_candidates_27b_batch1.jsonl",
+      "sha256": "44112247ae034c6bebd91b65153e1f717a637b8a1405a445cad027b27c1d7f66"
+    }
+  },
+  "out": {
+    "path": "data/rsi_batches/forced_tool_jwt_batch1.jsonl",
+    "sha256": "79636d7bc46d7ae6b013521ed1c89144da3e60e67738f655554c322b90f32849"
+  },
+  "unseen_eval_touched": false,
+  "heldout_touched": false
+}

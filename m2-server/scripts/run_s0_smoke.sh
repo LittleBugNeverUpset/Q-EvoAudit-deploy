@@ -20,6 +20,7 @@ KNOWLEDGE_KIND=${KNOWLEDGE_KIND:-any}
 EXPERIENCE_ASSETS=${EXPERIENCE_ASSETS:-}
 EXPERIENCE_TOP_K=${EXPERIENCE_TOP_K:-3}
 EXPERIENCE_INCLUDE_CANDIDATES=${EXPERIENCE_INCLUDE_CANDIDATES:-0}
+FORCED_DIAGNOSTIC_TOOL=${FORCED_DIAGNOSTIC_TOOL:-none}
 OUT=${OUT:-../results/$RUN/results.jsonl}
 RUN_DIR=$(dirname "$OUT")
 mkdir -p "$RUN_DIR"
@@ -45,6 +46,7 @@ mkdir -p "$RUN_DIR"
   echo "experience_assets: ${EXPERIENCE_ASSETS:-none}"
   echo "experience_top_k: $EXPERIENCE_TOP_K"
   echo "experience_include_candidates: $EXPERIENCE_INCLUDE_CANDIDATES"
+  echo "forced_diagnostic_tool: $FORCED_DIAGNOSTIC_TOOL"
   if [ -n "$EXPERIENCE_ASSETS" ] && [ -f "$EXPERIENCE_ASSETS" ]; then
     echo "experience_assets_sha256: $(sha256sum "$EXPERIENCE_ASSETS" | cut -d' ' -f1)"
   fi
@@ -72,6 +74,9 @@ if [ -n "$EXPERIENCE_ASSETS" ]; then
   if [ "$EXPERIENCE_INCLUDE_CANDIDATES" = "1" ]; then
     ARGS+=(--experience-include-candidates)
   fi
+fi
+if [ "$FORCED_DIAGNOSTIC_TOOL" != "none" ]; then
+  ARGS+=(--forced-diagnostic-tool "$FORCED_DIAGNOSTIC_TOOL")
 fi
 
 python -m m2agent.s0_cli "${ARGS[@]}" | tee "$RUN_DIR/summary.json"
