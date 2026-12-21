@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -23,6 +24,7 @@ from m2agent.experience_evolution import (  # noqa: E402
     _dedupe_assets,
     _find_json_object,
     build_proposer_messages,
+    failure_card_groups,
     load_memory,
     make_memory_entry,
     merge_memory,
@@ -33,7 +35,7 @@ from m2agent.experience_evolution import (  # noqa: E402
     sha256_file,
     write_jsonl,
 )
-from m2agent.models import OllamaModel  # noqa: E402
+from m2agent.models import ModelError, OllamaModel  # noqa: E402
 
 
 def _safe_role(value: str) -> str:
@@ -60,6 +62,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base-url", default="http://localhost:11434")
     ap.add_argument("--think", choices=["auto", "true", "false"], default="false")
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--num-ctx", type=int, default=8192,
+                    help="Ollama context window for the proposer")
+    ap.add_argument("--max-tokens", type=int, default=2048,
+                    help="max generated tokens for the proposer")
+    ap.add_argument("--max-clusters", type=int, default=12,
+                    help="maximum failure clusters included per proposer call")
+    ap.add_argument("--compact-cards", action=argparse.BooleanOptionalAction,
+                    default=True,
+                    help="compress repeated failure cards into cluster summaries")
+    ap.add_argument("--max-prompt-chars", type=int, default=0,
+                    help="override automatic prompt char budget (0 = auto)")
     ap.add_argument("--max-assets", type=int, default=8)
     ap.add_argument("--min-support", type=int, default=2)
     ap.add_argument("--round", type=int, default=0)
@@ -71,6 +84,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--memory", default=None)
     ap.add_argument("--out-memory", default=None)
     args = ap.parse_args(argv)
+    if args.num_ctx < 2048:
+        raise SystemExit("--num-ctx must be >= 2048")
+    if args.max_tokens < 256 or args.max_tokens >= args.num_ctx:
+        raise SystemExit("--max-tokens must be >= 256 and smaller than --num-ctx")
 
     cards = read_jsonl(args.cards)
     if args.through_batch:
@@ -86,6 +103,15 @@ def main(argv: list[str] | None = None) -> int:
         "deterministic_v1" if args.mode == "deterministic" else _safe_role(args.model))
 
     rejected: list[dict] = []
+    context_audit: dict = {
+        "num_ctx": args.num_ctx,
+        "max_tokens": args.max_tokens,
+        "compact_cards": args.compact_cards,
+        "failure_clusters": len(failure_card_groups(cards)),
+        "chunks": 0,
+        "prompt_chars": [],
+        "max_prompt_chars": 0,
+    }
     if args.mode == "deterministic":
         proposed = propose_deterministic(
             cards, max_assets=args.max_assets, min_support=args.min_support,
@@ -95,19 +121,92 @@ def main(argv: list[str] | None = None) -> int:
         model = OllamaModel(
             base_url=args.base_url, model=args.model,
             format_schema=ASSET_PROPOSAL_SCHEMA, think=think,
-            seed=args.seed, num_ctx=8192, max_tokens=4096,
+            seed=args.seed, num_ctx=args.num_ctx, max_tokens=args.max_tokens,
             timeout=600,
         )
-        messages = build_proposer_messages(
-            cards, existing_assets=existing, memory=memory,
-            max_assets=args.max_assets)
-        raw = model.generate(messages)
-        payload = _find_json_object(raw)
-        if payload is None:
-            raise SystemExit("proposer model returned no valid JSON object")
-        proposed, rejected = propose_from_model_payload(
-            payload, cards, model_role=role, max_assets=args.max_assets,
-            round_number=args.round, generation=args.generation)
+        max_prompt_chars = args.max_prompt_chars or max(
+            4000, int((args.num_ctx - args.max_tokens - 384) * 3))
+        context_audit["max_prompt_chars"] = max_prompt_chars
+
+        # Keep repeated cards in the same cluster together, but split clusters
+        # across calls if a future batch no longer fits the local context.
+        chunks: list[list[dict]] = []
+        group_items = failure_card_groups(cards)
+        if not args.compact_cards:
+            chunks = [cards]
+        else:
+            current: list[dict] = []
+            current_groups = 0
+            remaining_groups = [members for _, members in group_items]
+            for members in remaining_groups:
+                candidate = current + members
+                candidate_messages = build_proposer_messages(
+                    candidate, existing_assets=existing, memory=memory,
+                    max_assets=args.max_assets, compact=True,
+                    max_clusters=args.max_clusters)
+                candidate_chars = len(json.dumps(candidate_messages, ensure_ascii=False))
+                if current and (
+                        candidate_chars > max_prompt_chars
+                        or current_groups >= args.max_clusters):
+                    chunks.append(current)
+                    current = list(members)
+                    current_groups = 1
+                else:
+                    current = candidate
+                    current_groups += 1
+            if current:
+                chunks.append(current)
+            if not chunks:
+                chunks = [cards]
+
+        per_chunk_assets = max(1, math.ceil(args.max_assets / max(1, len(chunks))))
+        accepted_all: list[dict] = []
+        for chunk_index, chunk_cards in enumerate(chunks, start=1):
+            messages = build_proposer_messages(
+                chunk_cards, existing_assets=existing, memory=memory,
+                max_assets=per_chunk_assets, compact=args.compact_cards,
+                max_clusters=args.max_clusters)
+            prompt_chars = len(json.dumps(messages, ensure_ascii=False))
+            if prompt_chars > max_prompt_chars:
+                # Try the most aggressive compact representation before failing.
+                messages = build_proposer_messages(
+                    chunk_cards, existing_assets=[], memory=[],
+                    max_assets=per_chunk_assets, compact=True,
+                    max_clusters=args.max_clusters, max_examples=0)
+                prompt_chars = len(json.dumps(messages, ensure_ascii=False))
+            if prompt_chars > max_prompt_chars:
+                raise SystemExit(
+                    f"proposer chunk {chunk_index}/{len(chunks)} still needs "
+                    f"{prompt_chars} chars > budget {max_prompt_chars}; "
+                    "increase --num-ctx or reduce the input cards")
+            context_audit["prompt_chars"].append(prompt_chars)
+            try:
+                raw = model.generate(messages)
+            except ModelError as exc:
+                raise SystemExit(
+                    f"proposer model failed at chunk {chunk_index}/{len(chunks)}: {exc}. "
+                    "Try --num-ctx 16384 or a smaller --max-clusters."
+                ) from exc
+            payload = _find_json_object(raw)
+            if payload is None:
+                raise SystemExit(
+                    f"proposer model returned no valid JSON object at chunk "
+                    f"{chunk_index}/{len(chunks)}")
+            accepted, chunk_rejected = propose_from_model_payload(
+                payload, chunk_cards, model_role=role,
+                max_assets=per_chunk_assets,
+                round_number=args.round, generation=args.generation)
+            for item in chunk_rejected:
+                item["chunk"] = chunk_index
+            accepted_all.extend(accepted)
+            rejected.extend(chunk_rejected)
+
+        accepted_all.sort(key=lambda asset: (
+            -int((asset.get("provenance") or {}).get("support") or 0),
+            str(asset.get("asset_id") or ""),
+        ))
+        proposed = _dedupe_assets(accepted_all)[:args.max_assets]
+        context_audit["chunks"] = len(chunks)
 
     existing_signatures = {_signature(asset) for asset in existing}
     new_assets = [asset for asset in proposed
@@ -153,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
             "rejected": len(rejected),
         },
         "new_asset_ids": [asset["asset_id"] for asset in new_assets],
+        "context": context_audit,
     }
     if args.summary:
         target = Path(args.summary)

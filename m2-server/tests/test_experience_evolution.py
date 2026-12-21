@@ -1,4 +1,5 @@
 import json
+import importlib.util
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,8 @@ from m2agent.experience import make_asset, validate_asset, write_assets
 from m2agent.experience_evolution import (
     analyze_learning_curve,
     build_failure_cards,
+    build_proposer_messages,
+    compact_failure_card_clusters,
     compile_trials,
     evaluate_trial,
     privacy_scan_assets,
@@ -425,6 +428,111 @@ def test_learning_curve_requires_each_fixed_seed_to_improve():
     assert report["stages"]["A5"]["metrics"]["balanced_sufficiency"] > 0.5
     assert report["gates"]["all_repeats_final_beats_baseline_bs"] is False
     assert report["passed_all_criteria"] is False
+
+
+def _synthetic_failure_cards(count=18):
+    cards = []
+    for index in range(count):
+        cards.append({
+            "card_id": f"fc_{index:012d}",
+            "batch": "batch1",
+            "source_model_role": "main_policy_27b",
+            "structural": {
+                "language": "python",
+                "difficulty": "L4_Hard_Negative",
+                "l4": True,
+                "l4_subtype": "test_code",
+                "source_rule_id": "py_jwt_encode",
+                "primitive_hint": "unknown",
+                "call_family": "jwt.encode",
+                "api_tokens": ["encode", "jwt", "unknown"],
+                "literal_params": {"algorithm": "HS256"},
+                "literal_param_keys": ["algorithm"],
+                "unresolved_slots": ["algorithm"],
+            },
+            "predicted": {
+                "primitive": None, "mode": None, "curve": None,
+                "key_size": None, "usage": "Test_Vector",
+            },
+            "target": {
+                "fact_status": "Complete", "primitive": "HMAC",
+                "mode_or_curve": "HMAC-SHA256", "key_size": None,
+                "usage_context": "Test_Vector",
+            },
+            "feedback": {
+                "failure_keys": ["under_resolution:unspecified"],
+                "gap_fields": [], "gap_types": {},
+                "resolution_status": "abstain",
+            },
+        })
+    return cards
+
+
+def test_proposer_messages_compact_repeated_failure_cards():
+    cards = _synthetic_failure_cards()
+    full = build_proposer_messages(cards, compact=False)
+    compact = build_proposer_messages(cards, compact=True)
+    full_chars = len(json.dumps(full, ensure_ascii=False))
+    compact_chars = len(json.dumps(compact, ensure_ascii=False))
+    user = json.loads(compact[1]["content"])
+    assert len(compact_failure_card_clusters(cards)) == 1
+    assert user["failure_card_clusters"][0]["support"] == 18
+    assert "failure_cards" not in user
+    assert compact_chars < full_chars
+    assert compact_chars < 18000
+
+
+def test_proposer_cli_uses_compact_prompt_and_accepts_model_output(tmp_path, monkeypatch):
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "propose_experience_assets.py"
+    spec = importlib.util.spec_from_file_location("propose_experience_assets_test", script_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+
+    cards_path = tmp_path / "cards.jsonl"
+    write_jsonl(cards_path, _synthetic_failure_cards())
+    captured = {}
+
+    class FakeOllama:
+        def __init__(self, **kwargs):
+            captured["kwargs"] = kwargs
+
+        def generate(self, messages):
+            captured["messages"] = messages
+            return json.dumps({
+                "assets": [{
+                    "asset_type": "evidence_hint",
+                    "title": "Resolve explicit JWT test algorithm",
+                    "when": {"language": "python", "call_family": "jwt.encode"},
+                    "action": {
+                        "guidance": "Check the explicit algorithm literal before resolving.",
+                        "checklist": ["Inspect the callsite argument"],
+                        "avoid": ["Do not infer from the function name"],
+                    },
+                    "tags": ["jwt", "test_code"],
+                    "rationale": "Repeated failure cluster in seen test-code calls.",
+                }]
+            })
+
+    monkeypatch.setattr(module, "OllamaModel", FakeOllama)
+    out = tmp_path / "assets.jsonl"
+    out_memory = tmp_path / "memory.jsonl"
+    summary = tmp_path / "summary.json"
+    rc = module.main([
+        "--cards", str(cards_path), "--mode", "ollama",
+        "--out", str(out), "--out-memory", str(out_memory),
+        "--summary", str(summary), "--max-assets", "2",
+        "--num-ctx", "8192", "--max-tokens", "2048",
+    ])
+    assert rc == 0
+    user = json.loads(captured["messages"][1]["content"])
+    assert user["failure_card_clusters"][0]["support"] == 18
+    assert captured["kwargs"]["num_ctx"] == 8192
+    assert captured["kwargs"]["max_tokens"] == 2048
+    result = json.loads(summary.read_text(encoding="utf-8"))
+    assert result["outputs"]["new_assets"] == 1
+    assert result["context"]["chunks"] == 1
+    assert result["context"]["prompt_chars"][0] < result["context"]["max_prompt_chars"]
 
 
 def test_trial_rejects_a_repo_material_regression_even_when_pooled_bs_rises():

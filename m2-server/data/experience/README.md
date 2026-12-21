@@ -103,6 +103,11 @@ python scripts/propose_experience_assets.py \
   --summary data/experience/w5_rsi_b1_candidates_27b_batch1.summary.json
 ~~~
 
+The proposer compresses repeated failure cards into cluster summaries and
+automatically splits clusters across calls when the prompt budget is exceeded.
+Defaults are --num-ctx 8192 and --max-tokens 2048; use --num-ctx 16384 if a
+future batch still needs more context.
+
 ### Step 3: prepare and run 27B B1 trials
 
 ~~~bash

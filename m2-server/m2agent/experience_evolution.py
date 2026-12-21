@@ -522,8 +522,10 @@ def build_failure_cards(
     return cards, summary
 
 
-def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Deterministically group cards by failure key + structural context."""
+def failure_card_groups(
+    cards: Iterable[dict[str, Any]],
+) -> list[tuple[tuple[Any, ...], list[dict[str, Any]]]]:
+    """Group cards by failure key + structural context, deterministic order."""
     groups: dict[tuple[Any, ...], list[dict[str, Any]]] = defaultdict(list)
     for card in cards:
         structural = card.get("structural") or {}
@@ -537,8 +539,19 @@ def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any
             bool(structural.get("l4")),
         )
         groups[group_key].append(card)
+    return sorted(
+        groups.items(),
+        key=lambda item: (
+            -len(item[1]),
+            json.dumps(item[0], ensure_ascii=False, sort_keys=True),
+        ),
+    )
+
+
+def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deterministically group cards by failure key + structural context."""
     out: list[dict[str, Any]] = []
-    for group_key, members in groups.items():
+    for group_key, members in failure_card_groups(cards):
         failure_keys, language, call_family, primitive, l4 = group_key
         raw = json.dumps(group_key, ensure_ascii=False, sort_keys=True)
         cluster_id = "fcl_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
@@ -555,6 +568,134 @@ def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any
         })
     out.sort(key=lambda item: (-item["count"], item["cluster_id"]))
     return out
+
+
+def _top_json_counts(values: Iterable[Any], limit: int) -> list[dict[str, Any]]:
+    counts = Counter(
+        json.dumps(value or {}, ensure_ascii=False, sort_keys=True)
+        for value in values
+    )
+    ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:max(0, limit)]
+    return [{"value": json.loads(raw), "count": count} for raw, count in ranked]
+
+
+def compact_failure_card_clusters(
+    cards: Iterable[dict[str, Any]],
+    *,
+    max_clusters: int = 12,
+    max_examples: int = 2,
+) -> list[dict[str, Any]]:
+    """Compress repeated failure cards into teacher-friendly cluster summaries.
+
+    The full original cards are still passed to propose_from_model_payload() for
+    grounding. This compact view only controls prompt size so 18+ repeated cards
+    do not overflow an 8192-token local model context.
+    """
+    grouped = failure_card_groups(cards)
+    clusters: list[dict[str, Any]] = []
+    for group_key, members in grouped[:max(1, int(max_clusters))]:
+        failure_keys, language, call_family, primitive, l4 = group_key
+        raw = json.dumps(group_key, ensure_ascii=False, sort_keys=True)
+        cluster_id = "fcl_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+        first_structural = dict((members[0].get("structural") or {}))
+
+        source_rules = sorted({
+            str((card.get("structural") or {}).get("source_rule_id"))
+            for card in members
+            if (card.get("structural") or {}).get("source_rule_id")
+        })[:4]
+        difficulties = sorted({
+            str((card.get("structural") or {}).get("difficulty"))
+            for card in members
+            if (card.get("structural") or {}).get("difficulty")
+        })[:4]
+        l4_subtypes = sorted({
+            str((card.get("structural") or {}).get("l4_subtype"))
+            for card in members
+            if (card.get("structural") or {}).get("l4_subtype")
+        })[:4]
+        token_sets = [
+            set((card.get("structural") or {}).get("api_tokens") or [])
+            for card in members
+        ]
+        if token_sets and all(token_sets):
+            common_tokens = sorted(set.intersection(*token_sets))
+        else:
+            common_tokens = []
+        if not common_tokens:
+            common_tokens = sorted({
+                str(token)
+                for tokens in token_sets
+                for token in tokens
+            })
+        literal_keys = sorted({
+            str(key)
+            for card in members
+            for key in ((card.get("structural") or {}).get("literal_param_keys") or [])
+        })[:8]
+        unresolved = sorted({
+            str(slot)
+            for card in members
+            for slot in ((card.get("structural") or {}).get("unresolved_slots") or [])
+        })[:8]
+        literal_params = {
+            key: value
+            for key, value in dict(first_structural.get("literal_params") or {}).items()
+        }
+        if len(literal_params) > 4:
+            literal_params = dict(list(literal_params.items())[:4])
+
+        structural_view: dict[str, Any] = {
+            "language": language,
+            "call_family": call_family,
+            "primitive_hint": primitive,
+            "l4": l4,
+        }
+        if source_rules:
+            structural_view["source_rule_ids"] = source_rules
+        if difficulties:
+            structural_view["difficulties"] = difficulties
+        if l4_subtypes:
+            structural_view["l4_subtypes"] = l4_subtypes
+        if common_tokens:
+            structural_view["api_tokens"] = common_tokens[:12]
+        if literal_keys:
+            structural_view["literal_param_keys"] = literal_keys
+        if literal_params:
+            structural_view["literal_params"] = literal_params
+        if unresolved:
+            structural_view["unresolved_slots"] = unresolved
+
+        gap_type_counts = Counter(
+            (
+                str(field),
+                str(gap_type),
+            )
+            for card in members
+            for field, gap_type in ((card.get("feedback") or {})
+                                    .get("gap_types") or {}).items()
+        )
+        resolution_counts = Counter(
+            str((card.get("feedback") or {}).get("resolution_status") or "unknown")
+            for card in members
+        )
+        clusters.append({
+            "cluster_id": cluster_id,
+            "support": len(members),
+            "failure_keys": list(failure_keys),
+            "structural": structural_view,
+            "gap_types": [
+                {"field": field, "gap_type": gap_type, "count": count}
+                for (field, gap_type), count in sorted(
+                    gap_type_counts.items(), key=lambda item: (-item[1], item[0]))
+            ][:8],
+            "resolution_status_counts": dict(sorted(resolution_counts.items())),
+            "target_examples": _top_json_counts(
+                [card.get("target") for card in members], max_examples),
+            "predicted_examples": _top_json_counts(
+                [card.get("predicted") for card in members], max_examples),
+        })
+    return clusters
 
 
 def _cluster_when(cluster: dict[str, Any]) -> dict[str, Any]:
@@ -926,17 +1067,19 @@ def propose_from_model_payload(
 def build_proposer_messages(cards: list[dict[str, Any]],
                             existing_assets: list[dict[str, Any]] | None = None,
                             memory: list[dict[str, Any]] | None = None,
-                            *, max_assets: int = 8) -> list[dict[str, str]]:
+                            *, max_assets: int = 8, compact: bool = True,
+                            max_clusters: int = 12,
+                            max_examples: int = 2) -> list[dict[str, str]]:
     existing = existing_assets or []
     summary = [
         {"asset_type": a.get("asset_type"), "title": a.get("title"),
          "when": a.get("when"), "status": a.get("status")}
-        for a in existing[-24:]
+        for a in existing[-12:]
     ]
     memory_view = [
         {"status": entry.get("status"), "reason": entry.get("reason"),
          "observed": entry.get("observed") or {}}
-        for entry in (memory or [])[-16:]
+        for entry in (memory or [])[-8:]
     ]
     system = (
         "You distill durable, generalizable experience assets for a cryptography "
@@ -950,11 +1093,25 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "File references must be the placeholder {ticket.file}, line references "
         "{ticket.line}, and call references {ticket.call}. Prefer short structural "
         "triggers that cover multiple cards. Teach evidence acquisition and verification; "
-        "do not memorize a target answer from one ticket."
+        "do not memorize a target answer from one ticket. Failure cards are grouped "
+        "into structural/failure clusters; support is the number of matching seen "
+        "tickets in that cluster. Use support and failure keys to prefer transferable "
+        "assets over one-ticket rules."
     )
+    if compact:
+        failure_context = {
+            "total_failure_cards": len(cards),
+            "failure_card_clusters": compact_failure_card_clusters(
+                cards, max_clusters=max_clusters, max_examples=max_examples),
+        }
+    else:
+        failure_context = {
+            "total_failure_cards": len(cards),
+            "failure_cards": cards[:32],
+        }
     user = json.dumps({
         "max_assets": int(max_assets),
-        "failure_cards": cards[:32],
+        **failure_context,
         "existing_assets": summary,
         "recent_memory": memory_view,
         "output_shape": {
