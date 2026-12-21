@@ -1,0 +1,83 @@
+{
+  "tickets": 99,
+  "outcomes": {
+    "accepted": 75,
+    "abstain": 24
+  },
+  "usage_resolution": {
+    "evidence_v2_direct": 11,
+    "none": 2,
+    "test_rule": 68,
+    "evidence_v2_insufficient": 10,
+    "unknown": 7,
+    "evidence_v2_ambiguous": 1
+  },
+  "resolution_status": {
+    "resolved": 72,
+    "abstain": 24,
+    "manual_review": 3
+  },
+  "knowledge_counts": {
+    "0": 99
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_crypto_fix_v2.json",
+  "s0_agent_version": "w5.s0.v3",
+  "s0_system_prompt_sha256": "c5869c30c19b9b6db444487af30257a9e2d269304ebc81bbe55e245b9699ce6a",
+  "experience_hint_delivery": "system_checklist",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 22,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-crypto-fix-v2"
+  },
+  "knowledge_enabled": false,
+  "experience_assets": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/m2-server/data/experience/trials/batch1_2_a5_batch2_incremental/assets/exp_10ca00c637a8.jsonl",
+  "experience_assets_sha256": "288474ca299e80ff8684d4e586b38a141a6d43b54080267d2d1818cce53e5327",
+  "experience_assets_count": 3,
+  "experience_top_k": 3,
+  "experience_include_candidates": true,
+  "experience_asset_statuses": [
+    "kept",
+    "passed",
+    "candidate"
+  ],
+  "experience_counts": {
+    "0": 58,
+    "1": 3,
+    "2": 38
+  },
+  "experience_routes_applied": {
+    "grep_repo": 12
+  },
+  "forced_diagnostic_tool": null,
+  "errors": [],
+  "elapsed_s": 893.39,
+  "out": "../results/m4_w5_rsi_a5_batch2_incremental_27b_batch1_2/exp_10ca00c637a8/rep2/results.jsonl",
+  "usage_audit_status": {
+    "resolved": 79,
+    "unknown": 2,
+    "insufficient": 17,
+    "ambiguous": 1
+  }
+}
