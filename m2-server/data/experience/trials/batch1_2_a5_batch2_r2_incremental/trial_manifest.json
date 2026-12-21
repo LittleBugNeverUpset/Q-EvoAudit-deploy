@@ -1,0 +1,37 @@
+{
+  "version": "w5-rsi-incremental-trial-manifest-v1",
+  "through_batch": "batch2",
+  "candidates": {
+    "path": "data/experience/trials/batch1_2_a5_batch2_r2_incremental/candidates.jsonl",
+    "sha256": "dd44f60bc61f9503aad9dfc55cedfba5c650bbaca55df03aa3162e29722e69c0"
+  },
+  "base_asset_ids": [
+    "exp_631bdbf87f5a",
+    "exp_cbba771b402b"
+  ],
+  "required_env": {
+    "EXPERIENCE_INCLUDE_CANDIDATES": "1"
+  },
+  "trials": [
+    {
+      "trial_id": "incremental_exp_8b516f01eb41",
+      "mode": "incremental",
+      "asset_ids": [
+        "exp_631bdbf87f5a",
+        "exp_cbba771b402b",
+        "exp_8b516f01eb41"
+      ],
+      "asset_store": "data/experience/trials/batch1_2_a5_batch2_r2_incremental/assets/exp_8b516f01eb41.jsonl",
+      "asset_store_sha256": "dd44f60bc61f9503aad9dfc55cedfba5c650bbaca55df03aa3162e29722e69c0",
+      "run_base": "m4_w5_rsi_a5_batch2_r2_incremental_27b_batch1_2/exp_8b516f01eb41",
+      "seeds": [
+        11,
+        22
+      ],
+      "results": [
+        "../results/m4_w5_rsi_a5_batch2_r2_incremental_27b_batch1_2/exp_8b516f01eb41/rep1/results.jsonl",
+        "../results/m4_w5_rsi_a5_batch2_r2_incremental_27b_batch1_2/exp_8b516f01eb41/rep2/results.jsonl"
+      ]
+    }
+  ]
+}

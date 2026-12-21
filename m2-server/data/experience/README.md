@@ -52,7 +52,10 @@ returned two valid candidates (RSA and AES usage hints) and two schema-rejected
 proposals. Their incremental trials completed and both were rejected: neither
 changed any fact/status, and each only removed one tool call. The active store
 remains A5_batch1. The proposer output shape was fixed to show distinct
-evidence_hint and tool_route schemas; next is A5_batch2 round 2 proposer.
+evidence_hint and tool_route schemas. Round 2 then produced a valid executable
+tool_route `exp_8b516f01eb41` (usage gap -> inspect_code_window radius 50) and
+a near-duplicate hint that was locally rejected. Next is the route-only
+incremental trial for `exp_8b516f01eb41`.
 
 ## Current artifacts
 
@@ -110,6 +113,9 @@ evidence_hint and tool_route schemas; next is A5_batch2 round 2 proposer.
 | w5_experience_assets_a5_batch2_27b_batch1_2.jsonl | A5_batch2 incremental compile: 2 kept base + 2 rejected candidates |
 | w5_experience_memory_a5_batch2_27b_batch1_2.jsonl | A5_batch2 memory including rejected incremental candidates |
 | w5_rsi_compile_a5_batch2_27b_batch1_2.json | A5_batch2 incremental compile report |
+| w5_rsi_a5_batch2_r2_candidates_27b_batch1_2.jsonl | round 2 proposer output (2 valid candidates) |
+| w5_rsi_a5_batch2_r2_local_review_memory_27b_batch1_2.jsonl | local review rejection of duplicate hint |
+| trials/batch1_2_a5_batch2_r2_incremental/ | route-only incremental trial (A5_batch1 + exp_8b516f01eb41) |
 
 Candidate assets are not retrieved by default: S0 retrieves only kept/passed
 unless a trial explicitly sets EXPERIENCE_INCLUDE_CANDIDATES=1.
@@ -440,25 +446,39 @@ python scripts/compile_experience_assets.py \
 The incremental trials completed and both candidates were rejected with
 `mechanism_improves` and `multi_ticket_gain`: no fact/status changed and only one
 tool call was removed on one ticket per candidate. The proposer was then fixed
-to provide separate evidence_hint and tool_route action schemas. Run round 2:
+to provide separate evidence_hint and tool_route action schemas. Round 2 ran
+and produced the executable route `exp_8b516f01eb41`; its near-duplicate hint
+`exp_81e59e50faf3` is locally recorded as rejected and not trialed again.
+
+Run the route-only incremental trial (99 tickets, two seeds):
 
 ~~~bash
-python scripts/propose_experience_assets.py \
-  --cards data/experience/w5_rsi_failure_cards_27b_a5_batch1_2.jsonl \
+TRIAL_DIR=data/experience/trials/batch1_2_a5_batch2_r2_incremental \
+RUN_BASE=m4_w5_rsi_a5_batch2_r2_incremental_27b_batch1_2 \
+TICKETS=data/rsi_batches/batch1_2.jsonl \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+REPS=2 SEEDS=11,22 \
+EXPERIENCE_TOP_K=3 \
+bash scripts/run_rsi_trial_matrix.sh
+~~~
+
+After results are synced back, compile incrementally against A5_batch1 with
+W5-dev-v3 labels (non-model steps can be run locally):
+
+~~~bash
+python scripts/compile_experience_assets.py \
+  --candidates data/experience/trials/batch1_2_a5_batch2_r2_incremental/candidates.jsonl \
+  --trial-manifest data/experience/trials/batch1_2_a5_batch2_r2_incremental/trial_manifest.json \
+  --baseline-results \
+    ../results/m4_w5_rsi_a5_batch1_seen_batch1_2/rep1/results.jsonl \
+    ../results/m4_w5_rsi_a5_batch1_seen_batch1_2/rep2/results.jsonl \
+  --tickets data/tickets_w4_dev.jsonl \
+  --labels ../../data-module/annotations/pilot/w5_v3/adjudicated_real_w5_v3.jsonl \
   --through-batch batch2 \
-  --mode ollama \
-  --model modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-  --think false \
-  --num-ctx 8192 \
-  --max-assets 4 \
-  --round 8 --generation 3 \
-  --proposer-role main_policy_27b_a5_batch2_r2 \
-  --existing-assets data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
-  --memory data/experience/w5_experience_memory_a5_batch2_27b_batch1_2.jsonl \
-  --rejected-out data/experience/w5_rsi_a5_batch2_r2_rejected_27b_batch1_2.jsonl \
-  --out data/experience/w5_rsi_a5_batch2_r2_candidates_27b_batch1_2.jsonl \
-  --out-memory data/experience/w5_rsi_a5_batch2_r2_memory_27b_batch1_2.jsonl \
-  --summary data/experience/w5_rsi_a5_batch2_r2_candidates_27b_batch1_2.summary.json
+  --input-memory data/experience/w5_experience_memory_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
+  --out-assets data/experience/w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl \
+  --out-memory data/experience/w5_experience_memory_a5_batch2_r2_27b_batch1_2.jsonl \
+  --out-report data/experience/w5_rsi_compile_a5_batch2_r2_27b_batch1_2.json
 ~~~
 
 ## Optional external teacher B2/B3
