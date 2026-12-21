@@ -316,8 +316,12 @@ def test_build_messages_injects_optional_experience_hints():
         }],
     )
     assert "Retrieved experience hints" not in base[1]["content"]
-    assert "Retrieved experience hints" in hinted[1]["content"]
-    assert "Check whether algorithm is explicit" in hinted[1]["content"]
+    assert "Retrieved experience hints" not in base[0]["content"]
+    assert "Retrieved experience hints" in hinted[0]["content"]
+    assert "fields the base" in hinted[0]["content"]
+    assert "call optional" in hinted[0]["content"]
+    assert "Check whether algorithm is explicit" in hinted[0]["content"]
+    assert "Retrieved experience hints" not in hinted[1]["content"]
 
 
 def test_s0_cli_retrieves_experience_assets_and_records_audit(tmp_path, monkeypatch, capsys):

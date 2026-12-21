@@ -25,7 +25,14 @@ from .crypto_fix import (
     finalize_result_with_crypto_fix,
 )
 from .experience import load_assets, retrieve_assets, ticket_features
-from .s0 import S0_OUTPUT_SCHEMA, run_s0, RepoMap
+from .s0 import (
+    S0_AGENT_VERSION,
+    S0_EXPERIENCE_HINT_DELIVERY,
+    S0_OUTPUT_SCHEMA,
+    SYSTEM_PROMPT as S0_SYSTEM_PROMPT,
+    run_s0,
+    RepoMap,
+)
 
 
 def _load(path: Path) -> list[dict]:
@@ -339,6 +346,10 @@ def main(argv: list[str] | None = None) -> int:
                "knowledge_top_k": knowledge_top_k if kb is not None else 0,
                "knowledge_kind": knowledge_kind if kb is not None else None,
                "scaffold_config": args.scaffold_config,
+               "s0_agent_version": S0_AGENT_VERSION,
+               "s0_system_prompt_sha256": hashlib.sha256(
+                   S0_SYSTEM_PROMPT.encode("utf-8")).hexdigest(),
+               "experience_hint_delivery": S0_EXPERIENCE_HINT_DELIVERY,
                "num_ctx": args.num_ctx,
                "max_tokens": args.max_tokens,
                "seed": args.seed,

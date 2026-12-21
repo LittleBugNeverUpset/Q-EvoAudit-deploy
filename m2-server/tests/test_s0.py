@@ -171,6 +171,7 @@ def test_pre_abstain_tool_route_runs_once_and_enables_resynthesis(tmp_path):
     assert result.status == "accepted"
     assert result.rounds == 2
     assert result.tool_calls == 1
+    assert result.experience_audit["delivery"] == "system_checklist"
     routes = result.experience_audit["routes_applied"]
     assert routes == [{
         "asset_id": asset["asset_id"],

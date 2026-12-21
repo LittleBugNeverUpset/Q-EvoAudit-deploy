@@ -163,6 +163,19 @@ Gap task examples:
 Use only the allowed tools; do not invent tool names.
 """
 
+S0_AGENT_VERSION = "w5.s0.v3"
+S0_EXPERIENCE_HINT_DELIVERY = "system_checklist"
+EXPERIENCE_HINT_RULES = """Retrieved experience hints are evidence-handling checklists.
+They are NOT labels and NOT source evidence. When a hint applies and its
+precondition is visibly satisfied by source evidence:
+- carry out the requested evidence inspection or calculation before resolving;
+- populate the resulting evidence-grounded field, including fields the base
+  rules call optional, and cite only real source evidence ids;
+- preserve other fields already supported by source evidence;
+- if the precondition is not satisfied, do not infer a value.
+Never use a hint id as field evidence and never copy a value from a hint.
+"""
+
 KNOWLEDGE_RULES = """
 Knowledge evidence rules (only active when the knowledge layer is enabled):
 - Source evidence and knowledge hints are separate sections. Hints are public
@@ -1510,6 +1523,7 @@ def run_s0(
         "retrieved_asset_ids": [str(item.get("asset_id") or "")
                                 for item in experience_hints],
         "routes_applied": [],
+        "delivery": S0_EXPERIENCE_HINT_DELIVERY,
     } if experience_hints else {})
     ticket_dict = (ticket if isinstance(ticket, dict)
                    else ticket.model_dump() if hasattr(ticket, "model_dump") else {})
@@ -2219,17 +2233,19 @@ def build_messages(
             "never cite these ids in field_evidence for crypto fact fields):\n"
             + json.dumps([h.to_prompt_dict() for h in hints], ensure_ascii=False, indent=2)
         )
-    rendered_experience = render_experience_hints(experience_hints or [])
-    if rendered_experience:
-        user += (
-            "\n\nRetrieved experience hints (structural guidance only; NOT labels "
-            "and NOT source evidence; verify every claim against repository evidence):\n"
-            + json.dumps(rendered_experience, ensure_ascii=False, indent=2)
-        )
     if feedback:
         user += "\n\nPrevious validation feedback (fix these or emit a gap):\n- " + "\n- ".join(feedback)
     user += "\n\nSynthesize the fact or list the missing evidence gaps."
-    system = SYSTEM_PROMPT + (KNOWLEDGE_RULES if has_knowledge_hints else "")
+    rendered_experience = render_experience_hints(experience_hints or [])
+    system_parts = [SYSTEM_PROMPT]
+    if rendered_experience:
+        system_parts.append(
+            EXPERIENCE_HINT_RULES
+            + json.dumps(rendered_experience, ensure_ascii=False, indent=2)
+        )
+    if has_knowledge_hints:
+        system_parts.append(KNOWLEDGE_RULES)
+    system = "\n\n".join(system_parts)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
