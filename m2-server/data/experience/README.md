@@ -62,8 +62,17 @@ now handles those classes, while generic RSAJwk generation stays Unknown.
 Because the verifier changed, old A0/A5_batch1 v2 results are historical. The
 usage_v3 corrected reruns completed: A0 resolved 62 / joint 28, A5_batch1
 resolved 74 / joint 52, 24 gains and 0 losses, all gates passed. The RSA64 L4
-test-key threshold bug is fixed. Next is the 26-ticket HMAC v3 diagnostic
-(21 failures + 5 controls) for the broadened trigger and gap-before-null hint.
+test-key threshold bug is fixed. The 26-ticket HMAC v3 diagnostic then completed:
+26/26 recalled and 4 grep routes executed, but joint stayed 5 and crypto stayed
+.1923. The broadened trigger fixed recall, while the model still produced null,
+64, 192, or regressed values. All 21 HMAC key_size failures trace to explicit
+same-file Python literals (4 direct, 6 local-variable, 11 fixture). `w5-crypto-fix-v3`
+now parses those literals deterministically, fixes both null and wrong values,
+and records source evidence + audit rules; v1/v2 remain frozen. A new
+`allow_pre_resolution` tool_route flag is also implemented (default off; legacy
+asset rendering is byte-identical). Next, rerun corrected A0/A5_batch1 under the
+same `u2_2_crypto_fix_v3.json` before deciding whether any HMAC v4 asset has
+independent value.
 
 ## Current artifacts
 
@@ -128,6 +137,8 @@ test-key threshold bug is fixed. Next is the 26-ticket HMAC v3 diagnostic
 | w5_rsi_failure_cards_27b_a5_batch1_2_usage_v3.jsonl | 24 failure cards after usage_v3 |
 | w5_rsi_hmac_v3_candidates_27b_batch1_2.jsonl | HMAC trigger/quote revision assets |
 | trials/hmac_v3_diagnostic_27b_batch1_2/ | 26-ticket HMAC v3 diagnostic bundle |
+| deploy/results/m4_w5_rsi_hmac_v3_diagnostic_27b_batch1_2/ | completed 26-ticket HMAC v3 diagnostic (2 seeds, no net gain) |
+| m2-server/data/w5_candidate_configs/u2_2_crypto_fix_v3.json | frozen scaffold config with deterministic HMAC literal key_size rule |
 | w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile: route rejected, 2 kept base assets |
 | w5_experience_memory_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile memory with route rejection |
 | w5_rsi_compile_a5_batch2_r2_27b_batch1_2.json | route-only incremental compile report |
@@ -426,8 +437,18 @@ usage_v3 corrected runs completed (seeds identical):
 - A5_batch1: resolved 74, BS .9658, joint 52, crypto .7027;
 - 24 gains / 0 losses, all gates passed; T-160005/160008 resolved, T-160010 Unknown.
 
-The RSA64 L4 threshold fix is in the code. HMAC v3 assets
-`exp_40033dc706f8` + `exp_fc38bc211341` are ready. Run the 26-ticket diagnostic first:
+The RSA64 L4 threshold fix and HMAC v3 26-ticket diagnostic are complete. The
+diagnostic recalled 26/26 and executed 4 grep routes, but produced no net
+metric gain (joint 5→5, crypto .1923→.1923). The HMAC key_size failures are
+therefore an engineering verifier problem, not an asset-recall problem.
+
+`w5-crypto-fix-v3` now resolves explicit same-file Python literals (direct,
+same-function local, module constant, and zero-arg fixture) and corrects both
+null and mis-counted values. `w5-crypto-fix-v1/v2` remain frozen. The optional
+`allow_pre_resolution` tool_route mechanism is also available, but does not
+change legacy prompts unless an asset explicitly sets it.
+
+Historical HMAC v3 diagnostic command (already completed; do not reuse for new claims):
 
 ~~~bash
 CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
@@ -487,23 +508,24 @@ and produced the executable route `exp_8b516f01eb41`; its near-duplicate hint
 `exp_81e59e50faf3` is locally recorded as rejected and not trialed again.
 
 The route-only trial was run and compiled (route rejected; active store remains
-A5_batch1). Because `w5-usage-evidence-v3` changed the verifier, rerun the
-same-code A0 and A5_batch1 controls on batch1_2 (two seeds each) before any new
-comparison:
+A5_batch1). `w5-usage-evidence-v3` and the RSA64 fix completed the previous
+corrected rerun. Because `w5-crypto-fix-v3` now changes verifier output for
+HMAC tickets, rerun same-code A0 and A5_batch1 controls on batch1_2 (two seeds
+each) before any new comparison:
 
 ~~~bash
-CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3.json \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-RUN_BASE=m4_w5_rsi_27b_a0_batch1_2_usage_v3 \
+RUN_BASE=m4_w5_rsi_27b_a0_batch1_2_crypto_fix_v3 \
 TICKETS=data/rsi_batches/batch1_2.jsonl \
 REPS=2 SEEDS=11,22 \
 bash scripts/run_w5_phase1_candidate.sh
 ~~~
 
 ~~~bash
-CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3.json \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-RUN_BASE=m4_w5_rsi_a5_batch1_seen_batch1_2_usage_v3 \
+RUN_BASE=m4_w5_rsi_a5_batch1_seen_batch1_2_crypto_fix_v3 \
 TICKETS=data/rsi_batches/batch1_2.jsonl \
 REPS=2 SEEDS=11,22 \
 EXPERIENCE_ASSETS=data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \

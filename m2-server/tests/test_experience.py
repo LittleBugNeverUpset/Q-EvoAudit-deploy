@@ -185,6 +185,35 @@ def test_tool_route_supports_pre_abstain_and_call_symbol_placeholder():
         })
 
 
+def test_tool_route_supports_pre_resolution_flag():
+    asset = _route_asset(action={
+        "tool": "grep_repo",
+        "when_gap": ["primitive", "key_size"],
+        "expected_support": ["primitive", "mode", "key_size"],
+        "allow_pre_resolution": True,
+        "args_template": {"pattern": "def key|return \""},
+    })
+    assert validate_asset(asset) == []
+    rendered = render_experience_hints([asset])
+    assert rendered[0]["allow_pre_resolution"] is True
+    legacy = _route_asset(action={
+        "tool": "grep_repo",
+        "when_gap": "key_size",
+        "expected_support": ["key_size"],
+        "args_template": {"pattern": "def key"},
+    })
+    legacy_rendered = render_experience_hints([legacy])
+    assert "allow_pre_resolution" not in legacy_rendered[0]
+    with pytest.raises(ValueError):
+        _route_asset(action={
+            "tool": "grep_repo",
+            "when_gap": "key_size",
+            "expected_support": ["key_size"],
+            "allow_pre_resolution": "yes",
+            "args_template": {"pattern": "key"},
+        })
+
+
 def test_tool_route_compiles_placeholders_and_only_fills_missing_tool_by_default():
     ticket = _ticket()
     ticket["candidate"]["call"] = "rsa.newkeys"

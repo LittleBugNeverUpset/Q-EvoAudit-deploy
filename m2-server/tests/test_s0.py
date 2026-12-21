@@ -187,6 +187,88 @@ def test_pre_abstain_tool_route_runs_once_and_enables_resynthesis(tmp_path):
     assert "HS256" in unit.raw_code
 
 
+def test_pre_resolution_tool_route_runs_when_optional_field_is_null(tmp_path):
+    repo = tmp_path
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_jwt.py").write_text(
+        "import jwt\n\n"
+        "def key():\n"
+        '    return "secret"\n\n'
+        "def test_case():\n"
+        "    jwt.encode(claims, key())\n",
+        encoding="utf-8",
+    )
+    ticket = {
+        "ticket_id": "T-2026-999996",
+        "repo_id": "demo",
+        "file": "tests/test_jwt.py",
+        "line": 7,
+        "language": "python",
+        "difficulty": "L4_Hard_Negative",
+        "l4_subtype": "TEST_CODE",
+        "candidate": {
+            "primitive": "HMAC", "call": "jwt.encode",
+            "unresolved_slots": ["key_size"], "literal_params": {},
+        },
+    }
+    from m2agent.experience import make_asset, retrieve_assets, ticket_features
+
+    asset = make_asset(
+        asset_type="tool_route",
+        title="Grep key fixture before resolving null key_size",
+        when={
+            "language": "python", "call_family": "jwt.encode",
+            "l4": True, "primitive_hint": {"in": ["unknown", "hmac"]},
+        },
+        action={
+            "tool": "grep_repo",
+            "when_gap": ["primitive", "key_size"],
+            "expected_support": ["primitive", "mode", "key_size"],
+            "allow_pre_resolution": True,
+            "args_template": {"pattern": "def key|return \"", "max_hits": 5},
+        },
+        status="candidate",
+    )
+    hints = retrieve_assets([asset], ticket_features(ticket), top_k=1,
+                            statuses=("candidate",))
+    first = json.dumps({
+        "fact": {"primitive": "HMAC", "mode": "HMAC-SHA256",
+                 "curve": None, "key_size": None, "usage": "Test_Vector"},
+        "field_evidence": {"primitive": ["ev_0"], "mode": ["ev_0"]},
+        "usage_candidates": [{"usage": "Test_Vector",
+                              "evidence_ids": ["ev_0"], "confidence": 1.0}],
+        "gaps": [],
+    })
+    final = json.dumps({
+        "fact": {"primitive": "HMAC", "mode": "HMAC-SHA256",
+                 "curve": None, "key_size": 48, "usage": "Test_Vector"},
+        "field_evidence": {
+            "primitive": ["ev_0"], "mode": ["ev_0"], "key_size": ["ev_2"],
+        },
+        "usage_candidates": [{"usage": "Test_Vector",
+                              "evidence_ids": ["ev_0"], "confidence": 1.0}],
+        "gaps": [],
+    })
+    result = run_s0(
+        ticket, repo, DummyModel([first, final]),
+        max_rounds=3, max_tool_calls=2,
+        usage_resolver="evidence_v2", experience_hints=hints,
+    )
+    assert result.status == "accepted"
+    assert result.rounds == 2
+    assert result.tool_calls == 1
+    assert result.fact["key_size"] == 48
+    assert result.experience_audit["routes_applied"] == [{
+        "asset_id": asset["asset_id"],
+        "gap_field": "key_size",
+        "tool": "grep_repo",
+        "phase": "pre_resolution",
+        "round": 1,
+    }]
+    assert result.evidence[-1].source_tool == "grep_repo"
+    assert 'return "secret"' in result.evidence[-1].raw_code
+
+
 def test_s0_explicit_abstain_without_seed(tmp_path):
     repo = _repo(tmp_path)
     ticket = _ticket()

@@ -414,7 +414,7 @@ def _validate_action(asset_type: str, action: Any) -> list[str]:
     elif asset_type == "tool_route":
         allowed_keys = {
             "tool", "when_gap", "args_template", "expected_support",
-            "allow_pre_abstain",
+            "allow_pre_abstain", "allow_pre_resolution",
         }
         for key in action:
             if key not in allowed_keys:
@@ -433,6 +433,9 @@ def _validate_action(asset_type: str, action: Any) -> list[str]:
         if "allow_pre_abstain" in action and not isinstance(
                 action.get("allow_pre_abstain"), bool):
             errors.append("allow_pre_abstain must be boolean")
+        if "allow_pre_resolution" in action and not isinstance(
+                action.get("allow_pre_resolution"), bool):
+            errors.append("allow_pre_resolution must be boolean")
     else:
         errors.append(f"unsupported asset_type:{asset_type}")
     return errors
@@ -765,6 +768,11 @@ def render_experience_hints(retrieved: Iterable[dict[str, Any]]) -> list[dict[st
                 "allow_pre_abstain": bool(action.get("allow_pre_abstain", False)),
                 "args_template": action.get("args_template") or {},
             }
+            # Keep legacy asset rendering byte-identical when the new flag is
+            # absent; only assets that explicitly declare it change the prompt.
+            if "allow_pre_resolution" in action:
+                payload["allow_pre_resolution"] = bool(
+                    action.get("allow_pre_resolution"))
         else:
             continue
         out.append(payload)

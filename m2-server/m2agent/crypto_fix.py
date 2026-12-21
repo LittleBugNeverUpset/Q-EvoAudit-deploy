@@ -22,18 +22,54 @@ import copy
 import io
 import re
 import tokenize
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
 
 CRYPTO_FIX_RULES_VERSION_V1 = "w5-crypto-fix-v1"
 CRYPTO_FIX_RULES_VERSION_V2 = "w5-crypto-fix-v2"
+CRYPTO_FIX_RULES_VERSION_V3 = "w5-crypto-fix-v3"
 CRYPTO_FIX_RULES_VERSION = CRYPTO_FIX_RULES_VERSION_V1
 SUPPORTED_CRYPTO_FIX_RULES_VERSIONS = {
     CRYPTO_FIX_RULES_VERSION_V1,
     CRYPTO_FIX_RULES_VERSION_V2,
+    CRYPTO_FIX_RULES_VERSION_V3,
 }
 CRYPTO_FIELDS = ("primitive", "mode", "curve", "key_size")
+
+
+@dataclass(frozen=True)
+class _StaticLiteralBytes:
+    """A statically known str/bytes literal, optionally repeated by an int."""
+
+    base: bytes
+    repeat: int = 1
+
+    @property
+    def byte_count(self) -> int:
+        return len(self.base) * self.repeat
+
+    @property
+    def bit_count(self) -> int:
+        return self.byte_count * 8
+
+    @property
+    def identity(self) -> tuple[bytes, int]:
+        return self.base, self.repeat
+
+
+@dataclass(frozen=True)
+class _HmacLiteralKeySize:
+    """One uniquely resolved static HMAC key size and its source location."""
+
+    bits: int
+    byte_count: int
+    line: int
+    raw: str
+    source_kind: str
+    rule: str
+    reason: str
 
 _PLACEHOLDER_VALUES = {
     "curve", "mode", "key", "key_size", "keysize", "algorithm",
@@ -844,6 +880,418 @@ def _mode_supported_by_callsite(mode: str, source_at_line: str,
     return any(alias in compact_context for alias in aliases.get(compact_mode, ()))
 
 
+_MAX_HMAC_LITERAL_BYTES = 1_000_000
+
+
+def _ast_dotted_name(node: ast.AST) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        parent = _ast_dotted_name(node.value)
+        return f"{parent}.{node.attr}" if parent else node.attr
+    return ""
+
+
+def _positive_int_constant(node: ast.AST) -> int | None:
+    if (isinstance(node, ast.Constant)
+            and isinstance(node.value, int)
+            and not isinstance(node.value, bool)
+            and node.value > 0):
+        return node.value
+    return None
+
+
+def _static_literal_bytes(node: ast.AST | None) -> _StaticLiteralBytes | None:
+    """Resolve only a literal str/bytes or a literal repetition by an int."""
+    if node is None:
+        return None
+    if isinstance(node, ast.Constant):
+        if isinstance(node.value, str):
+            data = node.value.encode("utf-8")
+        elif isinstance(node.value, bytes):
+            data = node.value
+        else:
+            return None
+        if not data or len(data) > _MAX_HMAC_LITERAL_BYTES:
+            return None
+        return _StaticLiteralBytes(data, 1)
+    if not isinstance(node, ast.BinOp) or not isinstance(node.op, ast.Mult):
+        return None
+    left_literal = _static_literal_bytes(node.left)
+    right_repeat = _positive_int_constant(node.right)
+    if left_literal is not None and right_repeat is not None:
+        repeat = left_literal.repeat * right_repeat
+        if len(left_literal.base) * repeat > _MAX_HMAC_LITERAL_BYTES:
+            return None
+        return _StaticLiteralBytes(left_literal.base, repeat)
+    right_literal = _static_literal_bytes(node.right)
+    left_repeat = _positive_int_constant(node.left)
+    if right_literal is not None and left_repeat is not None:
+        repeat = right_literal.repeat * left_repeat
+        if len(right_literal.base) * repeat > _MAX_HMAC_LITERAL_BYTES:
+            return None
+        return _StaticLiteralBytes(right_literal.base, repeat)
+    return None
+
+
+def _combined_ast_parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
+    parents: dict[ast.AST, ast.AST] = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parents[child] = node
+    return parents
+
+
+def _same_scope_nodes(scope: ast.AST) -> list[ast.AST]:
+    """Walk one scope without descending into nested functions/classes."""
+    out: list[ast.AST] = []
+    stack = list(ast.iter_child_nodes(scope))
+    while stack:
+        node = stack.pop()
+        out.append(node)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
+                             ast.ClassDef, ast.Lambda)):
+            continue
+        stack.extend(ast.iter_child_nodes(node))
+    return out
+
+
+def _enclosing_function(
+    node: ast.AST, parents: dict[ast.AST, ast.AST],
+) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
+    current: ast.AST | None = node
+    while current is not None:
+        current = parents.get(current)
+        if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return current
+    return None
+
+
+def _function_parameter_names(
+    function: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> set[str]:
+    args = function.args
+    names = {
+        arg.arg for arg in
+        [*args.posonlyargs, *args.args, *args.kwonlyargs]
+    }
+    if args.vararg is not None:
+        names.add(args.vararg.arg)
+    if args.kwarg is not None:
+        names.add(args.kwarg.arg)
+    return names
+
+
+def _import_binds_name(node: ast.AST, name: str) -> bool:
+    if not isinstance(node, (ast.Import, ast.ImportFrom)):
+        return False
+    for alias in node.names:
+        bound = alias.asname or alias.name.split(".", 1)[0]
+        if bound == name:
+            return True
+    return False
+
+
+def _source_line(source: list[str], line: int) -> str:
+    if 1 <= line <= len(source):
+        return source[line - 1]
+    return ""
+
+
+def _resolve_local_static_assignment(
+    scope: ast.FunctionDef | ast.AsyncFunctionDef,
+    name: str,
+    call_line: int,
+    source: list[str],
+    parents: dict[ast.AST, ast.AST],
+) -> tuple[str, _StaticLiteralBytes | None, int, str]:
+    """Resolve a same-function local; distinguish absent from dynamic."""
+    values: list[tuple[_StaticLiteralBytes, int]] = []
+    handled_stores: set[int] = set()
+    for node in _same_scope_nodes(scope):
+        line = getattr(node, "lineno", None)
+        if line is None or line > call_line:
+            continue
+        if isinstance(node, ast.Assign):
+            if parents.get(node) is not scope:
+                continue
+            if (len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name)
+                    and node.targets[0].id == name):
+                literal = _static_literal_bytes(node.value)
+                if literal is not None:
+                    values.append((literal, int(node.lineno)))
+                    handled_stores.add(id(node.targets[0]))
+        elif isinstance(node, ast.AnnAssign):
+            if parents.get(node) is not scope:
+                continue
+            if (isinstance(node.target, ast.Name)
+                    and node.target.id == name
+                    and node.value is not None):
+                literal = _static_literal_bytes(node.value)
+                if literal is not None:
+                    values.append((literal, int(node.lineno)))
+                    handled_stores.add(id(node.target))
+
+    dynamic = False
+    for node in _same_scope_nodes(scope):
+        line = getattr(node, "lineno", None)
+        if line is None or line > call_line:
+            continue
+        if (isinstance(node, ast.Name)
+                and isinstance(node.ctx, ast.Store)
+                and node.id == name
+                and id(node) not in handled_stores):
+            dynamic = True
+            break
+        if _import_binds_name(node, name):
+            dynamic = True
+            break
+    if dynamic or (values and len({item[0].identity for item in values}) != 1):
+        return "unresolved", None, 0, ""
+    if values:
+        literal, line = values[0]
+        return "bound", literal, line, _source_line(source, line)
+    return "none", None, 0, ""
+
+
+def _resolve_module_assignment(
+    module: ast.Module,
+    name: str,
+    source: list[str],
+) -> tuple[_StaticLiteralBytes | None, int, str]:
+    """Resolve one unique module-level literal assignment."""
+    values: list[tuple[_StaticLiteralBytes, int]] = []
+    handled_stores: set[int] = set()
+    for stmt in module.body:
+        if isinstance(stmt, ast.Assign):
+            if (len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Name)
+                    and stmt.targets[0].id == name):
+                literal = _static_literal_bytes(stmt.value)
+                if literal is not None:
+                    values.append((literal, int(stmt.lineno)))
+                    handled_stores.add(id(stmt.targets[0]))
+        elif isinstance(stmt, ast.AnnAssign):
+            if (isinstance(stmt.target, ast.Name)
+                    and stmt.target.id == name
+                    and stmt.value is not None):
+                literal = _static_literal_bytes(stmt.value)
+                if literal is not None:
+                    values.append((literal, int(stmt.lineno)))
+                    handled_stores.add(id(stmt.target))
+        elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)) and stmt.name == name:
+            # A module function with this name makes a bare Name reference
+            # ambiguous for key bytes; only an explicit zero-arg Call can use it.
+            return None, 0, ""
+
+    for node in _same_scope_nodes(module):
+        if (isinstance(node, ast.Name)
+                and isinstance(node.ctx, ast.Store)
+                and node.id == name
+                and id(node) not in handled_stores):
+            return None, 0, ""
+        if _import_binds_name(node, name):
+            return None, 0, ""
+    if not values or len({item[0].identity for item in values}) != 1:
+        return None, 0, ""
+    literal, line = values[0]
+    return literal, line, _source_line(source, line)
+
+
+def _resolve_same_file_fixture(
+    module: ast.Module,
+    name: str,
+    source: list[str],
+) -> tuple[_StaticLiteralBytes | None, int, str]:
+    """Resolve a zero-argument same-file fixture/helper returning a literal."""
+    if not name:
+        return None, 0, ""
+    functions = [
+        stmt for stmt in module.body
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and stmt.name == name
+    ]
+    if len(functions) != 1:
+        return None, 0, ""
+    # A module variable/import with the same name makes fixture resolution
+    # ambiguous.  A bare module assignment is checked separately.
+    for node in _same_scope_nodes(module):
+        if (isinstance(node, ast.Name)
+                and isinstance(node.ctx, ast.Store)
+                and node.id == name):
+            return None, 0, ""
+        if _import_binds_name(node, name):
+            return None, 0, ""
+
+    function = functions[0]
+    if _function_parameter_names(function):
+        return None, 0, ""
+    nodes = _same_scope_nodes(function)
+    if any(isinstance(node, (ast.Yield, ast.YieldFrom)) for node in nodes):
+        return None, 0, ""
+    returns: list[tuple[_StaticLiteralBytes, int]] = []
+    for node in nodes:
+        if not isinstance(node, ast.Return):
+            continue
+        literal = _static_literal_bytes(node.value)
+        if literal is None:
+            return None, 0, ""
+        returns.append((literal, int(node.lineno)))
+    if not returns or len({item[0].identity for item in returns}) != 1:
+        return None, 0, ""
+    literal, line = returns[0]
+    return literal, line, _source_line(source, line)
+
+
+def _find_ticket_call(
+    tree: ast.Module, ticket_line: int, ticket_call: str,
+) -> ast.Call | None:
+    symbols = re.findall(r"[A-Za-z_][A-Za-z0-9_]*", ticket_call or "")
+    if not symbols:
+        return None
+    symbol = symbols[-1]
+    matches: list[ast.Call] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        start = getattr(node, "lineno", None)
+        end = getattr(node, "end_lineno", start) or start
+        if start is None or not (int(start) <= ticket_line <= int(end)):
+            continue
+        func_name = _ast_dotted_name(node.func)
+        if func_name.split(".")[-1] == symbol:
+            matches.append(node)
+    return matches[0] if len(matches) == 1 else None
+
+
+def _hmac_key_argument(call: ast.Call, ticket_call: str) -> ast.AST | None:
+    func_name = _ast_dotted_name(call.func).lower()
+    candidate = str(ticket_call or "").lower()
+    is_jwt = any(token in func_name or token in candidate
+                 for token in ("jwt", "jws"))
+    is_hmac = "hmac" in func_name or "hmac" in candidate
+    if not is_jwt and not is_hmac:
+        return None
+    for keyword in call.keywords:
+        if keyword.arg == "key":
+            return keyword.value
+    symbol = func_name.split(".")[-1]
+    if is_jwt and symbol in {"encode", "decode"} and len(call.args) >= 2:
+        return call.args[1]
+    if (is_hmac
+            and (symbol in {"new", "digest", "hmac"} or symbol.startswith("hmac"))
+            and call.args):
+        return call.args[0]
+    return None
+
+
+def _hmac_literal_key_size(
+    source: list[str], ticket_line: int, ticket_call: str,
+) -> _HmacLiteralKeySize | None:
+    """Resolve an HMAC key size from an explicit same-file Python literal.
+
+    Only four statically visible forms are accepted: a literal at the ticket
+    callsite, a literal assigned in the same function, a module-level literal
+    assignment, or a same-file zero-argument fixture returning a literal.
+    Dynamic expressions, cross-file fixtures, and ambiguous bindings are left
+    unresolved so the existing evidence gate continues to fail closed.
+    """
+    if not source:
+        return None
+    try:
+        tree = ast.parse("\n".join(source))
+    except (SyntaxError, ValueError):
+        return None
+    parents = _combined_ast_parents(tree)
+    call = _find_ticket_call(tree, ticket_line, ticket_call)
+    if call is None:
+        return None
+    key_expr = _hmac_key_argument(call, ticket_call)
+    if key_expr is None:
+        return None
+
+    source_kind = ""
+    literal: _StaticLiteralBytes | None = None
+    line = 0
+    raw = ""
+
+    direct = _static_literal_bytes(key_expr)
+    if direct is not None:
+        source_kind = "direct"
+        literal = direct
+        line = int(getattr(key_expr, "lineno", ticket_line) or ticket_line)
+        raw = _source_line(source, line)
+    elif isinstance(key_expr, ast.Name):
+        name = key_expr.id
+        function = _enclosing_function(key_expr, parents)
+        if function is not None:
+            status, local_literal, local_line, local_raw = (
+                _resolve_local_static_assignment(
+                    function, name, ticket_line, source, parents))
+            if status == "bound":
+                source_kind = "local"
+                literal = local_literal
+                line = local_line
+                raw = local_raw
+            elif status == "unresolved":
+                return None
+            elif name in _function_parameter_names(function):
+                # A pytest fixture parameter is resolved by a same-file
+                # zero-argument fixture function, never by a module constant.
+                fixture, fixture_line, fixture_raw = _resolve_same_file_fixture(
+                    tree, name, source)
+                if fixture is not None:
+                    source_kind = "fixture"
+                    literal = fixture
+                    line = fixture_line
+                    raw = fixture_raw
+            else:
+                module_literal, module_line, module_raw = _resolve_module_assignment(
+                    tree, name, source)
+                if module_literal is not None:
+                    source_kind = "module"
+                    literal = module_literal
+                    line = module_line
+                    raw = module_raw
+        else:
+            module_literal, module_line, module_raw = _resolve_module_assignment(
+                tree, name, source)
+            if module_literal is not None:
+                source_kind = "module"
+                literal = module_literal
+                line = module_line
+                raw = module_raw
+    elif isinstance(key_expr, ast.Call):
+        func_name = _ast_dotted_name(key_expr.func)
+        if (not key_expr.args and not key_expr.keywords
+                and func_name and "." not in func_name):
+            fixture, fixture_line, fixture_raw = _resolve_same_file_fixture(
+                tree, func_name, source)
+            if fixture is not None:
+                source_kind = "fixture"
+                literal = fixture
+                line = fixture_line
+                raw = fixture_raw
+
+    if literal is None or not source_kind:
+        return None
+    rule = f"hmac_python_{source_kind}_literal_key_size"
+    reason = (
+        f"{source_kind} static HMAC key literal gives "
+        f"{literal.byte_count} bytes ({literal.bit_count} bits)"
+    )
+    return _HmacLiteralKeySize(
+        bits=literal.bit_count,
+        byte_count=literal.byte_count,
+        line=line,
+        raw=raw,
+        source_kind=source_kind,
+        rule=rule,
+        reason=reason,
+    )
+
+
 def apply_crypto_fix(
     row: dict[str, Any],
     ticket: dict[str, Any],
@@ -949,11 +1397,38 @@ def apply_crypto_fix(
         )
         primitive = "HMAC"
 
+    # 4b. v3: when an HMAC key size is explicitly visible as a static literal
+    # in the same Python source, repair it deterministically.  This handles
+    # both null and mis-counted values (for example, counting quote
+    # delimiters) while leaving dynamic and cross-file bindings untouched.
+    if (rules_version == CRYPTO_FIX_RULES_VERSION_V3
+            and primitive == "HMAC" and source and file_rel.endswith(".py")):
+        ticket_call = str((ticket.get("candidate") or {}).get("call") or "")
+        resolved_key = _hmac_literal_key_size(source, ticket_line, ticket_call)
+        if resolved_key is not None and fact.get("key_size") != resolved_key.bits:
+            eid = _add_evidence(
+                fixed,
+                file_path=file_rel,
+                line=resolved_key.line,
+                raw_code=resolved_key.raw,
+                supports=["key_size"],
+                summary=(
+                    f"static HMAC key literal ({resolved_key.byte_count} bytes, "
+                    f"{resolved_key.bits} bits)"
+                ),
+            )
+            _set_field(
+                fact, field_evidence, corrections, "key_size",
+                resolved_key.bits, resolved_key.rule, [eid],
+                resolved_key.reason,
+            )
+
     # 5. PQC parameter sets are accepted only when the ticket-local preview
     # or inspect window explicitly exposes exactly one parameter set for the
     # same primitive.  Repository-wide or knowledge tokens are never used.
     if primitive in _PQC_MODES:
-        if rules_version == CRYPTO_FIX_RULES_VERSION_V2:
+        if rules_version in {CRYPTO_FIX_RULES_VERSION_V2,
+                              CRYPTO_FIX_RULES_VERSION_V3}:
             valid_modes, excluded_modes, ids = _local_pqc_modes_v2(
                 evidence, source, file_rel, ticket_line, primitive)
             if len(valid_modes) == 1:
@@ -987,7 +1462,9 @@ def apply_crypto_fix(
     # 5b. v2 explicit EC callsite normalization and dynamic-curve rejection.
     # These rules use the exact ticket callsite and never infer a curve from
     # a sibling method or a whole-file constant.
-    if rules_version == CRYPTO_FIX_RULES_VERSION_V2 and source_at_line:
+    if (rules_version in {CRYPTO_FIX_RULES_VERSION_V2,
+                          CRYPTO_FIX_RULES_VERSION_V3}
+            and source_at_line):
         ec_callsite = _ec_callsite(source_at_line)
         if ec_callsite is not None:
             ec_kind, ec_token = ec_callsite

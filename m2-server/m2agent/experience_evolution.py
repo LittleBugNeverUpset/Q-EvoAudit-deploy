@@ -1131,7 +1131,8 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "A tool_route must use one of inspect_code_window, grep_repo, trace_symbol_def, "
         "find_calls, lookup_config, with when_gap in primitive/mode/curve/key_size/usage. "
         "A tool_route action must contain only tool, when_gap, expected_support, "
-        "args_template, and optional allow_pre_abstain; never guidance/checklist/avoid. "
+        "args_template, and optional allow_pre_abstain/allow_pre_resolution; "
+        "never guidance/checklist/avoid. "
         "File references must be the placeholder {ticket.file}, line references "
         "{ticket.line}, and call references {ticket.call}. Prefer short structural "
         "triggers that cover multiple cards. Teach evidence acquisition and verification; "
@@ -1184,6 +1185,7 @@ def build_proposer_messages(cards: list[dict[str, Any]],
                         "radius": 20,
                     },
                     "allow_pre_abstain": False,
+                    "allow_pre_resolution": False,
                 },
             },
         },

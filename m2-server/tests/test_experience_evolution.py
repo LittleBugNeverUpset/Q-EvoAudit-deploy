@@ -512,7 +512,8 @@ def test_proposer_messages_include_distinct_action_shapes():
     schemas = user["output_shape"]["action_schemas"]
     assert set(schemas) == {"evidence_hint", "tool_route"}
     assert set(schemas["tool_route"]) == {
-        "tool", "when_gap", "expected_support", "args_template", "allow_pre_abstain"}
+        "tool", "when_gap", "expected_support", "args_template",
+        "allow_pre_abstain", "allow_pre_resolution"}
     assert "guidance" not in schemas["tool_route"]
     assert "guidance/checklist/avoid" in messages[0]["content"]
 

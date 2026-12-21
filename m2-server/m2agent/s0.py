@@ -1654,6 +1654,7 @@ def run_s0(
             diagnostic_audit["evidence_id"] = unit.evidence_id
 
     pre_abstain_attempted = False
+    pre_resolution_attempted = False
 
     def _try_pre_abstain_route(round_number: int) -> bool:
         """Use one explicitly enabled tool route before accepting an early abstain."""
@@ -1716,6 +1717,71 @@ def run_s0(
             return True
         return False
 
+    def _try_pre_resolution_route(payload: dict[str, Any], round_number: int) -> bool:
+        """Run an explicitly enabled route before accepting a null optional field."""
+        nonlocal pre_resolution_attempted
+        if (pre_resolution_attempted or not experience_hints or box.calls
+                or round_number >= max_rounds or payload.get("gaps")):
+            return False
+        raw_fact = dict(payload.get("fact") or {})
+        primitive = normalize_primitive(raw_fact.get("primitive"))
+        for hint in experience_hints:
+            action = hint.get("action") or {}
+            if (hint.get("asset_type") != "tool_route"
+                    or not action.get("allow_pre_resolution")):
+                continue
+            when_gap = action.get("when_gap")
+            fields = when_gap if isinstance(when_gap, list) else [when_gap]
+            for raw_field in fields:
+                field = str(raw_field or "")
+                if field not in CRYPTO_FIELDS or raw_fact.get(field) is not None:
+                    continue
+                if field != "primitive" and not _field_applicable(field, primitive):
+                    continue
+                route_gap = EvidenceGap(
+                    field=field,
+                    gap_type="pre_resolution_route",
+                    why="pre-resolution evidence acquisition for a missing field",
+                    tool=None,
+                    args={},
+                )
+                applied = apply_experience_tool_routes(
+                    [route_gap], [hint], ticket_dict, only_missing=True)
+                if not applied or route_gap.tool not in ALLOWED_TOOLS:
+                    continue
+                pre_resolution_attempted = True
+                key = json.dumps({
+                    "field": route_gap.field,
+                    "tool": route_gap.tool,
+                    "args": route_gap.args,
+                }, sort_keys=True)
+                if key in attempted:
+                    return False
+                attempted.add(key)
+                try:
+                    observation = box.call(route_gap.tool, route_gap.args)
+                except (BudgetExceeded, ToolError) as exc:
+                    observation = f"ERROR: {exc}"
+                if (not observation or observation.startswith("ERROR:")
+                        or observation.strip() in _NO_RESULT):
+                    return False
+                evidence_id = f"ev_{len(evidence)}"
+                unit = _make_unit(
+                    evidence_id, route_gap, observation, ticket, route_gap.tool)
+                identity = (
+                    unit.source_tool, unit.file_path, unit.start_line, unit.summary)
+                if identity in seen_units:
+                    return False
+                seen_units.add(identity)
+                evidence.append(unit)
+                experience_audit["routes_applied"].append({
+                    **applied[0],
+                    "phase": "pre_resolution",
+                    "round": round_number,
+                })
+                return True
+        return False
+
     def _result(status: str, reason: Optional[str] = None) -> S0Result:
         knowledge_audit = {
             "n_hits": len(knowledge_evidence),
@@ -1750,6 +1816,14 @@ def run_s0(
         payload = _extract_json(raw)
         if payload is None:
             return _result("abstain", "synthesis returned invalid JSON")
+
+        if payload.get("resolution") not in {"Abstain", "Failed_Evidence"}:
+            if _try_pre_resolution_route(payload, rounds):
+                feedback = [
+                    "A pre-resolution tool route retrieved evidence for a missing field; "
+                    "re-synthesize and cite the new evidence before resolving."
+                ]
+                continue
 
         if payload.get("resolution") in {"Abstain", "Failed_Evidence"}:
             if _try_pre_abstain_route(rounds):

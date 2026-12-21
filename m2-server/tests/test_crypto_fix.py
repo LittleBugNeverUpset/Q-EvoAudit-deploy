@@ -706,6 +706,261 @@ def test_v2_no_arg_ec_generation_does_not_clear_default_curve(tmp_path):
     assert not out["crypto_fix_audit"]["corrections"]
 
 
+def test_v3_hmac_direct_literal_repairs_null_and_miscount(tmp_path):
+    source = (
+        "import jwt\n"
+        "\n"
+        "def test_case(payload):\n"
+        '    token = jwt.encode(payload, "secret")\n'
+    )
+    _write(tmp_path, "tests/test_jwt.py", source)
+    ticket = _ticket(
+        "tests/test_jwt.py", 4, "HMAC", "jwt.encode",
+        difficulty="L4_Hard_Negative", l4_subtype="TEST_CODE")
+
+    for old in (None, 64):
+        row = _row(
+            "tests/test_jwt.py",
+            {"primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+             "key_size": old, "usage": "Test_Vector"},
+            raw=source,
+        )
+        out = apply_crypto_fix(
+            row, ticket, tmp_path, rules_version="w5-crypto-fix-v3")
+        assert out["fact"]["key_size"] == 48
+        correction = out["crypto_fix_audit"]["corrections"][0]
+        assert correction["old"] == old
+        assert correction["new"] == 48
+        assert correction["rule"] == "hmac_python_direct_literal_key_size"
+        unit = next(
+            item for item in out["evidence"]
+            if item["evidence_id"] in correction["evidence_ids"])
+        assert unit["file_path"] == "tests/test_jwt.py"
+        assert unit["start_line"] <= 4 <= unit["end_line"]
+        assert '"secret"' in unit["raw_code"]
+
+
+def test_v3_hmac_resolves_local_fixture_and_multiplied_literals(tmp_path):
+    source = (
+        "import jwt\n"
+        "\n"
+        "def key():\n"
+        '    return "secret"\n'
+        "\n"
+        "def test_case(payload, key):\n"
+        '    adequate_key = "a" * 32\n'
+        '    long_secret = "your-256-bit-secret"\n'
+        "    jwt.encode(payload, key)\n"
+        "    jwt.encode(payload, adequate_key)\n"
+        "    jwt.encode(payload, long_secret)\n"
+        '    jwt.encode(payload, "short")\n'
+        '    jwt.encode(payload, b"short")\n'
+        '    jwt.encode(payload, "a" * 32)\n'
+    )
+    _write(tmp_path, "tests/test_jwt.py", source)
+    expected = {
+        9: (48, "hmac_python_fixture_literal_key_size", 4),
+        10: (256, "hmac_python_local_literal_key_size", 7),
+        11: (152, "hmac_python_local_literal_key_size", 8),
+        12: (40, "hmac_python_direct_literal_key_size", 12),
+        13: (40, "hmac_python_direct_literal_key_size", 13),
+        14: (256, "hmac_python_direct_literal_key_size", 14),
+    }
+    for line_no, (bits, rule, evidence_line) in expected.items():
+        ticket = _ticket(
+            "tests/test_jwt.py", line_no, "HMAC", "jwt.encode",
+            difficulty="L4_Hard_Negative", l4_subtype="TEST_CODE")
+        row = _row(
+            "tests/test_jwt.py",
+            {"primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+             "key_size": None, "usage": "Test_Vector"},
+            raw=source,
+        )
+        out = apply_crypto_fix(
+            row, ticket, tmp_path, rules_version="w5-crypto-fix-v3")
+        assert out["fact"]["key_size"] == bits
+        correction = out["crypto_fix_audit"]["corrections"][0]
+        assert correction["rule"] == rule
+        unit = next(
+            item for item in out["evidence"]
+            if item["evidence_id"] in correction["evidence_ids"])
+        assert unit["start_line"] <= evidence_line <= unit["end_line"]
+
+
+def test_v3_hmac_module_constant_and_multiline_call(tmp_path):
+    source = (
+        "import jwt\n"
+        'PAYLOAD_SECRET = "your-256-bit-secret"\n'
+        "\n"
+        "def test_case(payload):\n"
+        "    token = jwt.encode(\n"
+        "        payload,\n"
+        "        PAYLOAD_SECRET,\n"
+        '        algorithm="HS256",\n'
+        "    )\n"
+    )
+    _write(tmp_path, "tests/test_jwt.py", source)
+    ticket = _ticket(
+        "tests/test_jwt.py", 5, "HMAC", "jwt.encode",
+        difficulty="L4_Hard_Negative", l4_subtype="TEST_CODE")
+    row = _row(
+        "tests/test_jwt.py",
+        {"primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+         "key_size": None, "usage": "Test_Vector"},
+        raw=source,
+    )
+    out = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-crypto-fix-v3")
+    assert out["fact"]["key_size"] == 152
+    correction = out["crypto_fix_audit"]["corrections"][0]
+    assert correction["rule"] == "hmac_python_module_literal_key_size"
+    unit = next(
+        item for item in out["evidence"]
+        if item["evidence_id"] in correction["evidence_ids"])
+    assert unit["start_line"] <= 2 <= unit["end_line"]
+    assert "PAYLOAD_SECRET" in unit["raw_code"]
+
+
+def test_v3_hmac_leaves_dynamic_and_cross_file_bindings_null(tmp_path):
+    _write(
+        tmp_path,
+        "tests/test_jwt.py",
+        "import os\n"
+        "import jwt\n"
+        "\n"
+        "def test_dynamic(payload):\n"
+        '    jwt.encode(payload, os.getenv("SECRET"))\n'
+        '    jwt.encode(payload, os.getenv("SECRET"), algorithm="HS256")\n'
+        "\n"
+        "def test_parameter(payload, secret):\n"
+        "    jwt.encode(payload, secret)\n"
+        "\n"
+        "def test_dynamic_fixture(payload, key):\n"
+        "    jwt.encode(payload, key)\n"
+        "\n"
+        "def key(runtime_value):\n"
+        "    return runtime_value\n",
+    )
+    _write(
+        tmp_path,
+        "tests/other_fixtures.py",
+        'def external_key():\n    return "secret"\n',
+    )
+    for line_no in (5, 6, 9, 12):
+        ticket = _ticket(
+            "tests/test_jwt.py", line_no, "HMAC", "jwt.encode",
+            difficulty="L4_Hard_Negative", l4_subtype="TEST_CODE")
+        row = _row(
+            "tests/test_jwt.py",
+            {"primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+             "key_size": None, "usage": "Test_Vector"},
+            raw="",
+        )
+        out = apply_crypto_fix(
+            row, ticket, tmp_path, rules_version="w5-crypto-fix-v3")
+        assert out["fact"]["key_size"] is None
+        assert not any(
+            item["rule"].startswith("hmac_python_")
+            for item in out["crypto_fix_audit"]["corrections"]
+        )
+
+
+def test_v3_hmac_rejects_ambiguous_bindings_and_no_arg_false_positive(tmp_path):
+    source = (
+        "import jwt\n"
+        "\n"
+        "def test_reassigned(payload):\n"
+        '    secret = "secret"\n'
+        '    secret = "other!"\n'
+        "    jwt.encode(payload, secret)\n"
+        "\n"
+        "def test_empty(payload):\n"
+        '    jwt.encode(payload, "")\n'
+        "\n"
+        "def test_no_args():\n"
+        "    jwt.encode()\n"
+        "\n"
+        "def test_huge(payload):\n"
+        '    jwt.encode(payload, "a" * 2000000)\n'
+    )
+    _write(tmp_path, "tests/test_jwt.py", source)
+    for line_no in (7, 10, 13, 16):
+        ticket = _ticket(
+            "tests/test_jwt.py", line_no, "HMAC", "jwt.encode",
+            difficulty="L4_Hard_Negative", l4_subtype="TEST_CODE")
+        row = _row(
+            "tests/test_jwt.py",
+            {"primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+             "key_size": None, "usage": "Test_Vector"},
+            raw=source,
+        )
+        out = apply_crypto_fix(
+            row, ticket, tmp_path, rules_version="w5-crypto-fix-v3")
+        assert out["fact"]["key_size"] is None
+
+
+def test_v3_hmac_rule_is_frozen_behind_v3_and_v3_inherits_v2(tmp_path):
+    source = (
+        "import jwt\n"
+        "def test_case(payload):\n"
+        '    jwt.encode(payload, "short")\n'
+    )
+    _write(tmp_path, "tests/test_jwt.py", source)
+    ticket = _ticket(
+        "tests/test_jwt.py", 3, "HMAC", "jwt.encode",
+        difficulty="L4_Hard_Negative", l4_subtype="TEST_CODE")
+    row = _row(
+        "tests/test_jwt.py",
+        {"primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+         "key_size": None, "usage": "Test_Vector"},
+        raw=source,
+    )
+    for version in ("w5-crypto-fix-v1", "w5-crypto-fix-v2"):
+        old = apply_crypto_fix(row, ticket, tmp_path, rules_version=version)
+        assert old["fact"]["key_size"] is None
+        assert not old["crypto_fix_audit"]["corrections"]
+
+    _write(tmp_path, "src/curve.py", "cls.sk = SigningKey.generate(vk.curve)\n")
+    ec_row = _row(
+        "src/curve.py",
+        {"primitive": "ECDSA", "mode": None, "curve": "P-256",
+         "key_size": None, "usage": "Test_Vector"},
+        raw="cls.sk = SigningKey.generate(vk.curve)",
+    )
+    ec_ticket = _ticket("src/curve.py", 1, "ECDSA", "SigningKey.generate")
+    ec_v3 = apply_crypto_fix(
+        ec_row, ec_ticket, tmp_path, rules_version="w5-crypto-fix-v3")
+    assert ec_v3["fact"]["curve"] is None
+    assert ec_v3["crypto_fix_audit"]["corrections"][0]["rule"] == (
+        "dynamic_ec_curve_rejected")
+
+
+def test_v3_hmac_post_verifier_repairs_and_recomputes(tmp_path):
+    source = (
+        "import jwt\n"
+        "def test_case(payload):\n"
+        '    token = jwt.encode(payload, "secret")\n'
+    )
+    _write(tmp_path, "tests/test_jwt.py", source)
+    ticket = _ticket(
+        "tests/test_jwt.py", 3, "HMAC", "jwt.encode",
+        difficulty="L4_Hard_Negative", l4_subtype="TEST_CODE")
+    row = _row(
+        "tests/test_jwt.py",
+        {"primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+         "key_size": 64, "usage": "Test_Vector"},
+        raw=source,
+    )
+    out = finalize_result_with_crypto_fix(
+        row, ticket, tmp_path, usage_resolver="evidence_v2",
+        crypto_fix_rules_version="w5-crypto-fix-v3")
+    assert out["fact"]["key_size"] == 48
+    assert out["resolution_status"] == "resolved"
+    assert out["crypto_fix_audit"]["changed"] is True
+    assert out["crypto_fix_audit"]["rules_version"] == "w5-crypto-fix-v3"
+    assert out["crypto_fix_audit"]["corrections"][0]["new"] == 48
+
+
 def test_config_wrapper_reads_crypto_fix_flag():
     from m2agent.s0_cli import _load_scaffold_config
 
@@ -716,6 +971,9 @@ def test_config_wrapper_reads_crypto_fix_flag():
     v2 = _load_scaffold_config(base / "u2_2_crypto_fix_v2.json")
     assert v2["S3"]["crypto_fix"] is True
     assert v2["S3"]["crypto_fix_rules_version"] == "w5-crypto-fix-v2"
+    v3 = _load_scaffold_config(base / "u2_2_crypto_fix_v3.json")
+    assert v3["S3"]["crypto_fix"] is True
+    assert v3["S3"]["crypto_fix_rules_version"] == "w5-crypto-fix-v3"
 
 
 def test_s0_cli_post_verifier_changes_decision_without_changing_loop(tmp_path, monkeypatch, capsys):
