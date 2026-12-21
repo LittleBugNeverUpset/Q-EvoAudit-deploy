@@ -796,3 +796,96 @@ def test_compile_bundle_trial_rejects_pair_when_crypto_accuracy_falls(tmp_path):
     assert {asset["status"] for asset in compiled["assets"]} == {"rejected"}
     assert {entry["change"] for entry in compiled["memory_entries"]} == {
         "bundle_failed"}
+
+
+def test_compile_incremental_trial_promotes_candidate_only(tmp_path):
+    tickets = [
+        _ticket("T-2026-140001", "seed_alpha"),
+        _ticket("T-2026-140002", "seed_alpha"),
+    ]
+    labels = [
+        _label("T-2026-140001", key_size=40),
+        _label("T-2026-140002", key_size=40),
+    ]
+    base = _trial_asset("Existing kept route", status="kept")
+    candidate = _trial_asset("Incremental candidate hint", status="candidate")
+    baseline = [
+        _row("T-2026-140001", resolved=True, key_size=None,
+             retrieved=[base["asset_id"]]),
+        _row("T-2026-140002", resolved=True, key_size=None,
+             retrieved=[base["asset_id"]]),
+    ]
+    trial_rows = [
+        _row("T-2026-140001", resolved=True, key_size=40,
+             retrieved=[base["asset_id"], candidate["asset_id"]]),
+        _row("T-2026-140002", resolved=True, key_size=40,
+             retrieved=[base["asset_id"], candidate["asset_id"]]),
+    ]
+    trial_path = tmp_path / "incremental_pass.jsonl"
+    write_jsonl(trial_path, trial_rows)
+    compiled = compile_trials(
+        [base, candidate],
+        [{"trial_id": "incremental_pass", "mode": "incremental",
+          "asset_ids": [base["asset_id"], candidate["asset_id"]],
+          "results": [str(trial_path)]}],
+        baseline_rows=baseline, tickets=tickets, labels=labels,
+        manifest=_manifest(), through_batch="batch1", min_triggered=2,
+    )
+    result = compiled["trials"][0]
+    assert result["passed"] is True
+    assert result["focus_asset_ids"] == [candidate["asset_id"]]
+    assert result["triggered_tickets"] == 2
+    assets = {asset["asset_id"]: asset for asset in compiled["assets"]}
+    assert assets[base["asset_id"]]["status"] == "kept"
+    assert assets[base["asset_id"]]["validation"] == {}
+    assert assets[candidate["asset_id"]]["status"] == "kept"
+    assert assets[candidate["asset_id"]]["validation"]["incremental_trial_passed"] is True
+    assert compiled["summary"]["incremental_trials"] == 1
+    assert {entry["asset_id"] for entry in compiled["memory_entries"]} == {
+        candidate["asset_id"]}
+    assert {entry["change"] for entry in compiled["memory_entries"]} == {
+        "promote_incremental"}
+
+
+def test_compile_incremental_trial_rejects_candidate_and_keeps_base(tmp_path):
+    tickets = [
+        _ticket("T-2026-150001", "seed_alpha"),
+        _ticket("T-2026-150002", "seed_alpha"),
+    ]
+    labels = [
+        _label("T-2026-150001", key_size=40),
+        _label("T-2026-150002", key_size=40),
+    ]
+    base = _trial_asset("Existing kept route", status="kept")
+    candidate = _trial_asset("Incremental regressing candidate", status="candidate")
+    baseline = [
+        _row("T-2026-150001", resolved=True, key_size=40,
+             retrieved=[base["asset_id"]]),
+        _row("T-2026-150002", resolved=True, key_size=40,
+             retrieved=[base["asset_id"]]),
+    ]
+    trial_rows = [
+        _row("T-2026-150001", resolved=True, key_size=None,
+             retrieved=[base["asset_id"], candidate["asset_id"]]),
+        _row("T-2026-150002", resolved=True, key_size=None,
+             retrieved=[base["asset_id"], candidate["asset_id"]]),
+    ]
+    trial_path = tmp_path / "incremental_fail.jsonl"
+    write_jsonl(trial_path, trial_rows)
+    compiled = compile_trials(
+        [base, candidate],
+        [{"trial_id": "incremental_fail", "mode": "incremental",
+          "asset_ids": [base["asset_id"], candidate["asset_id"]],
+          "results": [str(trial_path)]}],
+        baseline_rows=baseline, tickets=tickets, labels=labels,
+        manifest=_manifest(), through_batch="batch1", min_triggered=2,
+    )
+    result = compiled["trials"][0]
+    assert result["passed"] is False
+    assets = {asset["asset_id"]: asset for asset in compiled["assets"]}
+    assert assets[base["asset_id"]]["status"] == "kept"
+    assert assets[candidate["asset_id"]]["status"] == "rejected"
+    assert {entry["asset_id"] for entry in compiled["memory_entries"]} == {
+        candidate["asset_id"]}
+    assert {entry["change"] for entry in compiled["memory_entries"]} == {
+        "reject_incremental"}

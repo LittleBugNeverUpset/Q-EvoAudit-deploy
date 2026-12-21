@@ -1304,6 +1304,7 @@ def evaluate_trial(
     *,
     through_batch: str,
     asset_ids: list[str],
+    focus_asset_ids: list[str] | None = None,
     min_triggered: int = 2,
     trial_id: str = "trial",
 ) -> dict[str, Any]:
@@ -1323,9 +1324,11 @@ def evaluate_trial(
     trial_metrics = aggregate_metrics(trial_ordered, ticket_by_id, label_by_id)
 
     wanted_assets = set(str(asset_id) for asset_id in asset_ids)
+    focus_assets = (set(str(asset_id) for asset_id in focus_asset_ids)
+                    if focus_asset_ids is not None else wanted_assets)
     triggered_ids = sorted(
         tid for tid in selected_ids
-        if wanted_assets & set(
+        if focus_assets & set(
             ((trial_by_id[tid].get("experience_audit") or {})
              .get("retrieved_asset_ids") or []))
     )
@@ -1439,6 +1442,8 @@ def evaluate_trial(
         "through_batch": through_batch,
         "batches": batch_names,
         "asset_ids": sorted(wanted_assets),
+        **({"focus_asset_ids": sorted(focus_assets)}
+           if focus_asset_ids is not None else {}),
         "seen_tickets": len(selected_ids),
         "base_metrics": base_metrics,
         "trial_metrics": trial_metrics,
@@ -1502,7 +1507,7 @@ def _aggregate_trial_repeats(results: list[dict[str, Any]]) -> dict[str, Any]:
             "material_regression": any(bool(item.get("material_regression"))
                                        for item in items),
         }
-    return {
+    out = {
         "trial_id": results[0].get("trial_id"),
         "through_batch": results[0].get("through_batch"),
         "batches": results[0].get("batches"),
@@ -1534,6 +1539,9 @@ def _aggregate_trial_repeats(results: list[dict[str, Any]]) -> dict[str, Any]:
         "repeats": len(results),
         "repeat_results": [dict(result) for result in results],
     }
+    if "focus_asset_ids" in results[0]:
+        out["focus_asset_ids"] = results[0]["focus_asset_ids"]
+    return out
 
 
 def pareto_front(items: Iterable[dict[str, Any]], *,
@@ -1608,6 +1616,7 @@ def compile_trials(
     single_trials: list[dict[str, Any]] = []
     combined_trials: list[dict[str, Any]] = []
     bundle_trials: list[dict[str, Any]] = []
+    incremental_trials: list[dict[str, Any]] = []
     memory_entries: list[dict[str, Any]] = []
     for index, trial_spec in enumerate(trials):
         asset_ids = [str(item) for item in trial_spec.get("asset_ids") or []]
@@ -1628,6 +1637,7 @@ def compile_trials(
         trial_id = str(trial_spec.get("trial_id") or f"trial_{index + 1}")
         mode = str(trial_spec.get("mode") or
                    ("single" if len(asset_ids) == 1 else "combined"))
+        incremental_new_ids: list[str] = []
         if mode == "combined":
             ineligible = [asset_id for asset_id in asset_ids
                           if asset_by_id[asset_id].get("status") not in {"passed", "kept"}]
@@ -1640,6 +1650,20 @@ def compile_trials(
             if ineligible:
                 raise ValueError(
                     f"bundle trial {trial_id} includes rejected assets: {ineligible}")
+        elif mode == "incremental":
+            base_ids = [asset_id for asset_id in asset_ids
+                        if asset_by_id[asset_id].get("status") in {"kept", "passed"}]
+            incremental_new_ids = [
+                asset_id for asset_id in asset_ids
+                if asset_by_id[asset_id].get("status") not in
+                {"kept", "passed", "rejected", "retired"}
+            ]
+            if not base_ids:
+                raise ValueError(
+                    f"incremental trial {trial_id} requires at least one kept/passed base asset")
+            if not incremental_new_ids:
+                raise ValueError(
+                    f"incremental trial {trial_id} requires at least one new candidate asset")
         repeat_results: list[dict[str, Any]] = []
         if baseline_repeats is not None and len(baseline_repeats) != len(result_paths):
             raise ValueError(
@@ -1653,6 +1677,8 @@ def compile_trials(
             repeat_result = evaluate_trial(
                 baseline_for_repeat, trial_rows, tickets, labels, manifest,
                 through_batch=through_batch, asset_ids=asset_ids,
+                focus_asset_ids=(incremental_new_ids
+                                 if mode == "incremental" else None),
                 min_triggered=min_triggered, trial_id=trial_id,
             )
             repeat_result["results"] = str(result_path)
@@ -1674,6 +1700,40 @@ def compile_trials(
         result["passed"] = bool(
             result["passed"] and result["gates"]["evidence_policy_clean"])
         evaluated.append(result)
+        if mode == "incremental":
+            incremental_trials.append(result)
+            for asset_id in incremental_new_ids:
+                asset = asset_by_id[asset_id]
+                validation = dict(asset.get("validation") or {})
+                validation["incremental_trial_passed"] = bool(result["passed"])
+                validation["incremental_trial_id"] = trial_id
+                validation["incremental_base_asset_ids"] = sorted(
+                    set(asset_ids) - set(incremental_new_ids))
+                validation["incremental_bs_delta"] = result["delta"].get(
+                    "balanced_sufficiency")
+                validation["evidence_policy_violations"] = list(
+                    (result.get("evidence_policy_violations") or {}).get(asset_id, []))
+                validation["evidence_policy_clean"] = not validation[
+                    "evidence_policy_violations"]
+                asset["validation"] = validation
+                if result["passed"]:
+                    asset["status"] = "kept"
+                    change = "promote_incremental"
+                    reason = "passed incremental trial over active seen-batch library"
+                else:
+                    if asset.get("status") in {"candidate", "passed"}:
+                        asset["status"] = "rejected"
+                    change = "reject_incremental"
+                    reason = ("incremental seen-batch trial failed: "
+                              + ",".join(result["failed_gates"]))
+                asset_by_id[asset_id] = rehash_asset(asset)
+                memory_entries.append(make_memory_entry(
+                    round_number=round_number, batch=through_batch,
+                    split=f"seen:{through_batch}", asset=asset_by_id[asset_id],
+                    status="kept" if result["passed"] else "rejected",
+                    change=change, reason=reason,
+                    observed=result["delta"], trial_id=trial_id))
+            continue
         if mode == "bundle":
             bundle_trials.append(result)
             if result["passed"]:
@@ -1836,6 +1896,7 @@ def compile_trials(
             "single_trials": len(single_trials),
             "combined_trials": len(combined_trials),
             "bundle_trials": len(bundle_trials),
+            "incremental_trials": len(incremental_trials),
             "passed_single_trials": len(passed_items),
             "pareto_front": len(front_ids),
             "selected_single_assets": len(selected_ids),

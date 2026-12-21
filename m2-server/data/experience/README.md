@@ -47,8 +47,9 @@ This is the first batch1 seen-batch pass, not yet an unseen-dev learning-curve
 or autonomous-proposer result. The cumulative batch1_2 comparison has since
 completed under the label-corrected W5-dev-v3: A0 → A5_batch1 gives resolved
 60→72, BS .8725→.9525, joint 26→50, crypto .4333→.6944, with 24 joint gains
-and 0 losses; 16 gains are in batch2 seed_pyjwt. The next experiment is the
-A5_batch2 proposer on the 26 batch1_2 failure cards.
+and 0 losses; 16 gains are in batch2 seed_pyjwt. The A5_batch2 proposer has
+returned two valid candidates (RSA and AES usage hints) and two schema-rejected
+proposals. The next experiment is their incremental trials on top of A5_batch1.
 
 ## Current artifacts
 
@@ -98,6 +99,11 @@ A5_batch2 proposer on the 26 batch1_2 failure cards.
 | w5_rsi_a5_batch1_seen_batch1_2_eval.json | A0 vs A5_batch1 on batch1_2 under W5-v3 (and W5-v2 sensitivity) |
 | w5_rsi_failure_cards_27b_a5_batch1_2.jsonl | 26 A5_batch1 batch1_2 failure cards for A5_batch2 proposal |
 | w5_rsi_failure_cards_27b_a5_batch1_2.summary.json | failure-card summary and input hashes |
+| w5_rsi_a5_batch2_candidates_27b_batch1_2.jsonl | proposer output: 2 new evidence_hint candidates + 2 kept base assets |
+| w5_rsi_a5_batch2_candidates_27b_batch1_2.summary.json | proposer summary (2 valid / 2 schema rejected) |
+| w5_rsi_a5_batch2_rejected_27b_batch1_2.jsonl | rejected malformed tool_route proposals |
+| w5_rsi_a5_batch2_memory_27b_batch1_2.jsonl | A5_batch2 proposal memory |
+| trials/batch1_2_a5_batch2_incremental/ | incremental trial stores and manifest (A5_batch1 + each candidate) |
 
 Candidate assets are not retrieved by default: S0 retrieves only kept/passed
 unless a trial explicitly sets EXPERIENCE_INCLUDE_CANDIDATES=1.
@@ -387,27 +393,42 @@ EXPERIENCE_TOP_K=3 \
 bash scripts/run_w5_rsi_candidate.sh
 ~~~
 
-The next step is the A5_batch2 proposer. Cards are built from the A5_batch1
-batch1_2 trajectory and W5-dev-v3 labels; the current kept store and memory are
-fed back as context:
+The A5_batch2 proposer was run with the 26 batch1_2 failure cards, the kept
+store and memory. It returned two valid candidates:
+
+- `exp_10ca00c637a8`: RSA usage from caller context (3 batch1_2 hits);
+- `exp_4a0a9cda4c52`: AES usage from cipher/config context (3 batch1_2 hits).
+
+Two malformed tool_route proposals were rejected by schema. The candidates were
+packaged into incremental trial stores with the A5_batch1 kept pair. Run both
+incremental trials on batch1_2 (99 tickets, two seeds; sequential):
 
 ~~~bash
-python scripts/propose_experience_assets.py \
-  --cards data/experience/w5_rsi_failure_cards_27b_a5_batch1_2.jsonl \
+TRIAL_DIR=data/experience/trials/batch1_2_a5_batch2_incremental \
+RUN_BASE=m4_w5_rsi_a5_batch2_incremental_27b_batch1_2 \
+TICKETS=data/rsi_batches/batch1_2.jsonl \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+REPS=2 SEEDS=11,22 \
+EXPERIENCE_TOP_K=3 \
+bash scripts/run_rsi_trial_matrix.sh
+~~~
+
+After results are synced back, compile incrementally against A5_batch1 (not A0):
+
+~~~bash
+python scripts/compile_experience_assets.py \
+  --candidates data/experience/trials/batch1_2_a5_batch2_incremental/candidates.jsonl \
+  --trial-manifest data/experience/trials/batch1_2_a5_batch2_incremental/trial_manifest.json \
+  --baseline-results \
+    ../results/m4_w5_rsi_a5_batch1_seen_batch1_2/rep1/results.jsonl \
+    ../results/m4_w5_rsi_a5_batch1_seen_batch1_2/rep2/results.jsonl \
+  --tickets data/tickets_w4_dev.jsonl \
+  --labels ../../data-module/annotations/pilot/w5_v3/adjudicated_real_w5_v3.jsonl \
   --through-batch batch2 \
-  --mode ollama \
-  --model modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-  --think false \
-  --num-ctx 8192 \
-  --max-assets 4 \
-  --round 7 --generation 2 \
-  --proposer-role main_policy_27b_a5_batch2 \
-  --existing-assets data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
-  --memory data/experience/w5_experience_memory_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
-  --rejected-out data/experience/w5_rsi_a5_batch2_rejected_27b_batch1_2.jsonl \
-  --out data/experience/w5_rsi_a5_batch2_candidates_27b_batch1_2.jsonl \
-  --out-memory data/experience/w5_rsi_a5_batch2_memory_27b_batch1_2.jsonl \
-  --summary data/experience/w5_rsi_a5_batch2_candidates_27b_batch1_2.summary.json
+  --input-memory data/experience/w5_experience_memory_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
+  --out-assets data/experience/w5_experience_assets_a5_batch2_27b_batch1_2.jsonl \
+  --out-memory data/experience/w5_experience_memory_a5_batch2_27b_batch1_2.jsonl \
+  --out-report data/experience/w5_rsi_compile_a5_batch2_27b_batch1_2.json
 ~~~
 
 ## Optional external teacher B2/B3
