@@ -39,9 +39,13 @@ present (the no-asset A0 prompt is byte-identical). The first systemhint run
 made the model fill key_size, but it counted quotes (64 instead of 48). It also
 exposed a label-policy drift: W5-dev-v1 left 12 of 19 same-file key() fixture
 HMAC tickets at null although annotation guide v0.13 section 6.12 requires 48.
-W5-dev-v1 is preserved; W5-dev-v2 corrects only those 12 labels. The next
-experiment is the systemhint v2 bundle trial with revised hint
-exp_631bdbf87f5a and W5-dev-v2 labels.
+W5-dev-v1 is preserved; W5-dev-v2 corrects only those 12 labels. The
+systemhint v2 bundle trial with revised hint exp_631bdbf87f5a and W5-dev-v2
+labels has now passed all 13 seen-batch gates: resolved 19→31, BS .75→.9375,
+joint 11→19, crypto .5789→.6129, over 1→1, L4 FP 0. Both assets are kept.
+This is the first batch1 seen-batch pass, not yet an unseen-dev learning-curve
+or autonomous-proposer result. The next experiment is cumulative batch2:
+same-code A0 and the kept A5_batch1 library on batch1_2 (99 tickets).
 
 ## Current artifacts
 
@@ -85,6 +89,9 @@ exp_631bdbf87f5a and W5-dev-v2 labels.
 | w5_rsi_preabstain_bundle_v2_candidates_27b_batch1.jsonl | bundle v2: grep route + revised hint exp_631bdbf87f5a |
 | w5_rsi_preabstain_bundle_v2_memory_27b_batch1.jsonl | bundle v2 proposal memory |
 | trials/batch1_preabstain_bundle_systemhint_v2_27b/ | prepared systemhint v2 trial manifest and combined asset store |
+| w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl | systemhint v2 compiled store: 2 kept assets (A5_batch1) |
+| w5_experience_memory_preabstain_bundle_systemhint_v2_27b_batch1.jsonl | systemhint v2 memory with kept bundle |
+| w5_rsi_compile_preabstain_bundle_systemhint_v2_27b_batch1.json | systemhint v2 paired compile: all gates passed |
 
 Candidate assets are not retrieved by default: S0 retrieves only kept/passed
 unless a trial explicitly sets EXPERIENCE_INCLUDE_CANDIDATES=1.
@@ -342,6 +349,34 @@ python scripts/compile_experience_assets.py \
   --out-assets data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
   --out-memory data/experience/w5_experience_memory_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
   --out-report data/experience/w5_rsi_compile_preabstain_bundle_systemhint_v2_27b_batch1.json
+~~~
+
+The systemhint v2 bundle passed all gates under W5-dev-v2, so both assets in
+`w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl` are
+`kept` (A5_batch1). The next step is cumulative batch2.
+
+First run the same-code A0 control on batch1_2 (99 tickets, two seeds):
+
+~~~bash
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+RUN_BASE=m4_w5_rsi_27b_a0_batch1_2 \
+TICKETS=data/rsi_batches/batch1_2.jsonl \
+REPS=2 SEEDS=11,22 \
+bash scripts/run_w5_phase1_candidate.sh
+~~~
+
+Then run the frozen A5_batch1 library on batch1_2 (kept assets only):
+
+~~~bash
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v2.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+RUN_BASE=m4_w5_rsi_a5_batch1_seen_batch1_2 \
+TICKETS=data/rsi_batches/batch1_2.jsonl \
+REPS=2 SEEDS=11,22 \
+EXPERIENCE_ASSETS=data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
+EXPERIENCE_TOP_K=3 \
+bash scripts/run_w5_rsi_candidate.sh
 ~~~
 
 ## Optional external teacher B2/B3
