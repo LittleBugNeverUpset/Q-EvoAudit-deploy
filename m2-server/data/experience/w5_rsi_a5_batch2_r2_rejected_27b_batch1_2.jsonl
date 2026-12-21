@@ -1,0 +1,2 @@
+{"chunk": 1, "index": 0, "reason": "evidence policy violation:hash_bits_as_key_size:guidance,key_size_from_hash:guidance"}
+{"chunk": 1, "index": 1, "reason": "arg not allowed for trace_symbol_def:file; arg not allowed for trace_symbol_def:line"}
