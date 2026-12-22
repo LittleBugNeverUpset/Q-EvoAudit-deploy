@@ -98,6 +98,14 @@ passed all gates and fixed `T-130047/230046` (ECDSA NIST192p) with +2 joint gain
 `exp_ff87b88d1f62` fixed `T-430004` key_size to 512 but triggered only one ticket
 and failed `triggered_minimum`. The active library is now A5_batch3 (3 kept
 assets). Next is the frozen unseen-dev learning curve (A0 / A5_batch1 / A5_batch3).
+The fixed unseen-dev learning curve has now run and is a **negative result**:
+A0, A5_batch1, A5_batch2, and A5_batch3 are identical on all 154 tickets
+(resolved 78, BS .8456, joint 77, under 31, over 1, L4 FP 0), because the assets
+matched **0/154** unseen-dev tickets (0 retrievals, 0 routes). Safety and asset
+privacy gates passed, but every acquisition/trend/repo-direction gate failed.
+Current RSI is not proven; W4-heldout 152 remains sealed. Next work is seen-batch
+leave-one-repo-out retrieval/asset coverage, not tuning on unseen-dev per-ticket
+results.
 
 ## Current artifacts
 
@@ -181,6 +189,8 @@ assets). Next is the frozen unseen-dev learning curve (A0 / A5_batch1 / A5_batch
 | w5_experience_memory_a5_batch3_compiled_27b.jsonl | compiled evolution memory including batch3 trial outcomes |
 | w5_rsi_a5_batch3_seen_batch1_2_3_crypto_fix_v3_eval.json | cumulative 146-ticket A0/A5_batch1/A5_batch3 eval |
 | w5_rsi_unseen_eval_manifest_crypto_fix_v3.json | frozen fixed unseen-dev learning-curve manifest |
+| deploy/results/w5_rsi_unseen_eval_learning_curve_crypto_fix_v3.json | completed unseen-dev learning curve (negative: 0/154 retrievals) |
+| deploy/results/w5_rsi_unseen_eval_learning_curve_crypto_fix_v3.md | human-readable unseen-dev learning curve report |
 | w5_rsi_hmac_v3_candidates_27b_batch1_2.jsonl | HMAC trigger/quote revision assets |
 | trials/hmac_v3_diagnostic_27b_batch1_2/ | 26-ticket HMAC v3 diagnostic bundle |
 | deploy/results/m4_w5_rsi_hmac_v3_diagnostic_27b_batch1_2/ | completed 26-ticket HMAC v3 diagnostic (2 seeds, no net gain) |
@@ -673,6 +683,13 @@ python scripts/evaluate_rsi_learning_curve.py \
   --out-json ../results/w5_rsi_unseen_eval_learning_curve_crypto_fix_v3.json \
   --out-md ../results/w5_rsi_unseen_eval_learning_curve_crypto_fix_v3.md
 ```
+
+Completed result: **negative / flat curve**. All four stages scored resolved
+78, BS .8456, joint 77, under 31, over 1, L4 FP 0; A5_batch1 and A5_batch3 had
+0/154 asset retrievals. All acquisition/trend/repo-direction gates failed;
+safety and privacy gates passed. Do not rerun the current library on unseen-dev
+and do not tune triggers from unseen-dev per-ticket outputs. Return to seen
+batch1-3 leave-one-repo-out validation and broadened candidate retrieval first.
 
 The final W4-heldout 152 run is allowed only after the unseen-dev learning curve
 passes all preregistered gates and a new heldout protocol is frozen.
