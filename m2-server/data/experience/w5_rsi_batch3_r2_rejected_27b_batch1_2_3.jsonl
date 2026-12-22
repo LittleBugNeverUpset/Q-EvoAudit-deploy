@@ -1,0 +1,2 @@
+{"chunk": 2, "index": 0, "reason": "evidence_hint guidance must be a safe non-empty string", "subchunk": 2}
+{"chunk": 2, "index": 0, "reason": "unsafe checklist item", "subchunk": 4}

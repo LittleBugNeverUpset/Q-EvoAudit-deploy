@@ -1,0 +1,71 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "ollama",
+  "proposer_role": "main_policy_27b",
+  "through_batch": "batch3",
+  "inputs": {
+    "cards": {
+      "path": "data/experience/w5_rsi_failure_cards_27b_a5_batch1_2_3_crypto_fix_v3.jsonl",
+      "sha256": "2a23506dec2284954f52d14fd74a2f235a8be69b2234cc32088c4c264d620157",
+      "count": 11
+    },
+    "existing_assets": "data/experience/w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl"
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/w5_rsi_batch3_r2_candidates_27b_batch1_2_3.jsonl",
+      "sha256": "8e811fc642a8f1db29b616f2fa6828e6593ed0d4f1fc592abadf6bfea6d99045",
+      "count": 8
+    },
+    "new_assets": 5,
+    "rejected": 2
+  },
+  "new_asset_ids": [
+    "exp_35d24f64e18a",
+    "exp_530ef2012092",
+    "exp_7c0a78c8365e",
+    "exp_af6bf2a9abc0",
+    "exp_ff87b88d1f62"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 10,
+    "chunks": 2,
+    "prompt_chars": [
+      16360,
+      13872,
+      9036,
+      8896,
+      8974,
+      9070
+    ],
+    "max_prompt_chars": 17280,
+    "model_calls": 6,
+    "fallback_splits": [
+      {
+        "chunk": 2,
+        "cards": 4,
+        "fallback": "split_single_card"
+      }
+    ],
+    "parse_failures": [
+      {
+        "chunk": 2,
+        "subchunk": null,
+        "cards": 4,
+        "prompt_chars": 13872,
+        "raw_chars": 8595,
+        "raw_preview": "{\n  \"assets\": [\n    {\n      \"asset_type\": \"evidence_hint\",\n      \"title\": \"Distinguish cryptographic usage from non-security checksums via caller context\",\n      \"when\": {\n        \"language\": \"java\",\n        \"call_family\": \"getinstance\",\n        \"primitive_hint\": \"md5\",\n        \"l4\": false\n      },\n      \"action\": {\n        \"guidance\": \"MD5 is often used for non-security checksums or legacy hashing. To determine if the usage is 'Non_Security_Checksum' or a security context, inspect the caller's ",
+        "meta": {
+          "done_reason": "length",
+          "prompt_eval_count": 3490,
+          "eval_count": 2048,
+          "content_chars": 8595,
+          "has_thinking": false
+        }
+      }
+    ]
+  }
+}
