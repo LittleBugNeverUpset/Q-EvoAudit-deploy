@@ -1,0 +1,46 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "ollama",
+  "proposer_role": "main_policy_27b",
+  "through_batch": "batch3",
+  "inputs": {
+    "cards": {
+      "path": "data/rsi_batches/loro/fold_06_unseen_jeap_crypto/train_failure_cards.jsonl",
+      "sha256": "de0222db3dfcdb9c0e0591a18e24c37984ed24fac369a1117293e71270f529c0",
+      "count": 22
+    },
+    "existing_assets": null
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/loro/fold_06_unseen_jeap_crypto/candidates.jsonl",
+      "sha256": "e1616865d4313f4d488eacacb9b41b40bf9aa9251646ba8807bf947b78faac86",
+      "count": 6
+    },
+    "new_assets": 6,
+    "rejected": 0
+  },
+  "new_asset_ids": [
+    "exp_cb14afa8a84e",
+    "exp_0cd751df1f89",
+    "exp_8c905b509d68",
+    "exp_b555a218da3e",
+    "exp_e7303f84a576",
+    "exp_ee56522c29fe"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 11,
+    "chunks": 2,
+    "prompt_chars": [
+      16764,
+      9538
+    ],
+    "max_prompt_chars": 17280,
+    "model_calls": 2,
+    "fallback_splits": [],
+    "parse_failures": []
+  }
+}

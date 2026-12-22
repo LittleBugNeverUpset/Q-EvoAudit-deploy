@@ -1,0 +1,43 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "ollama",
+  "proposer_role": "main_policy_27b",
+  "through_batch": "batch3",
+  "inputs": {
+    "cards": {
+      "path": "data/rsi_batches/loro/fold_03_unseen_kafka_e2ee/train_failure_cards.jsonl",
+      "sha256": "942b356049e30f80658621d141cfd002278bcd40aaf1ff55326a4b39617e4a02",
+      "count": 23
+    },
+    "existing_assets": null
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/loro/fold_03_unseen_kafka_e2ee/candidates.jsonl",
+      "sha256": "9e958fcf53bb525183b309533cebd0edadf8acad3c2af751b69605e155e94353",
+      "count": 3
+    },
+    "new_assets": 3,
+    "rejected": 3
+  },
+  "new_asset_ids": [
+    "exp_cb14afa8a84e",
+    "exp_0cd751df1f89",
+    "exp_b555a218da3e"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 12,
+    "chunks": 2,
+    "prompt_chars": [
+      16764,
+      11240
+    ],
+    "max_prompt_chars": 17280,
+    "model_calls": 2,
+    "fallback_splits": [],
+    "parse_failures": []
+  }
+}

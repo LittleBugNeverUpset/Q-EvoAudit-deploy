@@ -1,0 +1,2 @@
+{"chunk": 1, "index": 0, "reason": "expected_support must use ['curve', 'key_size', 'mode', 'primitive', 'usage']"}
+{"chunk": 1, "index": 2, "reason": "evidence policy violation:key_size_from_hash:guidance"}
