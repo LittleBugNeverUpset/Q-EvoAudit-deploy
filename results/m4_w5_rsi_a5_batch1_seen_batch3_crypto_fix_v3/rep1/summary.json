@@ -1,0 +1,75 @@
+{
+  "tickets": 47,
+  "outcomes": {
+    "abstain": 7,
+    "accepted": 40
+  },
+  "usage_resolution": {
+    "evidence_v2_insufficient": 8,
+    "evidence_v2_direct": 14,
+    "test_rule": 22,
+    "unknown": 3
+  },
+  "resolution_status": {
+    "abstain": 7,
+    "resolved": 30,
+    "manual_review": 10
+  },
+  "knowledge_counts": {
+    "0": 47
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_crypto_fix_v3.json",
+  "s0_agent_version": "w5.s0.v3",
+  "s0_system_prompt_sha256": "c5869c30c19b9b6db444487af30257a9e2d269304ebc81bbe55e245b9699ce6a",
+  "experience_hint_delivery": "system_checklist",
+  "usage_evidence_rules_version": "w5-usage-evidence-v3",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 11,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-crypto-fix-v3"
+  },
+  "knowledge_enabled": false,
+  "experience_assets": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/m2-server/data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl",
+  "experience_assets_sha256": "6eb701417e241af001446cf307745f03073b9b8bb7eaaf3f10e4cb2c24dafdd7",
+  "experience_assets_count": 2,
+  "experience_top_k": 3,
+  "experience_include_candidates": false,
+  "experience_asset_statuses": [
+    "kept",
+    "passed"
+  ],
+  "experience_counts": {
+    "0": 47
+  },
+  "experience_routes_applied": {},
+  "forced_diagnostic_tool": null,
+  "errors": [],
+  "elapsed_s": 356.48,
+  "out": "../results/m4_w5_rsi_a5_batch1_seen_batch3_crypto_fix_v3/rep1/results.jsonl",
+  "usage_audit_status": {
+    "insufficient": 11,
+    "resolved": 36
+  }
+}
