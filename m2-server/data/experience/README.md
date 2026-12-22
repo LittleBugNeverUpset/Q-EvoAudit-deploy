@@ -87,8 +87,13 @@ candidates and 4 schema rejections. Both valid candidates are inert under
 no usage gap), so they were locally rejected pre-trial. Root cause of the 4
 schema rejections was missing per-tool args examples in the proposer prompt;
 the prompt now includes all five tool arg schemas and an explicit no-inert-route
-rule. Next is the corrected round-2 proposer run on the same 11 cards and
-review memory, not the fixed unseen-dev set.
+rule. Round-2 proposer then completed via the JSON fallback: chunk 2 was
+truncated at `eval_count=2048` (`done_reason=length`) and was split into four
+single-card calls. It produced 5 new candidates and 2 schema rejections. Two
+`tool_route` candidates were locally rejected as inert under `only_missing`;
+three candidates (`exp_35d24f64e18a`, `exp_530ef2012092`, `exp_ff87b88d1f62`)
+are packaged into batch3 incremental trials. Next is the 47-ticket batch3 trial
+matrix, not the fixed unseen-dev set.
 
 ## Current artifacts
 
@@ -161,6 +166,11 @@ review memory, not the fixed unseen-dev set.
 | w5_rsi_batch3_rejected_27b_batch1_2_3.jsonl | round-1 schema rejections (4 invalid tool arg proposals) |
 | w5_rsi_batch3_r1_local_review_memory_27b_batch1_2_3.jsonl | local pre-trial rejection of the 2 inert candidates |
 | w5_experience_memory_cumulative_batch3_r2_27b.jsonl | cumulative 11-entry memory for corrected round-2 proposer |
+| w5_rsi_batch3_r2_candidates_27b_batch1_2_3.jsonl | r2 proposer output: 5 new candidates + kept/rejected context |
+| w5_rsi_batch3_r2_rejected_27b_batch1_2_3.jsonl | r2 schema rejections (2 unsafe evidence_hint fields) |
+| w5_rsi_batch3_r2_reviewed_assets_27b_batch1_2_3.jsonl | reviewed 3 trial candidates + 2 local rejected + 2 kept base |
+| w5_rsi_batch3_r2_local_review_memory_27b_batch1_2_3.jsonl | local pre-trial rejection of 2 inert r2 routes |
+| trials/batch3_r2_incremental/ | incremental trial stores for 3 batch3 candidates (base A5_batch1 + candidate) |
 | w5_rsi_hmac_v3_candidates_27b_batch1_2.jsonl | HMAC trigger/quote revision assets |
 | trials/hmac_v3_diagnostic_27b_batch1_2/ | 26-ticket HMAC v3 diagnostic bundle |
 | deploy/results/m4_w5_rsi_hmac_v3_diagnostic_27b_batch1_2/ | completed 26-ticket HMAC v3 diagnostic (2 seeds, no net gain) |
@@ -556,36 +566,30 @@ A5_batch1 are identical on all 47 batch3 tickets (resolved 30 / joint 29 / BS
 tickets remain 12 gains / 0 losses, all from batch1. Do not rerun batch3 A0/A5
 for the current library.
 
-Round-1 proposer completed: 2 valid candidates (`exp_137436aa023c`,
-`exp_84751a7488ec`) and 4 schema rejections. Both valid routes are inert under
-`only_missing=True` and were locally rejected pre-trial. The proposer prompt was
-fixed to show per-tool arg schemas (including literal-symbol rules for
-`trace_symbol_def`/`find_calls`) and to prohibit routes for gaps that already
-have a valid baseline tool. Prompt lengths remain 16,384 / 13,896 chars within
-the 17,280 budget.
+Round-2 proposer completed through the single-card fallback. It produced 5 new
+candidates and 2 schema rejections. Reviewed candidates:
 
-Next, rerun the 27B proposer with the corrected prompt and cumulative review
-memory. The first r2 attempt failed at chunk 2/2 with `no valid JSON object`
-(the old script did not persist the raw model response); the proposer now
-records `done_reason`/`eval_count` in summary and automatically splits a failed
-chunk into single-card calls before aborting. Re-run the command below:
+- keep for trial: `exp_35d24f64e18a` (SigningKey.generate curve -> trace_symbol_def),
+  `exp_530ef2012092` (EC buildKey usage hint), `exp_ff87b88d1f62` (HMAC key_size hint);
+- locally rejected pre-trial: `exp_7c0a78c8365e` and `exp_af6bf2a9abc0` (inert under
+  `only_missing=True` because matching gaps already carry valid tools).
+
+Run the three batch3 incremental trials (47 tickets, two seeds):
 
 ~~~bash
-python scripts/propose_experience_assets.py \
-  --cards data/experience/w5_rsi_failure_cards_27b_a5_batch1_2_3_crypto_fix_v3.jsonl \
-  --through-batch batch3 \
-  --mode ollama \
-  --model modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-  --think false \
-  --proposer-role main_policy_27b \
-  --max-assets 6 \
-  --existing-assets data/experience/w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl \
-  --memory data/experience/w5_experience_memory_cumulative_batch3_r2_27b.jsonl \
-  --rejected-out data/experience/w5_rsi_batch3_r2_rejected_27b_batch1_2_3.jsonl \
-  --out data/experience/w5_rsi_batch3_r2_candidates_27b_batch1_2_3.jsonl \
-  --out-memory data/experience/w5_rsi_batch3_r2_memory_27b_batch1_2_3.jsonl \
-  --summary data/experience/w5_rsi_batch3_r2_candidates_27b_batch1_2_3.summary.json
+TRIAL_DIR=data/experience/trials/batch3_r2_incremental \
+RUN_BASE=m4_w5_rsi_batch3_r2_incremental_27b \
+TICKETS=data/rsi_batches/batch3.jsonl \
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+REPS=2 SEEDS=11,22 \
+EXPERIENCE_TOP_K=3 \
+bash scripts/run_rsi_trial_matrix.sh
 ~~~
+
+If a candidate produces a real batch3 gain, expand it to cumulative 146 tickets
+for formal incremental compilation; otherwise record negative memory and fix
+the residual usage/verifier gaps.
 
 ## Optional external teacher B2/B3
 

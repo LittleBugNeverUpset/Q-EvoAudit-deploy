@@ -1,0 +1,77 @@
+{
+  "version": "w5-rsi-incremental-trial-manifest-v1",
+  "through_batch": "batch3",
+  "candidates": {
+    "path": "data/experience/trials/batch3_r2_incremental/candidates.jsonl",
+    "sha256": "21cd9440253793db0d8e02c50d1797b84fa44562fdbf0b092ecbeb3d6da5e36b"
+  },
+  "base_asset_ids": [
+    "exp_631bdbf87f5a",
+    "exp_cbba771b402b"
+  ],
+  "required_env": {
+    "EXPERIENCE_INCLUDE_CANDIDATES": "1"
+  },
+  "trials": [
+    {
+      "trial_id": "incremental_exp_35d24f64e18a",
+      "mode": "incremental",
+      "asset_ids": [
+        "exp_631bdbf87f5a",
+        "exp_cbba771b402b",
+        "exp_35d24f64e18a"
+      ],
+      "asset_store": "data/experience/trials/batch3_r2_incremental/assets/exp_35d24f64e18a.jsonl",
+      "asset_store_sha256": "cdaaf21ea6fc5ddf7d86c293a618e55c6e70d6e957b185c1e9806947544c785b",
+      "run_base": "m4_w5_rsi_batch3_r2_incremental_27b/exp_35d24f64e18a",
+      "seeds": [
+        11,
+        22
+      ],
+      "results": [
+        "../results/m4_w5_rsi_batch3_r2_incremental_27b/exp_35d24f64e18a/rep1/results.jsonl",
+        "../results/m4_w5_rsi_batch3_r2_incremental_27b/exp_35d24f64e18a/rep2/results.jsonl"
+      ]
+    },
+    {
+      "trial_id": "incremental_exp_530ef2012092",
+      "mode": "incremental",
+      "asset_ids": [
+        "exp_631bdbf87f5a",
+        "exp_cbba771b402b",
+        "exp_530ef2012092"
+      ],
+      "asset_store": "data/experience/trials/batch3_r2_incremental/assets/exp_530ef2012092.jsonl",
+      "asset_store_sha256": "fe47c9365c418af343b2e558e8b1d7fa4eb6e1c408139081ae9c0a625cfa136b",
+      "run_base": "m4_w5_rsi_batch3_r2_incremental_27b/exp_530ef2012092",
+      "seeds": [
+        11,
+        22
+      ],
+      "results": [
+        "../results/m4_w5_rsi_batch3_r2_incremental_27b/exp_530ef2012092/rep1/results.jsonl",
+        "../results/m4_w5_rsi_batch3_r2_incremental_27b/exp_530ef2012092/rep2/results.jsonl"
+      ]
+    },
+    {
+      "trial_id": "incremental_exp_ff87b88d1f62",
+      "mode": "incremental",
+      "asset_ids": [
+        "exp_631bdbf87f5a",
+        "exp_cbba771b402b",
+        "exp_ff87b88d1f62"
+      ],
+      "asset_store": "data/experience/trials/batch3_r2_incremental/assets/exp_ff87b88d1f62.jsonl",
+      "asset_store_sha256": "5e16752a36a3b39070578a3e7e4a5eddc074aeeeb5c1403a43fa135f13c2c21d",
+      "run_base": "m4_w5_rsi_batch3_r2_incremental_27b/exp_ff87b88d1f62",
+      "seeds": [
+        11,
+        22
+      ],
+      "results": [
+        "../results/m4_w5_rsi_batch3_r2_incremental_27b/exp_ff87b88d1f62/rep1/results.jsonl",
+        "../results/m4_w5_rsi_batch3_r2_incremental_27b/exp_ff87b88d1f62/rep2/results.jsonl"
+      ]
+    }
+  ]
+}
