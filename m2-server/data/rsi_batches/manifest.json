@@ -26,6 +26,12 @@
       "tickets": 146,
       "sha256": "8242ade926b0727da48c32457a6e14b02d546bfaa3d57f202382d402048af924",
       "through_batch": "batch3"
+    },
+    "unseen_eval": {
+      "path": "data/rsi_batches/unseen_eval.jsonl",
+      "tickets": 154,
+      "sha256": "f1261869615e490332674c31a6a0b44108e9d60f2c9222e900cf89c261eb0383",
+      "role": "fixed measurement only"
     }
   },
   "heldout_included": false
