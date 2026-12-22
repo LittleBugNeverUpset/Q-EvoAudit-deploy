@@ -1,0 +1,4 @@
+{"chunk": 1, "index": 0, "reason": "arg not allowed for trace_symbol_def:file; arg not allowed for trace_symbol_def:line"}
+{"chunk": 1, "index": 2, "reason": "arg not allowed for trace_symbol_def:file; arg not allowed for trace_symbol_def:line"}
+{"chunk": 2, "index": 0, "reason": "arg not allowed for trace_symbol_def:file; arg not allowed for trace_symbol_def:line"}
+{"chunk": 2, "index": 1, "reason": "arg not allowed for find_calls:file; arg not allowed for find_calls:line"}
