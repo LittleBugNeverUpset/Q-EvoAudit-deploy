@@ -974,6 +974,9 @@ def test_config_wrapper_reads_crypto_fix_flag():
     v3 = _load_scaffold_config(base / "u2_2_crypto_fix_v3.json")
     assert v3["S3"]["crypto_fix"] is True
     assert v3["S3"]["crypto_fix_rules_version"] == "w5-crypto-fix-v3"
+    two_stage = _load_scaffold_config(base / "u2_2_crypto_fix_v3_two_stage.json")
+    assert two_stage["S3"]["crypto_fix_rules_version"] == "w5-crypto-fix-v3"
+    assert two_stage["S5"]["experience_retrieval"] == "two_stage"
 
 
 def test_s0_cli_post_verifier_changes_decision_without_changing_loop(tmp_path, monkeypatch, capsys):

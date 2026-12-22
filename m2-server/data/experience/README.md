@@ -107,6 +107,17 @@ Current RSI is not proven; W4-heldout 152 remains sealed. Next work is seen-batc
 leave-one-repo-out retrieval/asset coverage, not tuning on unseen-dev per-ticket
 results.
 
+Two-stage retrieval is now implemented as an optional mode (`strict` remains
+the default for historical reproducibility; `two_stage` is enabled by
+`u2_2_crypto_fix_v3_two_stage.json` or `--experience-retrieval-mode two_stage`).
+It broadens recall over semantic anchors (primitive/API/call/source tokens)
+while rejecting concrete primitive conflicts and leaving final decisions to the
+verifier/evidence gates. Nine seen-repo LORO folds are materialized under
+`data/rsi_batches/loro/`; each fold trains only on A0 failure cards from the
+other eight seen repos and evaluates on the held-out seen repo. Local retrieval
+preflight shows A5_batch3 recall coverage rising from 49/146 (strict) to 67/146
+(two_stage) on seen tickets.
+
 ## Current artifacts
 
 | artifact | meaning |
@@ -201,6 +212,10 @@ results.
 | m2-server/data/rsi_batches/batch3.jsonl | derived 47-ticket batch3 transfer slice (batch1_2_3 minus batch1_2) |
 | m2-server/data/rsi_batches/batch3.manifest.json | source hashes, repo counts, and heldout/unseen exclusion for batch3 slice |
 | m2-server/data/w5_candidate_configs/u2_2_crypto_fix_v3.json | frozen scaffold config with deterministic HMAC literal key_size rule |
+| m2-server/data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage.json | same frozen v3 config with two-stage retrieval enabled |
+| data/rsi_batches/loro/ | 9 seen-repo LORO folds: train tickets, eval_repo, A0 training cards, baseline subsets |
+| w5_rsi_loro_retrieval_preflight.json | local strict vs two_stage retrieval coverage preflight (seen only) |
+| loro_deterministic/ | deterministic bootstrap candidates per fold (preflight only; not kept) |
 | w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile: route rejected, 2 kept base assets |
 | w5_experience_memory_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile memory with route rejection |
 | w5_rsi_compile_a5_batch2_r2_27b_batch1_2.json | route-only incremental compile report |
@@ -656,6 +671,33 @@ into propose_experience_assets.py. If B2/B3 is enabled later:
 - B2 is iterative external-teacher evolution and B3 is one-shot external-teacher
   asset generation; both must be compared against B1 and A5;
 - all proposed assets must pass schema, Ring 0, forbidden-field and privacy checks.
+
+## Seen-repo LORO and two-stage retrieval
+
+The 9 seen-repo folds are under `data/rsi_batches/loro/`; each fold's
+`train_failure_cards.jsonl` excludes that fold's held-out seen repo.  To run the
+27B proposer and two-stage trial for all folds sequentially on the server:
+
+```bash
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+bash scripts/run_rsi_loro_all.sh
+```
+
+Evaluate the resulting held-out seen-repo trials:
+
+```bash
+python scripts/evaluate_rsi_loro.py \
+  --labels ../../data-module/annotations/pilot/w5_v3/adjudicated_real_w5_v3.jsonl \
+  --out-json ../results/w5_rsi_loro_eval.json \
+  --out-md ../results/w5_rsi_loro_eval.md
+```
+
+The script writes per-fold candidates under `data/experience/loro/<fold>/` and
+trial results under `results/m4_w5_rsi_loro_27b/<fold>/`.  LORO must not use
+`unseen_eval` or W4-heldout.  Deterministic bootstrap candidates in
+`data/experience/loro_deterministic/` are preflight artifacts only and are not
+promoted as kept assets.
 
 ## Fixed unseen-dev learning curve
 

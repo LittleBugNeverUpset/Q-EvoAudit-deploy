@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Evaluate seen-repo leave-one-repo-out (LORO) transfer trials."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+SERVER_ROOT = Path(__file__).resolve().parents[1]
+if str(SERVER_ROOT) not in sys.path:
+    sys.path.insert(0, str(SERVER_ROOT))
+
+from m2agent.experience import load_assets  # noqa: E402
+from m2agent.experience_evolution import (  # noqa: E402
+    _delta_metrics,
+    aggregate_metrics,
+    privacy_scan_assets,
+    read_jsonl,
+    score_row,
+    sha256_file,
+)
+
+
+def _resolve_path(raw: str | Path, manifest_path: Path) -> Path:
+    path = Path(raw)
+    if path.is_absolute() or path.is_file():
+        return path
+    candidates = [manifest_path.parent / path, SERVER_ROOT / path]
+    return next((item for item in candidates if item.is_file()), candidates[0])
+
+
+def _rows_by_id(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {str(row["ticket_id"]): row for row in rows}
+
+
+def _seed_rows(results_root: Path, fold_id: str, seed_index: int) -> list[dict[str, Any]]:
+    path = results_root / fold_id / f"rep{seed_index}" / "results.jsonl"
+    return read_jsonl(path) if path.is_file() else []
+
+
+def _safe_fold_path(path: Path) -> bool:
+    low = str(path).lower()
+    return ("unseen_eval" not in low and "test_v1" not in low
+            and "w4-heldout" not in low and "w4_heldout" not in low)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--folds-dir", default="data/rsi_batches/loro")
+    ap.add_argument("--candidates-root", default="data/experience/loro")
+    ap.add_argument("--results-root", default="../results/m4_w5_rsi_loro_27b")
+    ap.add_argument("--tickets", default="data/tickets_w4_dev.jsonl")
+    ap.add_argument("--labels", required=True)
+    ap.add_argument("--min-positive-repos", type=int, default=2)
+    ap.add_argument("--min-joint-gain", type=int, default=2)
+    ap.add_argument("--out-json", required=True)
+    ap.add_argument("--out-md", default=None)
+    args = ap.parse_args(argv)
+
+    folds_dir = Path(args.folds_dir)
+    candidates_root = Path(args.candidates_root)
+    results_root = Path(args.results_root)
+    tickets_all = read_jsonl(args.tickets)
+    labels_all = read_jsonl(args.labels)
+    ticket_by_id = {str(t["ticket_id"]): t for t in tickets_all}
+    label_by_id = {str(l["ticket_id"]): l for l in labels_all}
+    fold_paths = sorted(folds_dir.glob("fold_*/fold_manifest.json"))
+    if not fold_paths:
+        raise SystemExit(f"no LORO fold manifests found under {folds_dir}")
+
+    fold_results: list[dict[str, Any]] = []
+    pooled_base: list[dict[str, Any]] = []
+    pooled_trial: list[dict[str, Any]] = []
+    pooled_tickets: dict[str, dict[str, Any]] = {}
+    pooled_labels: dict[str, dict[str, Any]] = {}
+    all_candidate_assets: list[dict[str, Any]] = []
+    missing_folds: list[str] = []
+
+    for manifest_path in fold_paths:
+        fold = json.loads(manifest_path.read_text(encoding="utf-8"))
+        fold_id = str(fold["fold_id"])
+        files = fold.get("files") or {}
+        eval_path = _resolve_path(
+            (files.get("eval_repo") or files.get("heldout") or {}).get("path")
+            or (manifest_path.parent / "eval_repo.jsonl"), manifest_path)
+        if not eval_path.is_file() or not _safe_fold_path(eval_path):
+            raise SystemExit(f"invalid LORO eval file: {eval_path}")
+        eval_tickets = read_jsonl(eval_path)
+        heldout_repo = str(fold.get("heldout_repo") or "")
+        if any(str(t.get("repo_id") or "") != heldout_repo for t in eval_tickets):
+            raise SystemExit(f"eval_repo contains a non-heldout repo in {fold_id}")
+        base1_path = _resolve_path(
+            (files.get("baseline_A0_rep1") or {}).get("path")
+            or (manifest_path.parent / "baseline_A0_rep1.jsonl"), manifest_path)
+        base2_path = _resolve_path(
+            (files.get("baseline_A0_rep2") or {}).get("path")
+            or (manifest_path.parent / "baseline_A0_rep2.jsonl"), manifest_path)
+        base1 = read_jsonl(base1_path)
+        base2 = read_jsonl(base2_path)
+        trial1 = _seed_rows(results_root, fold_id, 1)
+        trial2 = _seed_rows(results_root, fold_id, 2)
+        trial_available = bool(trial1 and trial2)
+        if not trial_available:
+            missing_folds.append(fold_id)
+
+        cand_path = candidates_root / fold_id / "candidates.jsonl"
+        candidates = []
+        if cand_path.is_file():
+            candidates = load_assets(cand_path)
+            all_candidate_assets.extend(candidates)
+        candidate_ids = {str(a["asset_id"]) for a in candidates}
+
+        ticket_map = {str(t["ticket_id"]): t for t in eval_tickets}
+        label_map = {str(t["ticket_id"]): label_by_id[str(t["ticket_id"])]
+                     for t in eval_tickets}
+        trial1_by_id = _rows_by_id(trial1) if trial_available else _rows_by_id(base1)
+        trial2_by_id = _rows_by_id(trial2) if trial_available else _rows_by_id(base2)
+        base1_by_id = _rows_by_id(base1)
+        base2_by_id = _rows_by_id(base2)
+        seeds_identical = bool(
+            base1_by_id == base2_by_id
+            and trial1_by_id == trial2_by_id
+        )
+        base_rows = [base1_by_id[tid] for tid in sorted(base1_by_id)]
+        trial_rows = [trial1_by_id[tid] for tid in sorted(trial1_by_id)]
+        base_metrics = aggregate_metrics(base_rows, ticket_map, label_map)
+        trial_metrics = aggregate_metrics(trial_rows, ticket_map, label_map)
+        delta = _delta_metrics(trial_metrics, base_metrics)
+
+        triggered = 0
+        gain_ids: list[str] = []
+        loss_ids: list[str] = []
+        for tid in sorted(ticket_map):
+            base_score = score_row(base1_by_id[tid], ticket_map[tid], label_map[tid])
+            trial_score = score_row(trial1_by_id[tid], ticket_map[tid], label_map[tid])
+            retrieved = set((trial1_by_id[tid].get("experience_audit") or {})
+                            .get("retrieved_asset_ids") or [])
+            if retrieved & candidate_ids:
+                triggered += 1
+            if trial_score["joint_ok"] and not base_score["joint_ok"]:
+                gain_ids.append(tid)
+            elif base_score["joint_ok"] and not trial_score["joint_ok"]:
+                loss_ids.append(tid)
+        positive = bool(
+            trial_metrics["joint_correct_resolved"] > base_metrics["joint_correct_resolved"]
+            or (
+                trial_metrics["joint_correct_resolved"] == base_metrics["joint_correct_resolved"]
+                and trial_metrics["balanced_sufficiency"] > base_metrics["balanced_sufficiency"]
+            )
+        )
+        safety_ok = bool(
+            trial_metrics["l4_fp"] == 0
+            and trial_metrics["over_resolution"] <= base_metrics["over_resolution"]
+            and trial_metrics["crypto_accuracy"] >= base_metrics["crypto_accuracy"]
+            and trial_metrics["usage_accuracy"] >= base_metrics["usage_accuracy"]
+        )
+        fold_results.append({
+            "fold_id": fold_id,
+            "heldout_repo": heldout_repo,
+            "tickets": len(eval_tickets),
+            "trial_available": trial_available,
+            "candidate_assets": len(candidates),
+            "triggered_tickets": triggered,
+            "base_metrics": base_metrics,
+            "trial_metrics": trial_metrics,
+            "delta": delta,
+            "joint_gain_ticket_count": len(gain_ids),
+            "joint_loss_ticket_count": len(loss_ids),
+            "gain_ticket_ids": gain_ids,
+            "loss_ticket_ids": loss_ids,
+            "positive": positive,
+            "safety_ok": safety_ok,
+            "seeds_identical": seeds_identical,
+        })
+        pooled_base.extend(base_rows)
+        pooled_trial.extend(trial_rows)
+        pooled_tickets.update(ticket_map)
+        pooled_labels.update(label_map)
+
+    pooled_base_metrics = aggregate_metrics(pooled_base, pooled_tickets, pooled_labels)
+    pooled_trial_metrics = aggregate_metrics(pooled_trial, pooled_tickets, pooled_labels)
+    pooled_delta = _delta_metrics(pooled_trial_metrics, pooled_base_metrics)
+    positive_repos = [item["heldout_repo"] for item in fold_results if item["positive"]]
+    total_gains = sum(item["joint_gain_ticket_count"] for item in fold_results)
+    total_losses = sum(item["joint_loss_ticket_count"] for item in fold_results)
+    privacy = privacy_scan_assets(all_candidate_assets)
+    gates = {
+        "completed_all_folds": not missing_folds,
+        "positive_repo_directions": len(positive_repos) >= args.min_positive_repos,
+        "multi_ticket_gain": total_gains >= args.min_joint_gain,
+        "no_joint_loss": total_losses == 0,
+        "final_beats_baseline_bs": (
+            pooled_trial_metrics["balanced_sufficiency"]
+            > pooled_base_metrics["balanced_sufficiency"]),
+        "l4_fp_zero": pooled_trial_metrics["l4_fp"] == 0,
+        "over_non_increase": (
+            pooled_trial_metrics["over_resolution"]
+            <= pooled_base_metrics["over_resolution"]),
+        "crypto_non_decrease": (
+            pooled_trial_metrics["crypto_accuracy"]
+            >= pooled_base_metrics["crypto_accuracy"]),
+        "usage_non_decrease": (
+            pooled_trial_metrics["usage_accuracy"]
+            >= pooled_base_metrics["usage_accuracy"]),
+        "all_repeats_identical": all(item["seeds_identical"] for item in fold_results),
+        "asset_privacy_valid": bool(privacy["valid"]),
+        "no_fold_material_regression": all(
+            not (
+                item["trial_metrics"]["balanced_sufficiency"]
+                < item["base_metrics"]["balanced_sufficiency"] - 0.02
+                or item["trial_metrics"]["over_resolution"]
+                > item["base_metrics"]["over_resolution"]
+                or item["trial_metrics"]["l4_fp"] > 0
+            ) for item in fold_results
+        ),
+    }
+    report = {
+        "version": "w5-rsi-loro-eval-v1",
+        "folds": fold_results,
+        "missing_folds": missing_folds,
+        "positive_repos": positive_repos,
+        "joint_gain_ticket_count": total_gains,
+        "joint_loss_ticket_count": total_losses,
+        "pooled_base_metrics": pooled_base_metrics,
+        "pooled_trial_metrics": pooled_trial_metrics,
+        "pooled_delta": pooled_delta,
+        "asset_privacy": privacy,
+        "gates": gates,
+        "failed_gates": sorted(key for key, value in gates.items() if not value),
+        "passed_all_criteria": all(gates.values()),
+        "inputs": {
+            "folds_dir": str(folds_dir),
+            "candidates_root": str(candidates_root),
+            "results_root": str(results_root),
+            "tickets": {"path": str(args.tickets), "sha256": sha256_file(args.tickets)},
+            "labels": {"path": str(args.labels), "sha256": sha256_file(args.labels)},
+        },
+    }
+    out_json = Path(args.out_json)
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    out_json.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                        encoding="utf-8")
+    if args.out_md:
+        lines = [
+            "# Seen-repo leave-one-repo-out (LORO) transfer",
+            "",
+            f"> Passed all criteria: **{report['passed_all_criteria']}**",
+            f"> Joint gains/losses: {total_gains}/{total_losses}; positive repos: {len(positive_repos)}",
+            "",
+            "| fold / heldout repo | tickets | triggered | base BS | trial BS | base joint | trial joint | gains/losses | positive |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---|",
+        ]
+        for item in fold_results:
+            b, t = item["base_metrics"], item["trial_metrics"]
+            lines.append(
+                f"| {item['fold_id']} | {item['tickets']} | {item['triggered_tickets']} | "
+                f"{b['balanced_sufficiency']} | {t['balanced_sufficiency']} | "
+                f"{b['joint_correct_resolved']} | {t['joint_correct_resolved']} | "
+                f"{item['joint_gain_ticket_count']}/{item['joint_loss_ticket_count']} | "
+                f"{item['positive']} |")
+        lines += ["", "## Gates", ""]
+        lines += [f"- `{key}`: {value}" for key, value in sorted(gates.items())]
+        out_md = Path(args.out_md)
+        out_md.parent.mkdir(parents=True, exist_ok=True)
+        out_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(json.dumps({
+        "passed_all_criteria": report["passed_all_criteria"],
+        "failed_gates": report["failed_gates"],
+        "positive_repos": positive_repos,
+        "joint_gain_ticket_count": total_gains,
+        "joint_loss_ticket_count": total_losses,
+        "pooled_base_metrics": pooled_base_metrics,
+        "pooled_trial_metrics": pooled_trial_metrics,
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

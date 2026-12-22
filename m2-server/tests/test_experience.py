@@ -328,6 +328,79 @@ def test_candidate_assets_require_explicit_trial_retrieval():
     assert [item["asset_id"] for item in retrieved] == [candidate["asset_id"]]
 
 
+def _retrieval_ticket(language, call, primitive="UNKNOWN", difficulty="L2_Wrapper"):
+    return {
+        "ticket_id": "T-2026-999997",
+        "repo_id": "demo",
+        "language": language,
+        "difficulty": difficulty,
+        "l4_subtype": None,
+        "source_rule_id": "demo_rule",
+        "candidate": {
+            "primitive": primitive,
+            "call": call,
+            "unresolved_slots": [],
+            "literal_params": {},
+        },
+    }
+
+
+def test_two_stage_retrieval_broadens_soft_context_with_primitive_safety():
+    asset = make_asset(
+        asset_type="evidence_hint",
+        title="HMAC fixture key size",
+        when={
+            "language": "python", "call_family": "jwt.encode",
+            "l4": True, "primitive_hint": "unknown",
+        },
+        action={"guidance": "Inspect the HMAC key fixture and count its bytes."},
+        tags=["jwt", "hmac"],
+        rationale="HMAC key size failures in JWT calls.",
+        status="kept",
+    )
+    l2_hmac = ticket_features(_retrieval_ticket(
+        "python", "jwt.encode", primitive="HMAC"))
+    assert retrieve_assets(
+        [asset], l2_hmac, retrieval_mode="strict") == []
+    broad = retrieve_assets(
+        [asset], l2_hmac, retrieval_mode="two_stage")
+    assert len(broad) == 1
+    assert broad[0]["retrieval_mode"] == "two_stage"
+    assert broad[0]["mismatched_keys"] == ["l4", "primitive_hint"]
+    assert "jwt" in broad[0]["matched_tokens"]
+
+    # Primitive conflict and unrelated call families must not be recalled.
+    ecdsa_jwt = ticket_features(_retrieval_ticket(
+        "python", "jwt.encode", primitive="ECDSA"))
+    base64_call = ticket_features(_retrieval_ticket(
+        "python", "base64.encode"))
+    assert retrieve_assets([asset], ecdsa_jwt, retrieval_mode="two_stage") == []
+    assert retrieve_assets([asset], base64_call, retrieval_mode="two_stage") == []
+
+    # Language is a soft context signal when call/primitive anchors agree.
+    java_jwt = ticket_features(_retrieval_ticket(
+        "java", "jwt.encode", primitive="HMAC"))
+    assert len(retrieve_assets(
+        [asset], java_jwt, retrieval_mode="two_stage")) == 1
+
+
+def test_two_stage_retrieval_keeps_generic_assets_context_bound():
+    generic = make_asset(
+        asset_type="evidence_hint",
+        title="Generic Python evidence check",
+        when={"language": "python"},
+        action={"guidance": "Verify claims against source evidence."},
+        tags=["python"],
+        status="kept",
+    )
+    python_ticket = ticket_features(_retrieval_ticket("python", "anything.call"))
+    java_ticket = ticket_features(_retrieval_ticket("java", "anything.call"))
+    assert len(retrieve_assets([generic], python_ticket, retrieval_mode="two_stage")) == 1
+    assert retrieve_assets([generic], java_ticket, retrieval_mode="two_stage") == []
+    with pytest.raises(ValueError):
+        retrieve_assets([generic], python_ticket, retrieval_mode="unknown")
+
+
 def test_build_messages_injects_optional_experience_hints():
     ticket = _ticket()
     evidence = [EvidenceUnit(

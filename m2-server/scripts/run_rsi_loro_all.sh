@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Run all seen-repo leave-one-repo-out folds: 27B proposer on training cards,
+# then a two-stage retrieval trial on the held-out seen repo.
+set -euo pipefail
+
+CONFIG=${CONFIG:-data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage.json}
+MODEL=${MODEL:-modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest}
+FOLDS_DIR=${FOLDS_DIR:-data/rsi_batches/loro}
+OUT_ROOT=${OUT_ROOT:-data/experience/loro}
+RUN_BASE=${RUN_BASE:-m4_w5_rsi_loro_27b}
+MAX_ASSETS=${MAX_ASSETS:-6}
+REPS=${REPS:-2}
+SEEDS=${SEEDS:-11,22}
+EXPERIENCE_TOP_K=${EXPERIENCE_TOP_K:-3}
+FORCE_PROPOSER=${FORCE_PROPOSER:-0}
+NUM_CTX=${NUM_CTX:-8192}
+MAX_TOKENS=${MAX_TOKENS:-2048}
+
+for fold_dir in "$FOLDS_DIR"/fold_*; do
+  [ -d "$fold_dir" ] || continue
+  fold_id=$(basename "$fold_dir")
+  cards="$fold_dir/train_failure_cards.jsonl"
+  eval_tickets="$fold_dir/eval_repo.jsonl"
+  [ -f "$cards" ] || { echo "ERROR: missing $cards" >&2; exit 1; }
+  [ -f "$eval_tickets" ] || { echo "ERROR: missing $eval_tickets" >&2; exit 1; }
+  out_dir="$OUT_ROOT/$fold_id"
+  mkdir -p "$out_dir"
+  cands="$out_dir/candidates.jsonl"
+  if [ "$FORCE_PROPOSER" = "1" ] || [ ! -f "$cands" ]; then
+    echo "== LORO proposer fold=$fold_id"
+    python scripts/propose_experience_assets.py \
+      --cards "$cards" \
+      --through-batch batch3 \
+      --mode ollama \
+      --model "$MODEL" \
+      --think false \
+      --proposer-role main_policy_27b \
+      --max-assets "$MAX_ASSETS" \
+      --num-ctx "$NUM_CTX" \
+      --max-tokens "$MAX_TOKENS" \
+      --rejected-out "$out_dir/rejected.jsonl" \
+      --out "$cands" \
+      --out-memory "$out_dir/proposer_memory.jsonl" \
+      --summary "$out_dir/proposer_summary.json"
+  fi
+  if [ ! -s "$cands" ]; then
+    echo "== LORO trial fold=$fold_id: no new candidates; skipping"
+    continue
+  fi
+  echo "== LORO trial fold=$fold_id tickets=$eval_tickets"
+  CONFIG="$CONFIG" \
+  MODEL="$MODEL" \
+  RUN_BASE="$RUN_BASE/$fold_id" \
+  TICKETS="$eval_tickets" \
+  REPS="$REPS" \
+  SEEDS="$SEEDS" \
+  EXPERIENCE_ASSETS="$cands" \
+  EXPERIENCE_INCLUDE_CANDIDATES=1 \
+  EXPERIENCE_RETRIEVAL_MODE=two_stage \
+  EXPERIENCE_TOP_K="$EXPERIENCE_TOP_K" \
+  bash scripts/run_w5_rsi_candidate.sh
+done
+
+echo "LORO runs complete. Evaluate with:"
+echo "  python scripts/evaluate_rsi_loro.py --labels ../../data-module/annotations/pilot/w5_v3/adjudicated_real_w5_v3.jsonl --out-json ../results/w5_rsi_loro_eval.json --out-md ../results/w5_rsi_loro_eval.md"

@@ -533,6 +533,8 @@ def test_proposer_messages_include_distinct_action_shapes():
     assert "Never pass file or line to trace_symbol_def" in messages[0]["content"]
     assert "literal identifiers, never regex" in messages[0]["content"]
     assert "tool_route only fills a missing or non-whitelisted tool" in messages[0]["content"]
+    assert "semantic anchors" in messages[0]["content"]
+    assert "Cover Java and non-L4 patterns" in messages[0]["content"]
 
 
 def test_deterministic_proposer_emits_pre_abstain_tool_route():

@@ -1,0 +1,96 @@
+{
+  "version": "w5-rsi-loro-folds-v1",
+  "folds": [
+    {
+      "fold_id": "fold_01_unseen_python_jose",
+      "heldout_repo": "unseen_python_jose",
+      "heldout_tickets": 25,
+      "train_tickets": 121,
+      "train_failure_cards": 10,
+      "manifest": "data/rsi_batches/loro/fold_01_unseen_python_jose/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_02_unseen_jwskate",
+      "heldout_repo": "unseen_jwskate",
+      "heldout_tickets": 19,
+      "train_tickets": 127,
+      "train_failure_cards": 22,
+      "manifest": "data/rsi_batches/loro/fold_02_unseen_jwskate/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_03_unseen_kafka_e2ee",
+      "heldout_repo": "unseen_kafka_e2ee",
+      "heldout_tickets": 4,
+      "train_tickets": 142,
+      "train_failure_cards": 23,
+      "manifest": "data/rsi_batches/loro/fold_03_unseen_kafka_e2ee/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_04_seed_pyjwt",
+      "heldout_repo": "seed_pyjwt",
+      "heldout_tickets": 31,
+      "train_tickets": 115,
+      "train_failure_cards": 23,
+      "manifest": "data/rsi_batches/loro/fold_04_seed_pyjwt/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_05_seed_python_rsa",
+      "heldout_repo": "seed_python_rsa",
+      "heldout_tickets": 11,
+      "train_tickets": 135,
+      "train_failure_cards": 23,
+      "manifest": "data/rsi_batches/loro/fold_05_seed_python_rsa/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_06_unseen_jeap_crypto",
+      "heldout_repo": "unseen_jeap_crypto",
+      "heldout_tickets": 9,
+      "train_tickets": 137,
+      "train_failure_cards": 22,
+      "manifest": "data/rsi_batches/loro/fold_06_unseen_jeap_crypto/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_07_seed_python_ecdsa",
+      "heldout_repo": "seed_python_ecdsa",
+      "heldout_tickets": 30,
+      "train_tickets": 116,
+      "train_failure_cards": 21,
+      "manifest": "data/rsi_batches/loro/fold_07_seed_python_ecdsa/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_08_unseen_javacard_fido2",
+      "heldout_repo": "unseen_javacard_fido2",
+      "heldout_tickets": 13,
+      "train_tickets": 133,
+      "train_failure_cards": 20,
+      "manifest": "data/rsi_batches/loro/fold_08_unseen_javacard_fido2/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_09_unseen_spring_ruoyi",
+      "heldout_repo": "unseen_spring_ruoyi",
+      "heldout_tickets": 4,
+      "train_tickets": 142,
+      "train_failure_cards": 20,
+      "manifest": "data/rsi_batches/loro/fold_09_unseen_spring_ruoyi/fold_manifest.json"
+    }
+  ],
+  "seen_repos": [
+    "unseen_python_jose",
+    "unseen_jwskate",
+    "unseen_kafka_e2ee",
+    "seed_pyjwt",
+    "seed_python_rsa",
+    "unseen_jeap_crypto",
+    "seed_python_ecdsa",
+    "unseen_javacard_fido2",
+    "unseen_spring_ruoyi"
+  ],
+  "seen_tickets": 146,
+  "unseen_eval_touched": false,
+  "heldout_included": false,
+  "notes": [
+    "Each fold trains only on A0 failure cards from the other eight seen repos.",
+    "The heldout repo is used only for transfer evaluation.",
+    "Asset triggers must remain repo/file/ticket agnostic."
+  ]
+}

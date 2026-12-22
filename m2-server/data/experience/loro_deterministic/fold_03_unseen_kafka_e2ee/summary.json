@@ -1,0 +1,40 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "deterministic",
+  "proposer_role": "deterministic_v1",
+  "through_batch": "batch3",
+  "inputs": {
+    "cards": {
+      "path": "/home/littlebug/WorkSpace/SearchReport/Q-EvoAudit/deploy/m2-server/data/rsi_batches/loro/fold_03_unseen_kafka_e2ee/train_failure_cards.jsonl",
+      "sha256": "942b356049e30f80658621d141cfd002278bcd40aaf1ff55326a4b39617e4a02",
+      "count": 23
+    },
+    "existing_assets": null
+  },
+  "outputs": {
+    "assets": {
+      "path": "/home/littlebug/WorkSpace/SearchReport/Q-EvoAudit/deploy/m2-server/data/experience/loro_deterministic/fold_03_unseen_kafka_e2ee/candidates.jsonl",
+      "sha256": "52e35408d76a002995f9d8e336965d5deb56a8068eb4538823ffe76175b4536d",
+      "count": 6
+    },
+    "new_assets": 6,
+    "rejected": 0
+  },
+  "new_asset_ids": [
+    "exp_6afeb5f0c590",
+    "exp_dd4c1b47612d",
+    "exp_562e6fbe47be",
+    "exp_c940520c4439",
+    "exp_dc7f2513fee9",
+    "exp_212bd0ed204e"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 12,
+    "chunks": 0,
+    "prompt_chars": [],
+    "max_prompt_chars": 0
+  }
+}

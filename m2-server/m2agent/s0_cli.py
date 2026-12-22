@@ -84,6 +84,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--experience-include-candidates",
                     action=argparse.BooleanOptionalAction, default=False,
                     help="explicitly allow candidate-status assets during a trial run")
+    ap.add_argument("--experience-retrieval-mode",
+                    choices=["strict", "two_stage"], default=None,
+                    help="asset recall mode: strict exact triggers or two-stage broad recall")
     ap.add_argument("--forced-diagnostic-tool",
                     choices=["none", "trace_symbol_def", "inspect_code_window"],
                     default="none",
@@ -176,6 +179,14 @@ def main(argv: list[str] | None = None) -> int:
         ("kept", "passed", "candidate")
         if args.experience_include_candidates else ("kept", "passed")
     )
+    experience_retrieval_mode = (
+        args.experience_retrieval_mode
+        if args.experience_retrieval_mode is not None
+        else str(s5_cfg.get("experience_retrieval") or "strict")
+    )
+    if experience_retrieval_mode not in {"strict", "two_stage"}:
+        raise SystemExit(
+            f"invalid experience_retrieval_mode: {experience_retrieval_mode!r}")
     forced_diagnostic_tool = (None if args.forced_diagnostic_tool == "none"
                               else args.forced_diagnostic_tool)
     kb = None
@@ -271,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
                     experience_assets, ticket_features(ticket),
                     top_k=args.experience_top_k,
                     statuses=experience_statuses,
+                    retrieval_mode=experience_retrieval_mode,
                 ) if experience_assets and args.experience_top_k else []
                 result = run_s0(
                     ticket, repo, model,
@@ -379,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
                "experience_assets_sha256": experience_assets_sha256,
                "experience_assets_count": len(experience_assets),
                "experience_top_k": args.experience_top_k,
+               "experience_retrieval_mode": experience_retrieval_mode,
                "experience_include_candidates": args.experience_include_candidates,
                "experience_asset_statuses": list(experience_statuses),
                "experience_counts": {str(k): v for k, v in sorted(experience_counts.items())},

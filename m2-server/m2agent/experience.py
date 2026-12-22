@@ -699,6 +699,258 @@ def _relevance(asset: dict[str, Any], features: dict[str, Any]) -> float:
     return round(len(query & doc) / max(1, len(query | doc)), 4)
 
 
+_TWO_STAGE_ANCHOR_FIELDS = (
+    "call_family", "source_rule_id", "primitive_hint", "api_tokens",
+    "evidence_signals",
+)
+_GENERIC_RECALL_TOKENS = {
+    "encode", "decode", "generate", "get", "set", "new", "create",
+    "run", "process", "instance", "builder", "parser",
+}
+_PRIMITIVE_TOKEN_ALIASES = {
+    "hmac": "hmac", "hs1": "hmac", "hs256": "hmac", "hs384": "hmac",
+    "hs512": "hmac", "rsa": "rsa", "rs256": "rsa", "rs384": "rsa",
+    "rs512": "rsa", "ps256": "rsa", "ps384": "rsa", "ps512": "rsa",
+    "ecdsa": "ecdsa", "es256": "ecdsa", "es384": "ecdsa",
+    "es512": "ecdsa", "ecdh": "ecdh", "ed25519": "ed25519",
+    "ed448": "ed448", "x25519": "x25519", "aes": "aes", "dsa": "dsa",
+    "dh": "dh", "md5": "md5", "sha1": "sha1", "sha256": "sha256",
+    "sha384": "sha384", "sha512": "sha512", "sha3": "sha3",
+}
+_TWO_STAGE_FIELD_WEIGHTS = {
+    "call_family": 0.28,
+    "primitive_hint": 0.22,
+    "api_tokens": 0.18,
+    "source_rule_id": 0.10,
+    "language": 0.10,
+    "l4": 0.04,
+    "l4_subtype": 0.03,
+    "evidence_signals": 0.03,
+    "difficulty": 0.02,
+}
+_TWO_STAGE_PRIMITIVE_PATTERNS = (
+    ("hmac", r"\b(?:hmac|hs(?:1|256|384|512))\b"),
+    ("rsa", r"\b(?:rsa|rs(?:256|384|512)|ps(?:256|384|512))\b"),
+    ("ecdsa", r"\b(?:ecdsa|es(?:256|384|512))\b"),
+    ("ecdh", r"\becdh\b"),
+    ("ed25519", r"\bed25519\b"),
+    ("ed448", r"\bed448\b"),
+    ("x25519", r"\bx25519\b"),
+    ("aes", r"\baes\b"),
+    ("dsa", r"\bdsa\b"),
+    ("dh", r"\bdh\b"),
+    ("md5", r"\bmd5\b"),
+    ("sha1", r"\bsha[-_ ]?1\b"),
+    ("sha256", r"\bsha[-_ ]?256\b"),
+    ("sha384", r"\bsha[-_ ]?384\b"),
+    ("sha512", r"\bsha[-_ ]?512\b"),
+    ("sha3", r"\bsha[-_ ]?3\b"),
+    ("mlkem", r"\bml[-_ ]?kem\b"),
+    ("mldsa", r"\bml[-_ ]?dsa\b"),
+    ("slhdsa", r"\bslh[-_ ]?dsa\b"),
+)
+
+
+def _is_unknown_primitive(value: Any) -> bool:
+    return _norm(value) in {"", "unknown", "none", "null", "n/a", "na"}
+
+
+def _primitive_tokens_from_text(value: Any) -> set[str]:
+    if value is None:
+        return set()
+    parts = value if isinstance(value, (list, tuple, set)) else [value]
+    found: set[str] = set()
+    for part in parts:
+        text = str(part or "").lower()
+        if not text:
+            continue
+        for token in _tokenize(text):
+            canonical = _PRIMITIVE_TOKEN_ALIASES.get(token)
+            if canonical:
+                found.add(canonical)
+        for canonical, pattern in _TWO_STAGE_PRIMITIVE_PATTERNS:
+            if re.search(pattern, text, re.I):
+                found.add(canonical)
+    return found
+
+
+def _asset_primitive_tokens(asset: dict[str, Any]) -> set[str]:
+    action = asset.get("action") or {}
+    when = asset.get("when") or {}
+    parts: list[Any] = [
+        when.get("primitive_hint"), asset.get("title"), asset.get("tags"),
+        asset.get("rationale"), action.get("guidance"),
+        action.get("checklist"),
+    ]
+    found: set[str] = set()
+    for part in parts:
+        found |= _primitive_tokens_from_text(part)
+    # A wildcard primitive_hint is not a concrete primitive; metadata may still
+    # identify the family (e.g. HMAC in the title/tags).
+    return found
+
+
+def _ticket_primitive_tokens(features: dict[str, Any]) -> set[str]:
+    return _primitive_tokens_from_text([
+        features.get("primitive_hint"), features.get("api_tokens"),
+        features.get("call_family"), features.get("source_rule_id"),
+    ])
+
+
+def _semantic_tokens(value: Any) -> set[str]:
+    if value is None:
+        return set()
+    if isinstance(value, dict):
+        out: set[str] = set()
+        for op in ("in", "contains"):
+            if op in value:
+                out |= _semantic_tokens(value[op])
+        return out
+    if isinstance(value, (list, tuple, set)):
+        out = set()
+        for item in value:
+            out |= _semantic_tokens(item)
+        return out
+    out = set()
+    for token in _tokenize(str(value)):
+        canonical = _PRIMITIVE_TOKEN_ALIASES.get(token, token)
+        if canonical not in _GENERIC_RECALL_TOKENS:
+            out.add(canonical)
+    return out
+
+
+def _asset_domain_tokens(asset: dict[str, Any]) -> set[str]:
+    when = asset.get("when") or {}
+    out: set[str] = set()
+    for field in ("call_family", "source_rule_id", "api_tokens",
+                  "evidence_signals"):
+        if field in when:
+            out |= _semantic_tokens(when.get(field))
+    if "primitive_hint" in when:
+        values = ([when["primitive_hint"]]
+                  if not isinstance(when["primitive_hint"], (list, tuple, set, dict))
+                  else _flatten_trigger_values(when["primitive_hint"]))
+        for value in values:
+            if not _is_unknown_primitive(value):
+                out |= _semantic_tokens(value)
+    return out
+
+
+def _flatten_trigger_values(value: Any) -> list[Any]:
+    if isinstance(value, dict):
+        out: list[Any] = []
+        for op in ("in", "contains"):
+            if op in value:
+                out.extend(_flatten_trigger_values(value[op]))
+        return out
+    if isinstance(value, (list, tuple, set)):
+        out = []
+        for item in value:
+            out.extend(_flatten_trigger_values(item))
+        return out
+    return [value]
+
+
+def _ticket_domain_tokens(features: dict[str, Any]) -> set[str]:
+    out: set[str] = set()
+    for field in ("call_family", "source_rule_id", "api_tokens",
+                  "evidence_signals", "primitive_hint"):
+        value = features.get(field)
+        if field == "primitive_hint" and _is_unknown_primitive(value):
+            continue
+        out |= _semantic_tokens(value)
+    out |= _ticket_primitive_tokens(features)
+    return out
+
+
+def _two_stage_anchor_present(
+    when: dict[str, Any], features: dict[str, Any],
+    asset_tokens: set[str], ticket_tokens: set[str],
+) -> bool:
+    anchor_fields = [field for field in _TWO_STAGE_ANCHOR_FIELDS if field in when]
+    if not anchor_fields:
+        # Assets with only soft context (e.g. language) retain strict matching.
+        return condition_matches(when, features)
+    if asset_tokens & ticket_tokens:
+        return True
+    for field in ("call_family", "source_rule_id"):
+        if field in when and condition_matches({field: when[field]}, features):
+            return True
+    if "primitive_hint" in when:
+        concrete = [value for value in _flatten_trigger_values(when["primitive_hint"])
+                    if not _is_unknown_primitive(value)]
+        if concrete and condition_matches(
+                {"primitive_hint": when["primitive_hint"]}, features):
+            return True
+    return False
+
+
+def _two_stage_field_score(
+    field: str, expected: Any, features: dict[str, Any],
+) -> float:
+    matched = condition_matches({field: expected}, features)
+    if field in {"call_family", "source_rule_id"}:
+        if matched:
+            return 1.0
+        expected_tokens = _semantic_tokens(expected)
+        actual_tokens = _semantic_tokens(features.get(field))
+        if expected_tokens and actual_tokens:
+            return round(0.65 * len(expected_tokens & actual_tokens)
+                         / max(1, len(expected_tokens)), 4)
+        return 0.0
+    if field == "language":
+        return 1.0 if matched else 0.0
+    if field in {"l4", "l4_subtype", "difficulty"}:
+        return 1.0 if matched else 0.3
+    if field == "primitive_hint":
+        values = _flatten_trigger_values(expected)
+        if matched:
+            return 0.35 if all(_is_unknown_primitive(v) for v in values) else 1.0
+        if any(_is_unknown_primitive(v) for v in values) or _is_unknown_primitive(
+                features.get("primitive_hint")):
+            return 0.2
+        return 0.0
+    if field in {"api_tokens", "evidence_signals"}:
+        if matched:
+            return 1.0
+        expected_tokens = _semantic_tokens(expected)
+        actual_tokens = _semantic_tokens(features.get(field))
+        if expected_tokens and actual_tokens:
+            return round(0.5 * len(expected_tokens & actual_tokens)
+                         / max(1, len(expected_tokens)), 4)
+        return 0.0
+    return 1.0 if matched else 0.0
+
+
+def _two_stage_semantic_score(
+    asset: dict[str, Any], features: dict[str, Any],
+) -> tuple[float, list[str], list[str], list[str]]:
+    when = asset.get("when") or {}
+    asset_primitive = _asset_primitive_tokens(asset)
+    ticket_primitive = _ticket_primitive_tokens(features)
+    if asset_primitive and ticket_primitive and not (asset_primitive & ticket_primitive):
+        return -1.0, [], sorted(when), []
+    asset_tokens = _asset_domain_tokens(asset)
+    ticket_tokens = _ticket_domain_tokens(features)
+    if not _two_stage_anchor_present(when, features, asset_tokens, ticket_tokens):
+        return -1.0, [], sorted(when), []
+    matched_keys: list[str] = []
+    mismatched_keys: list[str] = []
+    weighted = 0.0
+    total_weight = 0.0
+    for field, expected in when.items():
+        weight = _TWO_STAGE_FIELD_WEIGHTS.get(field, 0.05)
+        weighted += weight * _two_stage_field_score(field, expected, features)
+        total_weight += weight
+        if condition_matches({field: expected}, features):
+            matched_keys.append(field)
+        else:
+            mismatched_keys.append(field)
+    semantic_score = weighted / max(0.0001, total_weight)
+    return round(semantic_score, 4), sorted(matched_keys), sorted(mismatched_keys), sorted(
+        asset_tokens & ticket_tokens)
+
+
 def _latest_active_assets(assets: Iterable[dict[str, Any]],
                           allowed_status: set[str]) -> list[dict[str, Any]]:
     by_id: dict[str, dict[str, Any]] = {}
@@ -714,19 +966,43 @@ def _latest_active_assets(assets: Iterable[dict[str, Any]],
 
 def retrieve_assets(assets: Iterable[dict[str, Any]], features: dict[str, Any],
                     *, top_k: int = 3,
-                    statuses: Iterable[str] = ("kept", "passed")) -> list[dict[str, Any]]:
+                    statuses: Iterable[str] = ("kept", "passed"),
+                    retrieval_mode: str = "strict") -> list[dict[str, Any]]:
+    if retrieval_mode not in {"strict", "two_stage"}:
+        raise ValueError(f"unsupported retrieval_mode: {retrieval_mode!r}")
     allowed_status = set(statuses)
     ranked: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
     for asset in _latest_active_assets(assets, allowed_status):
-        if not condition_matches(asset.get("when") or {}, features):
-            continue
-        specificity = len(asset.get("when") or {})
+        when = asset.get("when") or {}
+        specificity = len(when)
         relevance = _relevance(asset, features)
         try:
             reliability = float((asset.get("validation") or {}).get("success_rate", 0.5))
         except (TypeError, ValueError):
             reliability = 0.5
-        score = round(0.5 * min(1.0, specificity / 4.0) + 0.3 * relevance + 0.2 * reliability, 4)
+        if retrieval_mode == "strict":
+            if not condition_matches(when, features):
+                continue
+            score = round(
+                0.5 * min(1.0, specificity / 4.0)
+                + 0.3 * relevance + 0.2 * reliability, 4)
+            extra: dict[str, Any] = {}
+        else:
+            semantic_score, matched_keys, mismatched_keys, matched_tokens = (
+                _two_stage_semantic_score(asset, features))
+            if semantic_score < 0:
+                continue
+            score = round(
+                0.65 * semantic_score
+                + 0.15 * min(1.0, specificity / 4.0)
+                + 0.10 * relevance + 0.10 * reliability, 4)
+            extra = {
+                "retrieval_mode": "two_stage",
+                "semantic_score": semantic_score,
+                "matched_keys": matched_keys,
+                "mismatched_keys": mismatched_keys,
+                "matched_tokens": matched_tokens,
+            }
         ranked.append((
             (score, specificity, relevance, reliability, str(asset.get("asset_id") or "")),
             {
@@ -736,7 +1012,8 @@ def retrieve_assets(assets: Iterable[dict[str, Any]], features: dict[str, Any],
                 "action": asset.get("action") or {},
                 "tags": asset.get("tags") or [],
                 "retrieval_score": score,
-                "matched_keys": sorted((asset.get("when") or {}).keys()),
+                "matched_keys": sorted(when.keys()),
+                **extra,
             },
         ))
     ranked.sort(key=lambda item: item[0], reverse=True)

@@ -1158,7 +1158,13 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "that visible default; never guess the default value. Remember that a "
         "tool_route only fills a missing or non-whitelisted tool: never propose a "
         "route for a gap that already has a valid baseline tool, and never propose "
-        "a generic inspect window when the baseline already emits one."
+        "a generic inspect window when the baseline already emits one. For "
+        "transferable assets, prefer semantic anchors (primitive, API token, "
+        "call family) over a conjunction of language + l4 + exact call_family; "
+        "treat language/l4/difficulty as soft context unless the evidence path "
+        "truly depends on it. Cover Java and non-L4 patterns when present in the "
+        "cards, and prefer an executable tool_route or evidence_hint over a "
+        "generic reminder."
     )
     if compact:
         failure_context = {

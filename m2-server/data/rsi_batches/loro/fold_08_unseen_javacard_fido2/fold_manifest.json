@@ -1,0 +1,84 @@
+{
+  "version": "w5-rsi-loro-fold-v1",
+  "fold_id": "fold_08_unseen_javacard_fido2",
+  "heldout_repo": "unseen_javacard_fido2",
+  "heldout_batches": [
+    "batch3"
+  ],
+  "heldout_tickets": 13,
+  "train_tickets": 133,
+  "train_repos": [
+    "seed_pyjwt",
+    "seed_python_ecdsa",
+    "seed_python_rsa",
+    "unseen_jeap_crypto",
+    "unseen_jwskate",
+    "unseen_kafka_e2ee",
+    "unseen_python_jose",
+    "unseen_spring_ruoyi"
+  ],
+  "train_failure_cards": 20,
+  "failure_counts": {
+    "crypto_error:key_size": 1,
+    "crypto_error:mode_or_curve": 2,
+    "crypto_error:primitive": 1,
+    "over_resolution": 1,
+    "under_resolution:curve": 2,
+    "under_resolution:primitive": 1,
+    "under_resolution:unspecified": 12,
+    "under_resolution:usage": 2
+  },
+  "files": {
+    "train": {
+      "path": "data/rsi_batches/loro/fold_08_unseen_javacard_fido2/train.jsonl",
+      "sha256": "4faaa1d5e721074a41b974fceab8737a7a41b43c81ab251ce9ed72a134e4bec0"
+    },
+    "eval_repo": {
+      "path": "data/rsi_batches/loro/fold_08_unseen_javacard_fido2/eval_repo.jsonl",
+      "sha256": "876395e95835eddc268725989a4940999fd2870acfa9d93d8506ac4be10ae108"
+    },
+    "train_failure_cards": {
+      "path": "data/rsi_batches/loro/fold_08_unseen_javacard_fido2/train_failure_cards.jsonl",
+      "sha256": "34ea99e84727be001b995300ecddb02dec50fbda22777b3f6b2710414ffccde9"
+    },
+    "baseline_A0_rep1": {
+      "path": "data/rsi_batches/loro/fold_08_unseen_javacard_fido2/baseline_A0_rep1.jsonl",
+      "sha256": "8ec9072a17dce7f185b37cf937549841b262080e0e420d64f874fd40ffdac8ba"
+    },
+    "baseline_A0_rep2": {
+      "path": "data/rsi_batches/loro/fold_08_unseen_javacard_fido2/baseline_A0_rep2.jsonl",
+      "sha256": "8ec9072a17dce7f185b37cf937549841b262080e0e420d64f874fd40ffdac8ba"
+    }
+  },
+  "inputs": {
+    "manifest": {
+      "path": "data/experience/w5_rsi_dev_split.json",
+      "sha256": "02f08e6566c55009c1faf054c8d17aa409ae15bd8c2d7db4b8b0fd82e6b3ae5d"
+    },
+    "tickets": {
+      "path": "data/tickets_w4_dev.jsonl",
+      "sha256": "130729eaa123b1d87cb44194968fd512c34a9e9530e316fa8fd1fd8af9b651bf"
+    },
+    "labels": {
+      "path": "../../data-module/annotations/pilot/w5_v3/adjudicated_real_w5_v3.jsonl",
+      "sha256": "cb597031eccdb01dbd385b40d514c4490b8e49412625f68da190f3f57a977394"
+    },
+    "a0_results": [
+      {
+        "path": "../results/m4_w5_rsi_27b_a0_batch1_2_crypto_fix_v3/rep1/results.jsonl",
+        "sha256": "7284ad2148179ec7f112d1e54593e06b8a6a5c75ddb408767ebb2347e8241196"
+      },
+      {
+        "path": "../results/m4_w5_rsi_27b_a0_batch3_crypto_fix_v3/rep1/results.jsonl",
+        "sha256": "94d77cd078f51bac37c3c53b7b03fcdbe5612d714769226c3f0bcd5c62a731a8"
+      }
+    ]
+  },
+  "protocol": {
+    "training_baseline": "A0 (no experience assets)",
+    "training_source": "A0 failure cards on the other 8 seen repos only",
+    "heldout_repo_excluded_from_training": true,
+    "unseen_eval_included": false,
+    "heldout_included": false
+  }
+}

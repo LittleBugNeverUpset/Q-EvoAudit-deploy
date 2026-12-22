@@ -1,0 +1,194 @@
+{
+  "version": "w5-rsi-loro-retrieval-preflight-v1",
+  "unseen_eval_touched": false,
+  "seen_tickets": 146,
+  "active_library": {
+    "assets": 3,
+    "coverage": {
+      "strict": 49,
+      "two_stage": 67
+    }
+  },
+  "loro_deterministic_bootstrap": {
+    "asset_privacy": {
+      "assets": 54,
+      "valid": true,
+      "errors": {}
+    },
+    "folds": [
+      {
+        "fold_id": "fold_01_unseen_python_jose",
+        "heldout_repo": "unseen_python_jose",
+        "heldout_tickets": 25,
+        "assets": 6,
+        "coverage": {
+          "strict": {
+            "tickets": 19,
+            "per_asset": {
+              "exp_532add0ebba7": 19
+            }
+          },
+          "two_stage": {
+            "tickets": 24,
+            "per_asset": {
+              "exp_96c59686b67d": 4,
+              "exp_212bd0ed204e": 4,
+              "exp_532add0ebba7": 20
+            }
+          }
+        }
+      },
+      {
+        "fold_id": "fold_02_unseen_jwskate",
+        "heldout_repo": "unseen_jwskate",
+        "heldout_tickets": 19,
+        "assets": 6,
+        "coverage": {
+          "strict": {
+            "tickets": 1,
+            "per_asset": {
+              "exp_dd4c1b47612d": 1,
+              "exp_6afeb5f0c590": 1
+            }
+          },
+          "two_stage": {
+            "tickets": 10,
+            "per_asset": {
+              "exp_212bd0ed204e": 2,
+              "exp_6afeb5f0c590": 1,
+              "exp_dd4c1b47612d": 1,
+              "exp_dc7f2513fee9": 7,
+              "exp_c940520c4439": 7
+            }
+          }
+        }
+      },
+      {
+        "fold_id": "fold_03_unseen_kafka_e2ee",
+        "heldout_repo": "unseen_kafka_e2ee",
+        "heldout_tickets": 4,
+        "assets": 6,
+        "coverage": {
+          "strict": {
+            "tickets": 0,
+            "per_asset": {}
+          },
+          "two_stage": {
+            "tickets": 4,
+            "per_asset": {
+              "exp_212bd0ed204e": 4
+            }
+          }
+        }
+      },
+      {
+        "fold_id": "fold_04_seed_pyjwt",
+        "heldout_repo": "seed_pyjwt",
+        "heldout_tickets": 31,
+        "assets": 6,
+        "coverage": {
+          "strict": {
+            "tickets": 29,
+            "per_asset": {
+              "exp_6afeb5f0c590": 29,
+              "exp_dd4c1b47612d": 18
+            }
+          },
+          "two_stage": {
+            "tickets": 30,
+            "per_asset": {
+              "exp_6afeb5f0c590": 30,
+              "exp_dd4c1b47612d": 30,
+              "exp_dc7f2513fee9": 2
+            }
+          }
+        }
+      },
+      {
+        "fold_id": "fold_05_seed_python_rsa",
+        "heldout_repo": "seed_python_rsa",
+        "heldout_tickets": 11,
+        "assets": 6,
+        "coverage": {
+          "strict": {
+            "tickets": 0,
+            "per_asset": {}
+          },
+          "two_stage": {
+            "tickets": 0,
+            "per_asset": {}
+          }
+        }
+      },
+      {
+        "fold_id": "fold_06_unseen_jeap_crypto",
+        "heldout_repo": "unseen_jeap_crypto",
+        "heldout_tickets": 9,
+        "assets": 6,
+        "coverage": {
+          "strict": {
+            "tickets": 0,
+            "per_asset": {}
+          },
+          "two_stage": {
+            "tickets": 3,
+            "per_asset": {
+              "exp_212bd0ed204e": 3
+            }
+          }
+        }
+      },
+      {
+        "fold_id": "fold_07_seed_python_ecdsa",
+        "heldout_repo": "seed_python_ecdsa",
+        "heldout_tickets": 30,
+        "assets": 6,
+        "coverage": {
+          "strict": {
+            "tickets": 0,
+            "per_asset": {}
+          },
+          "two_stage": {
+            "tickets": 6,
+            "per_asset": {
+              "exp_dc7f2513fee9": 6,
+              "exp_c940520c4439": 6
+            }
+          }
+        }
+      },
+      {
+        "fold_id": "fold_08_unseen_javacard_fido2",
+        "heldout_repo": "unseen_javacard_fido2",
+        "heldout_tickets": 13,
+        "assets": 6,
+        "coverage": {
+          "strict": {
+            "tickets": 0,
+            "per_asset": {}
+          },
+          "two_stage": {
+            "tickets": 0,
+            "per_asset": {}
+          }
+        }
+      },
+      {
+        "fold_id": "fold_09_unseen_spring_ruoyi",
+        "heldout_repo": "unseen_spring_ruoyi",
+        "heldout_tickets": 4,
+        "assets": 6,
+        "coverage": {
+          "strict": {
+            "tickets": 0,
+            "per_asset": {}
+          },
+          "two_stage": {
+            "tickets": 0,
+            "per_asset": {}
+          }
+        }
+      }
+    ]
+  }
+}
