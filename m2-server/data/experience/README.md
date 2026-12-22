@@ -70,9 +70,14 @@ same-file Python literals (4 direct, 6 local-variable, 11 fixture). `w5-crypto-f
 now parses those literals deterministically, fixes both null and wrong values,
 and records source evidence + audit rules; v1/v2 remain frozen. A new
 `allow_pre_resolution` tool_route flag is also implemented (default off; legacy
-asset rendering is byte-identical). Next, rerun corrected A0/A5_batch1 under the
-same `u2_2_crypto_fix_v3.json` before deciding whether any HMAC v4 asset has
-independent value.
+asset rendering is byte-identical). The `u2_2_crypto_fix_v3` corrected reruns
+then completed (commit `5e804f5`): A0 joint 61 / A5 joint 73, 12 gains and 0
+losses, all 12 gates passed. The 12 gains are all in batch1
+`unseen_python_jose`; batch2 transfer disappeared after verifier correction
+(old `seed_pyjwt` 16-gain claim retracted). Only 3 batch1_2 errors remain:
+`T-960002` over-resolution, `T-340048` HMAC mode, and `T-195003` AES at-rest
+usage. Next is the 47-ticket batch3 transfer check against three new repos
+before spending the fixed unseen-dev budget.
 
 ## Current artifacts
 
@@ -135,9 +140,15 @@ independent value.
 | trials/batch1_2_a5_batch2_r2_incremental/ | route-only incremental trial (A5_batch1 + exp_8b516f01eb41) |
 | w5_rsi_a5_batch1_seen_batch1_2_usage_v3_eval.json | A0 vs A5_batch1 under usage_v3 (24 gains, 0 losses) |
 | w5_rsi_failure_cards_27b_a5_batch1_2_usage_v3.jsonl | 24 failure cards after usage_v3 |
+| w5_rsi_a5_batch1_seen_batch1_2_crypto_fix_v3_eval.json | A0 vs A5_batch1 under crypto-fix-v3 (12 gains, 0 losses; all in batch1) |
+| w5_rsi_failure_cards_27b_a5_batch1_2_crypto_fix_v3.jsonl | 3 remaining failure cards after crypto-fix-v3 |
 | w5_rsi_hmac_v3_candidates_27b_batch1_2.jsonl | HMAC trigger/quote revision assets |
 | trials/hmac_v3_diagnostic_27b_batch1_2/ | 26-ticket HMAC v3 diagnostic bundle |
 | deploy/results/m4_w5_rsi_hmac_v3_diagnostic_27b_batch1_2/ | completed 26-ticket HMAC v3 diagnostic (2 seeds, no net gain) |
+| deploy/results/m4_w5_rsi_27b_a0_batch1_2_crypto_fix_v3/ | corrected A0 on batch1_2 (2 seeds, joint 61) |
+| deploy/results/m4_w5_rsi_a5_batch1_seen_batch1_2_crypto_fix_v3/ | corrected A5_batch1 on batch1_2 (2 seeds, joint 73) |
+| m2-server/data/rsi_batches/batch3.jsonl | derived 47-ticket batch3 transfer slice (batch1_2_3 minus batch1_2) |
+| m2-server/data/rsi_batches/batch3.manifest.json | source hashes, repo counts, and heldout/unseen exclusion for batch3 slice |
 | m2-server/data/w5_candidate_configs/u2_2_crypto_fix_v3.json | frozen scaffold config with deterministic HMAC literal key_size rule |
 | w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile: route rejected, 2 kept base assets |
 | w5_experience_memory_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile memory with route rejection |
@@ -509,15 +520,24 @@ and produced the executable route `exp_8b516f01eb41`; its near-duplicate hint
 
 The route-only trial was run and compiled (route rejected; active store remains
 A5_batch1). `w5-usage-evidence-v3` and the RSA64 fix completed the previous
-corrected rerun. Because `w5-crypto-fix-v3` now changes verifier output for
-HMAC tickets, rerun same-code A0 and A5_batch1 controls on batch1_2 (two seeds
-each) before any new comparison:
+corrected rerun, and the `w5-crypto-fix-v3` batch1_2 corrected reruns have now
+also completed (commit `5e804f5`):
+
+- A0: resolved 63, BS .8925, joint 61, crypto .9683, under 13, over 1, L4 FP 0;
+- A5_batch1: resolved 75, BS .9725, joint 73, crypto .9733, under 1, over 1, L4 FP 0;
+- 12 joint gains / 0 losses, 12 gates passed; all 12 gains are in batch1
+  `unseen_python_jose`, while batch2 transfer is 0;
+- 3 failure cards remain: `T-960002`, `T-340048`, `T-195003`.
+
+Next, test transfer to batch3's three new repos under the frozen v3 config.
+`batch3.jsonl` is a derived 47-ticket slice (batch1_2_3 minus batch1_2), not a
+new frozen split. Run A0 and A5_batch1 with the same two seeds:
 
 ~~~bash
 CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3.json \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-RUN_BASE=m4_w5_rsi_27b_a0_batch1_2_crypto_fix_v3 \
-TICKETS=data/rsi_batches/batch1_2.jsonl \
+RUN_BASE=m4_w5_rsi_27b_a0_batch3_crypto_fix_v3 \
+TICKETS=data/rsi_batches/batch3.jsonl \
 REPS=2 SEEDS=11,22 \
 bash scripts/run_w5_phase1_candidate.sh
 ~~~
@@ -525,8 +545,8 @@ bash scripts/run_w5_phase1_candidate.sh
 ~~~bash
 CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3.json \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-RUN_BASE=m4_w5_rsi_a5_batch1_seen_batch1_2_crypto_fix_v3 \
-TICKETS=data/rsi_batches/batch1_2.jsonl \
+RUN_BASE=m4_w5_rsi_a5_batch1_seen_batch3_crypto_fix_v3 \
+TICKETS=data/rsi_batches/batch3.jsonl \
 REPS=2 SEEDS=11,22 \
 EXPERIENCE_ASSETS=data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
 EXPERIENCE_TOP_K=3 \

@@ -1,0 +1,25 @@
+{
+  "version": "w5-rsi-batch3-slice-v1",
+  "purpose": "Derived batch3-only transfer diagnostics slice (effective rows of batch1_2_3 minus batch1_2); not a new frozen split.",
+  "sources": {
+    "batch1_2_3": {
+      "path": "data/rsi_batches/batch1_2_3.jsonl",
+      "sha256": "8242ade926b0727da48c32457a6e14b02d546bfaa3d57f202382d402048af924"
+    },
+    "batch1_2": {
+      "path": "data/rsi_batches/batch1_2.jsonl",
+      "sha256": "b7714f7336faef48cdacfb35bb844d31d16b97f68ec80baf99a6553a82124c51"
+    }
+  },
+  "tickets": 47,
+  "ticket_ids_sha256": "faefb1d65711d4dfd8e7399defaef9d32e4bba956e484f0101c37b6fd0665531",
+  "repos": {
+    "seed_python_ecdsa": 30,
+    "unseen_javacard_fido2": 13,
+    "unseen_spring_ruoyi": 4
+  },
+  "through_batch": "batch3",
+  "heldout_included": false,
+  "unseen_eval_included": false,
+  "combine_with": "batch1_2 results by ticket_id for cumulative batch1_2_3 metrics"
+}
