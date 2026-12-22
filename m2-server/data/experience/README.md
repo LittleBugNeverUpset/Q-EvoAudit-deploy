@@ -92,8 +92,12 @@ truncated at `eval_count=2048` (`done_reason=length`) and was split into four
 single-card calls. It produced 5 new candidates and 2 schema rejections. Two
 `tool_route` candidates were locally rejected as inert under `only_missing`;
 three candidates (`exp_35d24f64e18a`, `exp_530ef2012092`, `exp_ff87b88d1f62`)
-are packaged into batch3 incremental trials. Next is the 47-ticket batch3 trial
-matrix, not the fixed unseen-dev set.
+were packaged into batch3 incremental trials. Results are in: `exp_35d24f64e18a`
+passed all gates and fixed `T-130047/230046` (ECDSA NIST192p) with +2 joint gain;
+`exp_530ef2012092` was rejected (no gain and an ECDSA→ECDH primitive regression);
+`exp_ff87b88d1f62` fixed `T-430004` key_size to 512 but triggered only one ticket
+and failed `triggered_minimum`. The active library is now A5_batch3 (3 kept
+assets). Next is the frozen unseen-dev learning curve (A0 / A5_batch1 / A5_batch3).
 
 ## Current artifacts
 
@@ -171,6 +175,12 @@ matrix, not the fixed unseen-dev set.
 | w5_rsi_batch3_r2_reviewed_assets_27b_batch1_2_3.jsonl | reviewed 3 trial candidates + 2 local rejected + 2 kept base |
 | w5_rsi_batch3_r2_local_review_memory_27b_batch1_2_3.jsonl | local pre-trial rejection of 2 inert r2 routes |
 | trials/batch3_r2_incremental/ | incremental trial stores for 3 batch3 candidates (base A5_batch1 + candidate) |
+| w5_rsi_compile_batch3_r2_incremental_27b.json | formal compile report: exp_35d24 kept; exp_530/ff87 rejected |
+| w5_experience_assets_batch3_r2_compiled_27b_batch1_2_3.jsonl | reviewed/compiled batch3 asset store |
+| w5_experience_assets_a5_batch3_27b.jsonl | active library: 3 kept assets (A5_batch1 + exp_35d24f64e18a) |
+| w5_experience_memory_a5_batch3_compiled_27b.jsonl | compiled evolution memory including batch3 trial outcomes |
+| w5_rsi_a5_batch3_seen_batch1_2_3_crypto_fix_v3_eval.json | cumulative 146-ticket A0/A5_batch1/A5_batch3 eval |
+| w5_rsi_unseen_eval_manifest_crypto_fix_v3.json | frozen fixed unseen-dev learning-curve manifest |
 | w5_rsi_hmac_v3_candidates_27b_batch1_2.jsonl | HMAC trigger/quote revision assets |
 | trials/hmac_v3_diagnostic_27b_batch1_2/ | 26-ticket HMAC v3 diagnostic bundle |
 | deploy/results/m4_w5_rsi_hmac_v3_diagnostic_27b_batch1_2/ | completed 26-ticket HMAC v3 diagnostic (2 seeds, no net gain) |
@@ -574,22 +584,53 @@ candidates and 2 schema rejections. Reviewed candidates:
 - locally rejected pre-trial: `exp_7c0a78c8365e` and `exp_af6bf2a9abc0` (inert under
   `only_missing=True` because matching gaps already carry valid tools).
 
-Run the three batch3 incremental trials (47 tickets, two seeds):
+The three batch3 incremental trials have completed (commit `3c79945`):
 
-~~~bash
-TRIAL_DIR=data/experience/trials/batch3_r2_incremental \
-RUN_BASE=m4_w5_rsi_batch3_r2_incremental_27b \
-TICKETS=data/rsi_batches/batch3.jsonl \
+- `exp_35d24f64e18a`: 11 triggered, 5 routes, **+2 joint gain / 0 loss**
+  (`T-130047/230046` resolved with NIST192p); all gates passed -> kept;
+- `exp_530ef2012092`: no metric gain, and `T-620004` primitive regressed from
+  ECDSA to ECDH -> rejected;
+- `exp_ff87b88d1f62`: fixed `T-430004` key_size to 512 but triggered only one
+  ticket -> rejected by `triggered_minimum`.
+
+Formal compilation is complete:
+
+```text
+data/experience/w5_rsi_compile_batch3_r2_incremental_27b.json
+data/experience/w5_experience_assets_a5_batch3_27b.jsonl
+```
+
+The active library is A5_batch3 with three kept assets (A5_batch1 + `exp_35d24f64e18a`).
+Next is the frozen fixed unseen-dev learning-curve run:
+
+```bash
+python scripts/prepare_rsi_batches.py --include-unseen-eval
+
 CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3.json \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+RUN_BASE=m4_w5_rsi_27b_a0_unseen_eval_crypto_fix_v3 \
+TICKETS=data/rsi_batches/unseen_eval.jsonl \
 REPS=2 SEEDS=11,22 \
-EXPERIENCE_TOP_K=3 \
-bash scripts/run_rsi_trial_matrix.sh
-~~~
+bash scripts/run_w5_phase1_candidate.sh
 
-If a candidate produces a real batch3 gain, expand it to cumulative 146 tickets
-for formal incremental compilation; otherwise record negative memory and fix
-the residual usage/verifier gaps.
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+RUN_BASE=m4_w5_rsi_a5_batch1_unseen_eval_crypto_fix_v3 \
+TICKETS=data/rsi_batches/unseen_eval.jsonl \
+REPS=2 SEEDS=11,22 \
+EXPERIENCE_ASSETS=data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
+EXPERIENCE_TOP_K=3 \
+bash scripts/run_w5_rsi_candidate.sh
+
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+RUN_BASE=m4_w5_rsi_a5_batch3_unseen_eval_crypto_fix_v3 \
+TICKETS=data/rsi_batches/unseen_eval.jsonl \
+REPS=2 SEEDS=11,22 \
+EXPERIENCE_ASSETS=data/experience/w5_experience_assets_a5_batch3_27b.jsonl \
+EXPERIENCE_TOP_K=3 \
+bash scripts/run_w5_rsi_candidate.sh
+```
 
 ## Optional external teacher B2/B3
 
@@ -619,6 +660,19 @@ Run each frozen stage with scripts/run_w5_rsi_candidate.sh and two fixed seeds
 (SEEDS=11,22 REPS=2), then write an evaluation manifest whose evaluation_set is
 unseen_eval and evaluate it with scripts/evaluate_rsi_learning_curve.py.
 Do not use unseen-dev results to select or revise assets.
+
+The frozen manifest for the current library is
+`data/experience/w5_rsi_unseen_eval_manifest_crypto_fix_v3.json` (A0,
+A5_batch1, A5_batch2 reused from A5_batch1, A5_batch3). After the three runs
+complete, evaluate with:
+
+```bash
+python scripts/evaluate_rsi_learning_curve.py \
+  --evaluation-manifest data/experience/w5_rsi_unseen_eval_manifest_crypto_fix_v3.json \
+  --labels ../../data-module/annotations/pilot/w5_v3/adjudicated_real_w5_v3.jsonl \
+  --out-json ../results/w5_rsi_unseen_eval_learning_curve_crypto_fix_v3.json \
+  --out-md ../results/w5_rsi_unseen_eval_learning_curve_crypto_fix_v3.md
+```
 
 The final W4-heldout 152 run is allowed only after the unseen-dev learning curve
 passes all preregistered gates and a new heldout protocol is frozen.

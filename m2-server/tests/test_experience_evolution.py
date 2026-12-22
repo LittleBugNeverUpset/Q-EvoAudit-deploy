@@ -399,6 +399,13 @@ def test_learning_curve_gate_requires_positive_trend_teacher_margin_and_safety()
     assert report["gates"]["positive_repo_directions"] is True
     assert report["passed_all_criteria"] is True
 
+    no_teacher_stages = {name: value for name, value in stages.items() if name != "B3"}
+    no_teacher = analyze_learning_curve(no_teacher_stages, tickets, labels, manifest)
+    assert no_teacher["teacher_evaluated"] is False
+    assert "final_beats_teacher_bs" not in no_teacher["gates"]
+    assert "all_repeats_final_beats_teacher_bs" not in no_teacher["gates"]
+    assert no_teacher["passed_all_criteria"] is True
+
 
 def test_privacy_scan_reports_invalid_assets_without_modifying_them():
     good = _trial_asset("Valid evidence asset")

@@ -1,0 +1,68 @@
+{
+  "version": "w5-rsi-learning-curve-eval-v1",
+  "status": "frozen_before_runs",
+  "evaluation_set": "unseen_eval",
+  "base_stage": "A0",
+  "final_stage": "A5_batch3",
+  "curve_stages": [
+    "A5_batch1",
+    "A5_batch2",
+    "A5_batch3"
+  ],
+  "stages": {
+    "A0": [
+      {
+        "results": "../results/m4_w5_rsi_27b_a0_unseen_eval_crypto_fix_v3/rep1/results.jsonl",
+        "seed": 11
+      },
+      {
+        "results": "../results/m4_w5_rsi_27b_a0_unseen_eval_crypto_fix_v3/rep2/results.jsonl",
+        "seed": 22
+      }
+    ],
+    "A5_batch1": [
+      {
+        "results": "../results/m4_w5_rsi_a5_batch1_unseen_eval_crypto_fix_v3/rep1/results.jsonl",
+        "seed": 11
+      },
+      {
+        "results": "../results/m4_w5_rsi_a5_batch1_unseen_eval_crypto_fix_v3/rep2/results.jsonl",
+        "seed": 22
+      }
+    ],
+    "A5_batch2": [
+      {
+        "results": "../results/m4_w5_rsi_a5_batch1_unseen_eval_crypto_fix_v3/rep1/results.jsonl",
+        "seed": 11
+      },
+      {
+        "results": "../results/m4_w5_rsi_a5_batch1_unseen_eval_crypto_fix_v3/rep2/results.jsonl",
+        "seed": 22
+      }
+    ],
+    "A5_batch3": [
+      {
+        "results": "../results/m4_w5_rsi_a5_batch3_unseen_eval_crypto_fix_v3/rep1/results.jsonl",
+        "seed": 11
+      },
+      {
+        "results": "../results/m4_w5_rsi_a5_batch3_unseen_eval_crypto_fix_v3/rep2/results.jsonl",
+        "seed": 22
+      }
+    ]
+  },
+  "assets": [
+    "data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl",
+    "data/experience/w5_experience_assets_a5_batch3_27b.jsonl"
+  ],
+  "stage_notes": {
+    "A5_batch2": "No batch2 candidate passed incremental gates; the A5_batch2 library is identical to A5_batch1, so the same unseen-dev result files are reused.",
+    "A5_batch3": "A5_batch1 kept assets plus exp_35d24f64e18a (SigningKey.generate curve tool_route)."
+  },
+  "protocol_notes": [
+    "This is a fixed unseen-dev measurement; do not use per-ticket results to select or revise assets.",
+    "A0 uses no experience assets; A5_batch1/A5_batch3 use kept assets only.",
+    "Two fixed seeds (11, 22) and think=false for the 27B policy model.",
+    "W4-heldout 152 remains sealed until all learning-curve gates pass."
+  ]
+}

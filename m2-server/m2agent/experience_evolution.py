@@ -2104,6 +2104,7 @@ def analyze_learning_curve(
                 and item["repeat_positive"][repeat_index]))
 
     teacher_metrics = (stage_results.get(teacher_stage) or {}).get("metrics")
+    teacher_evaluated = teacher_metrics is not None
     teacher_repeats = (stage_results.get(teacher_stage) or {}).get("repeats_metrics") or []
     curve = []
     for name in curve_stages:
@@ -2183,10 +2184,6 @@ def analyze_learning_curve(
     gates = {
         "final_beats_baseline_bs": float(final_metrics["balanced_sufficiency"])
         > float(base_metrics["balanced_sufficiency"]),
-        "final_beats_teacher_bs": bool(
-            teacher_metrics is not None
-            and float(final_metrics["balanced_sufficiency"])
-            > float(teacher_metrics.get("balanced_sufficiency") or 0.0)),
         "positive_repo_directions": len(positive_repos) >= 2,
         "learning_curve_positive": learning_curve_positive,
         "l4_fp_zero": int(final_metrics.get("l4_fp") or 0) == 0,
@@ -2199,12 +2196,16 @@ def analyze_learning_curve(
         "multi_ticket_gain": len(joint_gain_ids) >= 2,
         "multi_repo_gain": len(positive_repos) >= 2,
         "all_repeats_final_beats_baseline_bs": all_repeats_final_beats_baseline,
-        "all_repeats_final_beats_teacher_bs": all_repeats_teacher,
         "all_repeats_positive_repo_directions": all_repeats_repo_directions,
         "all_repeats_learning_curve_positive": all_repeats_learning_curve,
         "all_repeats_safety": all_repeats_safety,
         "all_repeats_multi_ticket_gain": all_repeats_multi_ticket,
     }
+    if teacher_evaluated:
+        gates["final_beats_teacher_bs"] = bool(
+            float(final_metrics["balanced_sufficiency"])
+            > float(teacher_metrics.get("balanced_sufficiency") or 0.0))
+        gates["all_repeats_final_beats_teacher_bs"] = all_repeats_teacher
     return {
         "version": "w5-rsi-learning-curve-v1",
         "unseen_eval_tickets": len(unseen_ids),
@@ -2220,6 +2221,7 @@ def analyze_learning_curve(
         "curve_stages_present": [name for name, _ in curve],
         "curve_bs_deltas": curve_deltas,
         "repeat_curve_positive": repeat_curve_positive,
+        "teacher_evaluated": teacher_evaluated,
         "gates": gates,
         "failed_gates": sorted(key for key, value in gates.items() if not value),
         "passed_all_criteria": all(gates.values()),
