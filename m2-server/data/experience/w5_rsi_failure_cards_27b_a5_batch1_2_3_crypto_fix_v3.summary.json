@@ -1,0 +1,61 @@
+{
+  "version": "w5-rsi-failure-cards-v1",
+  "inputs": {
+    "manifest": {
+      "path": "data/experience/w5_rsi_dev_split.json",
+      "sha256": "02f08e6566c55009c1faf054c8d17aa409ae15bd8c2d7db4b8b0fd82e6b3ae5d"
+    },
+    "tickets": {
+      "path": "data/tickets_w4_dev.jsonl",
+      "sha256": "130729eaa123b1d87cb44194968fd512c34a9e9530e316fa8fd1fd8af9b651bf"
+    },
+    "labels": {
+      "path": "../../data-module/annotations/pilot/w5_v3/adjudicated_real_w5_v3.jsonl",
+      "sha256": "cb597031eccdb01dbd385b40d514c4490b8e49412625f68da190f3f57a977394"
+    },
+    "results": [
+      {
+        "path": "../results/m4_w5_rsi_a5_batch1_seen_batch1_2_crypto_fix_v3/rep1/results.jsonl",
+        "sha256": "17e5eb300d4106a3aebb830f7880a80649826cf140d398bafebaa1b638dbeb01",
+        "batch": "batch1_2",
+        "rep": 1
+      },
+      {
+        "path": "../results/m4_w5_rsi_a5_batch1_seen_batch3_crypto_fix_v3/rep1/results.jsonl",
+        "sha256": "94d77cd078f51bac37c3c53b7b03fcdbe5612d714769226c3f0bcd5c62a731a8",
+        "batch": "batch3",
+        "rep": 1
+      }
+    ],
+    "result_merge_note": "Concatenation of the committed batch1_2 and batch3 rep1 result files (same config/code/seeds); rep1 and rep2 are identical."
+  },
+  "source_model_role": "main_policy_27b",
+  "out": {
+    "path": "data/experience/w5_rsi_failure_cards_27b_a5_batch1_2_3_crypto_fix_v3.jsonl",
+    "sha256": "2a23506dec2284954f52d14fd74a2f235a8be69b2234cc32088c4c264d620157"
+  },
+  "through_batch": "batch3",
+  "batches": [
+    "batch1",
+    "batch2",
+    "batch3"
+  ],
+  "seen_tickets": 146,
+  "seen_repos": 9,
+  "cards": 11,
+  "by_batch": {
+    "batch1": 2,
+    "batch2": 1,
+    "batch3": 8
+  },
+  "failure_counts": {
+    "crypto_error:key_size": 1,
+    "crypto_error:mode_or_curve": 2,
+    "crypto_error:primitive": 1,
+    "over_resolution": 1,
+    "under_resolution:curve": 3,
+    "under_resolution:unspecified": 1,
+    "under_resolution:usage": 4
+  },
+  "unseen_eval_touched": false
+}

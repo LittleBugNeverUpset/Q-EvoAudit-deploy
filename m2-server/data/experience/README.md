@@ -76,8 +76,13 @@ losses, all 12 gates passed. The 12 gains are all in batch1
 `unseen_python_jose`; batch2 transfer disappeared after verifier correction
 (old `seed_pyjwt` 16-gain claim retracted). Only 3 batch1_2 errors remain:
 `T-960002` over-resolution, `T-340048` HMAC mode, and `T-195003` AES at-rest
-usage. Next is the 47-ticket batch3 transfer check against three new repos
-before spending the fixed unseen-dev budget.
+usage. The 47-ticket batch3 transfer check then completed (commit `d028192`):
+both A0 and A5_batch1 scored resolved 30 / joint 29 / BS .9054 because the two
+kept assets matched **0/47** batch3 tickets (they only target Python
+`jwt.encode` L4 HMAC; batch3 is Python `SigningKey.generate` plus Java
+FIDO2/Spring). The combined 146-ticket result is A0 joint 90 / A5 joint 102,
+still only the 12 batch1 gains. Next is the 27B proposer on the 11 cumulative
+failure cards, not the fixed unseen-dev set.
 
 ## Current artifacts
 
@@ -142,11 +147,17 @@ before spending the fixed unseen-dev budget.
 | w5_rsi_failure_cards_27b_a5_batch1_2_usage_v3.jsonl | 24 failure cards after usage_v3 |
 | w5_rsi_a5_batch1_seen_batch1_2_crypto_fix_v3_eval.json | A0 vs A5_batch1 under crypto-fix-v3 (12 gains, 0 losses; all in batch1) |
 | w5_rsi_failure_cards_27b_a5_batch1_2_crypto_fix_v3.jsonl | 3 remaining failure cards after crypto-fix-v3 |
+| w5_rsi_a5_batch1_seen_batch1_2_3_crypto_fix_v3_eval.json | cumulative 146-ticket eval (12 gains, batch3 delta 0) |
+| w5_rsi_batch3_transfer_check_crypto_fix_v3.json | batch3 0/47 asset recall, A0=A5, 8 failed tickets |
+| w5_rsi_failure_cards_27b_a5_batch1_2_3_crypto_fix_v3.jsonl | 11 cumulative failure cards (batch1 2 / batch2 1 / batch3 8) |
+| w5_experience_memory_cumulative_27b_batch1_2_3.jsonl | merged kept/rejected memory for the batch3 proposer |
 | w5_rsi_hmac_v3_candidates_27b_batch1_2.jsonl | HMAC trigger/quote revision assets |
 | trials/hmac_v3_diagnostic_27b_batch1_2/ | 26-ticket HMAC v3 diagnostic bundle |
 | deploy/results/m4_w5_rsi_hmac_v3_diagnostic_27b_batch1_2/ | completed 26-ticket HMAC v3 diagnostic (2 seeds, no net gain) |
 | deploy/results/m4_w5_rsi_27b_a0_batch1_2_crypto_fix_v3/ | corrected A0 on batch1_2 (2 seeds, joint 61) |
 | deploy/results/m4_w5_rsi_a5_batch1_seen_batch1_2_crypto_fix_v3/ | corrected A5_batch1 on batch1_2 (2 seeds, joint 73) |
+| deploy/results/m4_w5_rsi_27b_a0_batch3_crypto_fix_v3/ | batch3 A0 (2 seeds, resolved 30 / joint 29) |
+| deploy/results/m4_w5_rsi_a5_batch1_seen_batch3_crypto_fix_v3/ | batch3 A5_batch1 (0/47 recall, identical to A0) |
 | m2-server/data/rsi_batches/batch3.jsonl | derived 47-ticket batch3 transfer slice (batch1_2_3 minus batch1_2) |
 | m2-server/data/rsi_batches/batch3.manifest.json | source hashes, repo counts, and heldout/unseen exclusion for batch3 slice |
 | m2-server/data/w5_candidate_configs/u2_2_crypto_fix_v3.json | frozen scaffold config with deterministic HMAC literal key_size rule |
@@ -529,28 +540,31 @@ also completed (commit `5e804f5`):
   `unseen_python_jose`, while batch2 transfer is 0;
 - 3 failure cards remain: `T-960002`, `T-340048`, `T-195003`.
 
-Next, test transfer to batch3's three new repos under the frozen v3 config.
-`batch3.jsonl` is a derived 47-ticket slice (batch1_2_3 minus batch1_2), not a
-new frozen split. Run A0 and A5_batch1 with the same two seeds:
+The batch3 transfer check has since completed (commit `d028192`): A0 and
+A5_batch1 are identical on all 47 batch3 tickets (resolved 30 / joint 29 / BS
+.9054) because the two kept assets matched 0/47 batch3 tickets. Combined 146
+tickets remain 12 gains / 0 losses, all from batch1. Do not rerun batch3 A0/A5
+for the current library.
+
+Next, run the 27B proposer on the 11 cumulative failure cards and cumulative
+memory; it proposes new assets only (schema/privacy checked), then review its
+output locally before preparing batch3 incremental trials:
 
 ~~~bash
-CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3.json \
-MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-RUN_BASE=m4_w5_rsi_27b_a0_batch3_crypto_fix_v3 \
-TICKETS=data/rsi_batches/batch3.jsonl \
-REPS=2 SEEDS=11,22 \
-bash scripts/run_w5_phase1_candidate.sh
-~~~
-
-~~~bash
-CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3.json \
-MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-RUN_BASE=m4_w5_rsi_a5_batch1_seen_batch3_crypto_fix_v3 \
-TICKETS=data/rsi_batches/batch3.jsonl \
-REPS=2 SEEDS=11,22 \
-EXPERIENCE_ASSETS=data/experience/w5_experience_assets_preabstain_bundle_systemhint_v2_27b_batch1.jsonl \
-EXPERIENCE_TOP_K=3 \
-bash scripts/run_w5_rsi_candidate.sh
+python scripts/propose_experience_assets.py \
+  --cards data/experience/w5_rsi_failure_cards_27b_a5_batch1_2_3_crypto_fix_v3.jsonl \
+  --through-batch batch3 \
+  --mode ollama \
+  --model modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+  --think false \
+  --proposer-role main_policy_27b \
+  --max-assets 6 \
+  --existing-assets data/experience/w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl \
+  --memory data/experience/w5_experience_memory_cumulative_27b_batch1_2_3.jsonl \
+  --rejected-out data/experience/w5_rsi_batch3_rejected_27b_batch1_2_3.jsonl \
+  --out data/experience/w5_rsi_batch3_candidates_27b_batch1_2_3.jsonl \
+  --out-memory data/experience/w5_rsi_batch3_memory_27b_batch1_2_3.jsonl \
+  --summary data/experience/w5_rsi_batch3_candidates_27b_batch1_2_3.summary.json
 ~~~
 
 ## Optional external teacher B2/B3
