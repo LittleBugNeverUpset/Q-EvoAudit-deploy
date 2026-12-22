@@ -601,6 +601,52 @@ def test_proposer_cli_uses_compact_prompt_and_accepts_model_output(tmp_path, mon
     assert result["context"]["prompt_chars"][0] < result["context"]["max_prompt_chars"]
 
 
+def test_proposer_cli_splits_chunk_after_invalid_json(tmp_path, monkeypatch):
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "propose_experience_assets.py"
+    spec = importlib.util.spec_from_file_location(
+        "propose_experience_assets_fallback_test", script_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+
+    cards_path = tmp_path / "cards.jsonl"
+    write_jsonl(cards_path, _synthetic_failure_cards(2))
+    calls = []
+
+    class FakeOllama:
+        def __init__(self, **kwargs):
+            self.last_meta = {}
+
+        def generate(self, messages):
+            calls.append(messages)
+            if len(calls) == 1:
+                self.last_meta = {
+                    "done_reason": "length",
+                    "eval_count": 2048,
+                    "content_chars": 17,
+                }
+                return "{\"assets\": [truncated"
+            self.last_meta = {"done_reason": "stop", "eval_count": 20}
+            return json.dumps({"assets": []})
+
+    monkeypatch.setattr(module, "OllamaModel", FakeOllama)
+    out = tmp_path / "assets.jsonl"
+    summary = tmp_path / "summary.json"
+    rc = module.main([
+        "--cards", str(cards_path), "--mode", "ollama",
+        "--out", str(out), "--summary", str(summary),
+        "--max-assets", "2", "--num-ctx", "8192", "--max-tokens", "2048",
+    ])
+    assert rc == 0
+    result = json.loads(summary.read_text(encoding="utf-8"))
+    assert len(calls) == 3
+    assert result["context"]["model_calls"] == 3
+    assert result["context"]["fallback_splits"] == [{
+        "chunk": 1, "cards": 2, "fallback": "split_single_card"}]
+    assert result["context"]["parse_failures"][0]["meta"]["done_reason"] == "length"
+    assert "truncated" in result["context"]["parse_failures"][0]["raw_preview"]
+
+
 def test_trial_rejects_a_repo_material_regression_even_when_pooled_bs_rises():
     manifest = {
         "scan_batches": {

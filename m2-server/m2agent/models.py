@@ -266,6 +266,7 @@ class OllamaModel:
         self.seed = seed
         self.timeout = timeout
         self.info = _model_info(model, "ollama", model_hash=model_hash, quant=quant)
+        self.last_meta: dict[str, object] = {}
         if model_hash is None:
             # Ask the local Ollama daemon for the model digest; best effort.
             try:
@@ -304,6 +305,16 @@ class OllamaModel:
         if response.status_code >= 400:
             raise ModelError(f"{response.status_code} from {url}: {response.text[:500]}")
         try:
-            return response.json()["message"]["content"]
+            data = response.json()
+            message = data["message"]
+            content = message["content"]
         except (KeyError, ValueError) as exc:
             raise ModelError(f"unexpected response shape from {url}: {exc}") from exc
+        self.last_meta = {
+            "done_reason": data.get("done_reason"),
+            "prompt_eval_count": data.get("prompt_eval_count"),
+            "eval_count": data.get("eval_count"),
+            "content_chars": len(str(content or "")),
+            "has_thinking": bool(message.get("thinking")),
+        }
+        return content

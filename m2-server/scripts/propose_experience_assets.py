@@ -161,45 +161,107 @@ def main(argv: list[str] | None = None) -> int:
 
         per_chunk_assets = max(1, math.ceil(args.max_assets / max(1, len(chunks))))
         accepted_all: list[dict] = []
-        for chunk_index, chunk_cards in enumerate(chunks, start=1):
+        parse_failures: list[dict] = []
+        context_audit["model_calls"] = 0
+        context_audit["fallback_splits"] = []
+
+        def _build_chunk_messages(chunk_cards: list[dict], chunk_max_assets: int,
+                                  chunk_index: int,
+                                  sub_index: int | None = None) -> tuple[list[dict], int]:
             messages = build_proposer_messages(
                 chunk_cards, existing_assets=existing, memory=memory,
-                max_assets=per_chunk_assets, compact=args.compact_cards,
+                max_assets=chunk_max_assets, compact=args.compact_cards,
                 max_clusters=args.max_clusters)
             prompt_chars = len(json.dumps(messages, ensure_ascii=False))
             if prompt_chars > max_prompt_chars:
-                # Try the most aggressive compact representation before failing.
                 messages = build_proposer_messages(
                     chunk_cards, existing_assets=[], memory=[],
-                    max_assets=per_chunk_assets, compact=True,
+                    max_assets=chunk_max_assets, compact=True,
                     max_clusters=args.max_clusters, max_examples=0)
                 prompt_chars = len(json.dumps(messages, ensure_ascii=False))
             if prompt_chars > max_prompt_chars:
+                label = (str(chunk_index) if sub_index is None
+                         else f"{chunk_index}.{sub_index}")
                 raise SystemExit(
-                    f"proposer chunk {chunk_index}/{len(chunks)} still needs "
+                    f"proposer chunk {label}/{len(chunks)} still needs "
                     f"{prompt_chars} chars > budget {max_prompt_chars}; "
                     "increase --num-ctx or reduce the input cards")
             context_audit["prompt_chars"].append(prompt_chars)
+            return messages, prompt_chars
+
+        def _call_and_accept(chunk_cards: list[dict], chunk_max_assets: int,
+                             chunk_index: int,
+                             sub_index: int | None = None) -> tuple[bool, str]:
+            messages, prompt_chars = _build_chunk_messages(
+                chunk_cards, chunk_max_assets, chunk_index, sub_index)
+            context_audit["model_calls"] += 1
             try:
                 raw = model.generate(messages)
             except ModelError as exc:
+                meta = dict(getattr(model, "last_meta", {}) or {})
+                label = (str(chunk_index) if sub_index is None
+                         else f"{chunk_index}.{sub_index}")
                 raise SystemExit(
-                    f"proposer model failed at chunk {chunk_index}/{len(chunks)}: {exc}. "
-                    "Try --num-ctx 16384 or a smaller --max-clusters."
+                    f"proposer model failed at chunk {label}/{len(chunks)}: {exc}; "
+                    f"meta={meta}. Try --num-ctx 16384 or a smaller --max-clusters."
                 ) from exc
-            payload = _find_json_object(raw)
+            raw_text = str(raw or "")
+            payload = _find_json_object(raw_text)
             if payload is None:
-                raise SystemExit(
-                    f"proposer model returned no valid JSON object at chunk "
-                    f"{chunk_index}/{len(chunks)}")
+                meta = dict(getattr(model, "last_meta", {}) or {})
+                parse_failures.append({
+                    "chunk": chunk_index,
+                    "subchunk": sub_index,
+                    "cards": len(chunk_cards),
+                    "prompt_chars": prompt_chars,
+                    "raw_chars": len(raw_text),
+                    "raw_preview": raw_text[:500],
+                    "meta": meta,
+                })
+                return False, raw_text
             accepted, chunk_rejected = propose_from_model_payload(
                 payload, chunk_cards, model_role=role,
-                max_assets=per_chunk_assets,
+                max_assets=chunk_max_assets,
                 round_number=args.round, generation=args.generation)
             for item in chunk_rejected:
                 item["chunk"] = chunk_index
+                if sub_index is not None:
+                    item["subchunk"] = sub_index
             accepted_all.extend(accepted)
             rejected.extend(chunk_rejected)
+            return True, raw_text
+
+        for chunk_index, chunk_cards in enumerate(chunks, start=1):
+            ok, _ = _call_and_accept(
+                chunk_cards, per_chunk_assets, chunk_index)
+            if ok:
+                continue
+            context_audit["fallback_splits"].append({
+                "chunk": chunk_index,
+                "cards": len(chunk_cards),
+                "fallback": "split_single_card",
+            })
+            print(
+                f"WARNING: proposer chunk {chunk_index}/{len(chunks)} returned no valid "
+                f"JSON; splitting into {len(chunk_cards)} single-card calls "
+                f"(meta={dict(getattr(model, 'last_meta', {}) or {})})",
+                file=sys.stderr,
+            )
+            for sub_index, single_card in enumerate(chunk_cards, start=1):
+                sub_ok, sub_raw = _call_and_accept(
+                    [single_card], 1, chunk_index, sub_index)
+                if sub_ok:
+                    continue
+                raw_path = Path(args.out).with_suffix(
+                    f".chunk{chunk_index}.{sub_index}.raw.txt")
+                raw_path.parent.mkdir(parents=True, exist_ok=True)
+                raw_path.write_text(sub_raw or "", encoding="utf-8")
+                meta = dict(getattr(model, "last_meta", {}) or {})
+                raise SystemExit(
+                    f"proposer model returned no valid JSON object at chunk "
+                    f"{chunk_index}.{sub_index}/{len(chunks)} even after single-card "
+                    f"fallback; raw saved to {raw_path}; meta={meta}; "
+                    f"preview={sub_raw[:300]!r}")
 
         accepted_all.sort(key=lambda asset: (
             -int((asset.get("provenance") or {}).get("support") or 0),
@@ -207,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
         ))
         proposed = _dedupe_assets(accepted_all)[:args.max_assets]
         context_audit["chunks"] = len(chunks)
+        context_audit["parse_failures"] = parse_failures
 
     existing_signatures = {_signature(asset) for asset in existing}
     new_assets = [asset for asset in proposed

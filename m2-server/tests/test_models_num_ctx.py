@@ -8,7 +8,12 @@ def test_ollama_num_ctx_option(monkeypatch):
         status_code = 200
 
         def json(self):
-            return {"message": {"content": "{}"}}
+            return {
+                "message": {"content": "{}", "thinking": ""},
+                "done_reason": "stop",
+                "prompt_eval_count": 12,
+                "eval_count": 3,
+            }
 
     def fake_post(url, json=None, timeout=None):
         captured.update(json or {})
@@ -28,6 +33,13 @@ def test_ollama_num_ctx_option(monkeypatch):
     assert captured["format"] == schema
     assert captured["think"] is False
     assert "seed" not in captured["options"]
+    assert model.last_meta == {
+        "done_reason": "stop",
+        "prompt_eval_count": 12,
+        "eval_count": 3,
+        "content_chars": 2,
+        "has_thinking": False,
+    }
 
 
 def test_ollama_fixed_seed_option(monkeypatch):

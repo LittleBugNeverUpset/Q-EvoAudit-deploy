@@ -565,7 +565,10 @@ have a valid baseline tool. Prompt lengths remain 16,384 / 13,896 chars within
 the 17,280 budget.
 
 Next, rerun the 27B proposer with the corrected prompt and cumulative review
-memory:
+memory. The first r2 attempt failed at chunk 2/2 with `no valid JSON object`
+(the old script did not persist the raw model response); the proposer now
+records `done_reason`/`eval_count` in summary and automatically splits a failed
+chunk into single-card calls before aborting. Re-run the command below:
 
 ~~~bash
 python scripts/propose_experience_assets.py \
