@@ -1,0 +1,84 @@
+{
+  "tickets": 30,
+  "outcomes": {
+    "abstain": 6,
+    "accepted": 24
+  },
+  "usage_resolution": {
+    "evidence_v2_insufficient": 1,
+    "evidence_v2_direct": 7,
+    "test_rule": 22
+  },
+  "resolution_status": {
+    "abstain": 6,
+    "resolved": 24
+  },
+  "knowledge_counts": {
+    "0": 30
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage.json",
+  "s0_agent_version": "w5.s0.v4",
+  "s0_system_prompt_sha256": "c5869c30c19b9b6db444487af30257a9e2d269304ebc81bbe55e245b9699ce6a",
+  "experience_hint_delivery": "system_checklist",
+  "usage_evidence_rules_version": "w5-usage-evidence-v3",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 22,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-crypto-fix-v3"
+  },
+  "knowledge_enabled": false,
+  "experience_assets": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/m2-server/data/experience/loro_v2/fold_07_seed_python_ecdsa/candidates.jsonl",
+  "experience_assets_sha256": "efda7fa288282b9165f61334885e076e8e0e0c9effff6b5afdf9c4383aa3e43c",
+  "experience_assets_count": 4,
+  "experience_top_k": 3,
+  "experience_retrieval_mode": "two_stage",
+  "experience_include_candidates": true,
+  "experience_asset_statuses": [
+    "kept",
+    "passed",
+    "candidate"
+  ],
+  "experience_counts": {
+    "0": 24,
+    "1": 6
+  },
+  "experience_injected_counts": {
+    "0": 6
+  },
+  "experience_delivery_counts": {
+    "programmatic_only": 6
+  },
+  "experience_routes_applied": {
+    "inspect_code_window": 1
+  },
+  "forced_diagnostic_tool": null,
+  "errors": [],
+  "elapsed_s": 187.57,
+  "out": "../results/m4_w5_rsi_loro_v2_27b/fold_07_seed_python_ecdsa/rep2/results.jsonl",
+  "usage_audit_status": {
+    "insufficient": 1,
+    "resolved": 29
+  }
+}

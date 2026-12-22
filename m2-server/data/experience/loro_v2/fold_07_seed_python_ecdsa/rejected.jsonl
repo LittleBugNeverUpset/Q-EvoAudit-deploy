@@ -1,0 +1,2 @@
+{"chunk": 1, "index": 2, "reason": "unsafe checklist item"}
+{"chunk": 2, "index": 0, "reason": "title must be a safe non-empty string"}

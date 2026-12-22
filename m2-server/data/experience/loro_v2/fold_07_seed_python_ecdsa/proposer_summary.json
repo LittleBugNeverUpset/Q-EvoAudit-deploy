@@ -1,0 +1,44 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "ollama",
+  "proposer_role": "main_policy_27b",
+  "through_batch": "batch3",
+  "inputs": {
+    "cards": {
+      "path": "data/rsi_batches/loro/fold_07_seed_python_ecdsa/train_failure_cards.jsonl",
+      "sha256": "be1871ae72d65b5875d5304067fff36aceef6e49e53d6598611b8f34729ad4a0",
+      "count": 21
+    },
+    "existing_assets": null
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/loro_v2/fold_07_seed_python_ecdsa/candidates.jsonl",
+      "sha256": "efda7fa288282b9165f61334885e076e8e0e0c9effff6b5afdf9c4383aa3e43c",
+      "count": 4
+    },
+    "new_assets": 4,
+    "rejected": 2
+  },
+  "new_asset_ids": [
+    "exp_dc57e660d054",
+    "exp_a26f11f49d29",
+    "exp_c32f3c9b004b",
+    "exp_d444bade5075"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 11,
+    "chunks": 2,
+    "prompt_chars": [
+      15698,
+      11802
+    ],
+    "max_prompt_chars": 17280,
+    "model_calls": 2,
+    "fallback_splits": [],
+    "parse_failures": []
+  }
+}
