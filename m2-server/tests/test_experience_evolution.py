@@ -532,6 +532,11 @@ def test_proposer_messages_include_distinct_action_shapes():
         "symbol": "{ticket.call_symbol}", "from_file": "{ticket.file}"}
     assert "Never pass file or line to trace_symbol_def" in messages[0]["content"]
     assert "literal identifiers, never regex" in messages[0]["content"]
+    assert "never pass a module or import name" in messages[0]["content"]
+    assert "Never put gap or any other unknown key inside when" in messages[0]["content"]
+    assert "match at least one provided failure-card cluster" in messages[0]["content"]
+    assert "expected_support must be a non-empty subset" in messages[0]["content"]
+    assert "set allow_pre_abstain=true" in messages[0]["content"]
     assert "tool_route only fills a missing or non-whitelisted tool" in messages[0]["content"]
     assert "semantic anchors" in messages[0]["content"]
     assert "Cover Java and non-L4 patterns" in messages[0]["content"]

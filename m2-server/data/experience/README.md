@@ -8,7 +8,7 @@ It follows the frozen split in w5_rsi_dev_split.json:
 - fixed unseen-dev measurement set: 154 tickets;
 - W4-heldout 152 and test_v1 remain sealed and are never inputs here.
 
-## Current mainline (2026-12-21)
+## Current mainline (2026-12-22)
 
 The main local policy model is 27B:
 
@@ -118,6 +118,25 @@ other eight seen repos and evaluates on the held-out seen repo. Local retrieval
 preflight shows A5_batch3 recall coverage rising from 49/146 (strict) to 67/146
 (two_stage) on seen tickets.
 
+The 27B proposer + two_stage LORO v1 then completed and is a **negative
+result**: pooled joint 90→89 (0 gain / 1 loss), BS .8960 unchanged, crypto
+.9677→.9570. Fifty-six tickets retrieved/injected candidate assets, but only
+two routes executed. Fold 1 recalled a passive `when_gap=mode` JWT route on 20
+tickets whose actual failures emitted `primitive` gaps or abstained without a
+gap; the single regression `T-2026-140040` came from S0 v3 injecting that
+passive route into the system checklist and perturbing an already supported
+mode. Raw v1 outputs remain in `results/m4_w5_rsi_loro_27b/` and
+`data/experience/loro/`.
+
+Post-LORO fixes are in place: S0 v4 keeps passive two_stage tool_routes out of
+the system checklist while still allowing programmatic gap fallback and audits
+`injected_asset_ids` / `programmatic_only`; `map_hash_to_key_size` blocks unsafe
+hash-to-key-size hints; proposer prompts forbid `when.gap`, constrain
+`expected_support`, require trigger grounding, prefer `{ticket.call_symbol}`,
+and direct abstain-without-gap clusters to `allow_pre_abstain`. The LORO
+evaluator now reports retrieved, injected, and route-execution counts
+separately. Do not rerun unseen-dev or W4-heldout after the failed LORO v1.
+
 ## Current artifacts
 
 | artifact | meaning |
@@ -216,6 +235,9 @@ preflight shows A5_batch3 recall coverage rising from 49/146 (strict) to 67/146
 | data/rsi_batches/loro/ | 9 seen-repo LORO folds: train tickets, eval_repo, A0 training cards, baseline subsets |
 | w5_rsi_loro_retrieval_preflight.json | local strict vs two_stage retrieval coverage preflight (seen only) |
 | loro_deterministic/ | deterministic bootstrap candidates per fold (preflight only; not kept) |
+| loro/fold_*/candidates.jsonl | LORO v1 27B candidate assets (negative result; kept for audit) |
+| deploy/results/m4_w5_rsi_loro_27b/ | LORO v1 per-fold two-seed trial results |
+| deploy/results/w5_rsi_loro_eval.{json,md} | LORO v1 evaluation: 0 gain / 1 loss, failed gates |
 | w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile: route rejected, 2 kept base assets |
 | w5_experience_memory_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile memory with route rejection |
 | w5_rsi_compile_a5_batch2_r2_27b_batch1_2.json | route-only incremental compile report |
@@ -676,7 +698,7 @@ into propose_experience_assets.py. If B2/B3 is enabled later:
 
 The 9 seen-repo folds are under `data/rsi_batches/loro/`; each fold's
 `train_failure_cards.jsonl` excludes that fold's held-out seen repo.  To run the
-27B proposer and two-stage trial for all folds sequentially on the server:
+LORO v1 baseline (already completed; preserved for reproducibility):
 
 ```bash
 CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage.json \
@@ -698,6 +720,33 @@ trial results under `results/m4_w5_rsi_loro_27b/<fold>/`.  LORO must not use
 `unseen_eval` or W4-heldout.  Deterministic bootstrap candidates in
 `data/experience/loro_deterministic/` are preflight artifacts only and are not
 promoted as kept assets.
+
+After the S0 v4 / proposer scaffold fixes, run one versioned LORO v2 into
+separate directories so v1 is not overwritten:
+
+```bash
+FORCE_PROPOSER=1 \
+OUT_ROOT=data/experience/loro_v2 \
+RUN_BASE=m4_w5_rsi_loro_v2_27b \
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+bash scripts/run_rsi_loro_all.sh
+```
+
+Evaluate v2 separately:
+
+```bash
+python scripts/evaluate_rsi_loro.py \
+  --candidates-root data/experience/loro_v2 \
+  --results-root ../results/m4_w5_rsi_loro_v2_27b \
+  --labels ../../data-module/annotations/pilot/w5_v3/adjudicated_real_w5_v3.jsonl \
+  --out-json ../results/w5_rsi_loro_v2_eval.json \
+  --out-md ../results/w5_rsi_loro_v2_eval.md
+```
+
+Do not tune thresholds on the LORO folds. If v2 still fails or has zero recall
+for Java/non-L4 families, evaluate a preregistered structural + semantic/embedding
+candidate-recall layer while keeping the verifier/evidence gates strict.
 
 ## Fixed unseen-dev learning curve
 

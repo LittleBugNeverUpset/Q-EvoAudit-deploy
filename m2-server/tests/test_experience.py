@@ -67,6 +67,21 @@ def test_ticket_features_are_structural_only():
     assert "ticket_id" not in features
 
 
+def test_evidence_policy_rejects_mapping_hash_suffix_to_key_size():
+    bad_guidance = _hint_asset(asset_type="evidence_hint", action={
+        "guidance": "Map the hash suffix (e.g., SHA-512) to the key size (512).",
+        "checklist": [],
+        "avoid": [],
+    })
+    bad_checklist = _hint_asset(asset_type="evidence_hint", action={
+        "guidance": "Verify Java HMAC key size from algorithm string.",
+        "checklist": ["Map the hash suffix (e.g., SHA-512) to the key size (512)."],
+        "avoid": [],
+    })
+    assert "map_hash_to_key_size:guidance" in evidence_policy_violations(bad_guidance)
+    assert "map_hash_to_key_size:checklist" in evidence_policy_violations(bad_checklist)
+
+
 def test_asset_validation_rejects_repo_path_ticket_and_unsafe_action():
     with pytest.raises(ValueError):
         _hint_asset(when={"repo_id": "seed_pyjwt"})
@@ -293,6 +308,60 @@ def test_run_s0_executes_retrieved_tool_route(tmp_path):
                for unit in result.evidence)
 
 
+def test_two_stage_passive_route_stays_programmatic_and_runs_on_matching_gap(tmp_path):
+    repo = tmp_path / "repos" / "demo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "a.py").write_text(
+        "def make_key(bits):\n    key = rsa.newkeys(bits)\n", encoding="utf-8")
+    (repo / "config.yaml").write_text("key_bits: 2048\n", encoding="utf-8")
+    ticket = {
+        "ticket_id": "T-2026-999997", "repo_id": "demo",
+        "file": "src/a.py", "line": 2, "language": "python",
+        "difficulty": "L1_Direct", "l4_subtype": None,
+        "source_rule_id": "py_rsa_newkeys",
+        "candidate": {
+            "primitive": "RSA", "call": "rsa.newkeys",
+            "unresolved_slots": ["key_size"], "literal_params": {},
+        },
+    }
+    retrieved = retrieve_assets(
+        [_route_asset()], ticket_features(ticket), top_k=1,
+        retrieval_mode="two_stage")
+    assert retrieved[0]["retrieval_mode"] == "two_stage"
+    assert render_experience_hints(retrieved) == []
+
+    model = DummyModel([
+        json.dumps({
+            "fact": {"primitive": "RSA", "key_size": None},
+            "field_evidence": {"primitive": ["ev_0"]},
+            "gaps": [{
+                "field": "key_size", "gap_type": "missing_value",
+                "why": "key size is not visible", "tool": "grep_repo",
+                "args": {"pattern": "bits"},
+            }],
+            "confidence": 0.4,
+        }),
+        json.dumps({
+            "fact": {"primitive": "RSA", "key_size": 2048},
+            "field_evidence": {"primitive": ["ev_0"], "key_size": ["ev_3"]},
+            "gaps": [], "confidence": 0.8,
+        }),
+    ])
+    result = run_s0(
+        ticket, repo, model, max_rounds=2, max_tool_calls=2,
+        max_tasks_per_round=2, experience_hints=retrieved,
+    )
+    assert result.experience_audit["delivery"] == "programmatic_only"
+    assert result.experience_audit["injected_asset_ids"] == []
+    assert result.experience_audit["routes_applied"] == [{
+        "asset_id": retrieved[0]["asset_id"],
+        "gap_field": "key_size", "tool": "lookup_config",
+        "phase": "fallback", "round": 1,
+    }]
+    assert any(getattr(unit, "source_tool", None) == "lookup_config"
+               for unit in result.evidence)
+
+
 def test_asset_roundtrip_and_retrieval_ranking(tmp_path):
     specific = _hint_asset()
     generic = make_asset(
@@ -424,6 +493,36 @@ def test_build_messages_injects_optional_experience_hints():
     assert "call optional" in hinted[0]["content"]
     assert "Check whether algorithm is explicit" in hinted[0]["content"]
     assert "Retrieved experience hints" not in hinted[1]["content"]
+
+
+def test_two_stage_passive_tool_route_is_not_injected_into_checklist():
+    passive = {
+        "asset_id": "exp_passive",
+        "asset_type": "tool_route",
+        "retrieval_mode": "two_stage",
+        "title": "Inspect mode only when a mode gap exists",
+        "action": {
+            "tool": "inspect_code_window",
+            "when_gap": "mode",
+            "expected_support": ["mode"],
+            "args_template": {
+                "file": "{ticket.file}", "line": "{ticket.line}", "radius": 20,
+            },
+            "allow_pre_abstain": False,
+            "allow_pre_resolution": False,
+        },
+    }
+    explicit = {
+        **passive,
+        "asset_id": "exp_explicit",
+        "action": {
+            **passive["action"],
+            "allow_pre_abstain": True,
+        },
+    }
+    assert render_experience_hints([passive]) == []
+    rendered = render_experience_hints([explicit])
+    assert [item["id"] for item in rendered] == ["exp_explicit"]
 
 
 def test_s0_cli_retrieves_experience_assets_and_records_audit(tmp_path, monkeypatch, capsys):

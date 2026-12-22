@@ -540,6 +540,13 @@ _UNSAFE_EVIDENCE_PATTERNS = (
         re.compile(
             r"\b(?:128|192|256|384|512)\s*bits?\s+(?:for|based\s+on)\s+sha", re.I),
     ),
+    (
+        "map_hash_to_key_size",
+        re.compile(
+            r"\b(?:map|derive|convert|set)\b.{0,80}"
+            r"\b(?:sha[-_ ]?(?:1|256|384|512)|hash(?:\s+suffix)?)\b"
+            r".{0,80}\bkey[_\s-]*size\b", re.I),
+    ),
 )
 
 
@@ -1035,6 +1042,15 @@ def render_experience_hints(retrieved: Iterable[dict[str, Any]]) -> list[dict[st
                 "avoid": list(action.get("avoid") or []),
             }
         elif item.get("asset_type") == "tool_route":
+            # Two-stage recall is deliberately broader than the historical
+            # strict trigger.  Passive routes (no pre-abstain/pre-resolution
+            # permission) must remain programmatic gap fallbacks; injecting
+            # them into the model checklist can perturb already-supported
+            # optional fields even when no route is executed.
+            if (item.get("retrieval_mode") == "two_stage"
+                    and not action.get("allow_pre_abstain")
+                    and not action.get("allow_pre_resolution")):
+                continue
             payload = {
                 "id": item.get("asset_id"),
                 "type": "tool_route",

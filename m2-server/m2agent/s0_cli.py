@@ -266,6 +266,8 @@ def main(argv: list[str] | None = None) -> int:
     resolution_counts: Counter = Counter()
     knowledge_counts: Counter = Counter()
     experience_counts: Counter = Counter()
+    experience_injected_counts: Counter = Counter()
+    experience_delivery_counts: Counter = Counter()
     experience_route_counts: Counter = Counter()
     errors = []
     started = time.monotonic()
@@ -339,8 +341,18 @@ def main(argv: list[str] | None = None) -> int:
             kb_hits = _kb_hit_count(result)
             knowledge_counts[kb_hits] += 1
             experience_counts[len(experience_hints)] += 1
-            routes_applied = ((result.experience_audit or {})
-                              .get("routes_applied") or [])
+            experience_audit = result.experience_audit or {}
+            if experience_hints:
+                if "injected_count" in experience_audit:
+                    injected_count = int(experience_audit.get("injected_count") or 0)
+                else:
+                    injected_count = (len(experience_hints)
+                                      if experience_audit.get("delivery") == "system_checklist"
+                                      else 0)
+                experience_injected_counts[injected_count] += 1
+                experience_delivery_counts[str(
+                    experience_audit.get("delivery") or "none")] += 1
+            routes_applied = experience_audit.get("routes_applied") or []
             for route in routes_applied:
                 experience_route_counts[str(route.get("tool") or "unknown")] += 1
             print(f"[{i}/{len(tickets)}] {ticket['ticket_id']} {written_status} "
@@ -395,6 +407,9 @@ def main(argv: list[str] | None = None) -> int:
                "experience_include_candidates": args.experience_include_candidates,
                "experience_asset_statuses": list(experience_statuses),
                "experience_counts": {str(k): v for k, v in sorted(experience_counts.items())},
+               "experience_injected_counts": {
+                   str(k): v for k, v in sorted(experience_injected_counts.items())},
+               "experience_delivery_counts": dict(sorted(experience_delivery_counts.items())),
                "experience_routes_applied": {
                    str(k): v for k, v in sorted(experience_route_counts.items())},
                "forced_diagnostic_tool": forced_diagnostic_tool,

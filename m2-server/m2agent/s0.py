@@ -163,7 +163,7 @@ Gap task examples:
 Use only the allowed tools; do not invent tool names.
 """
 
-S0_AGENT_VERSION = "w5.s0.v3"
+S0_AGENT_VERSION = "w5.s0.v4"
 S0_EXPERIENCE_HINT_DELIVERY = "system_checklist"
 EXPERIENCE_HINT_RULES = """Retrieved experience hints are evidence-handling checklists.
 They are NOT labels and NOT source evidence. When a hint applies and its
@@ -173,6 +173,9 @@ precondition is visibly satisfied by source evidence:
   rules call optional, and cite only real source evidence ids;
 - preserve other fields already supported by source evidence;
 - if the precondition is not satisfied, do not infer a value.
+- a tool_route is conditional: use it only when you emit a gap for its
+  when_gap field, or when its explicit pre-abstain/pre-resolution permission
+  applies; never clear or alter another field that is already supported.
 Never use a hint id as field evidence and never copy a value from a hint.
 """
 
@@ -1526,12 +1529,18 @@ def run_s0(
             raise ValueError(
                 f"unsupported forced_diagnostic_tool: {forced_diagnostic_tool!r}")
     experience_hints = list(experience_hints or [])
+    rendered_experience = (render_experience_hints(experience_hints)
+                           if experience_hints else [])
     experience_audit = ({
         "retrieved_count": len(experience_hints),
         "retrieved_asset_ids": [str(item.get("asset_id") or "")
                                 for item in experience_hints],
+        "injected_count": len(rendered_experience),
+        "injected_asset_ids": [str(item.get("id") or "")
+                               for item in rendered_experience],
         "routes_applied": [],
-        "delivery": S0_EXPERIENCE_HINT_DELIVERY,
+        "delivery": (S0_EXPERIENCE_HINT_DELIVERY if rendered_experience
+                     else "programmatic_only"),
     } if experience_hints else {})
     ticket_dict = (ticket if isinstance(ticket, dict)
                    else ticket.model_dump() if hasattr(ticket, "model_dump") else {})
