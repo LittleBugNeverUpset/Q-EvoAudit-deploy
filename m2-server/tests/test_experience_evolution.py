@@ -516,6 +516,16 @@ def test_proposer_messages_include_distinct_action_shapes():
         "allow_pre_abstain", "allow_pre_resolution"}
     assert "guidance" not in schemas["tool_route"]
     assert "guidance/checklist/avoid" in messages[0]["content"]
+    tool_args = user["output_shape"]["tool_arg_schemas"]
+    assert set(tool_args) == {
+        "inspect_code_window", "grep_repo", "trace_symbol_def",
+        "find_calls", "lookup_config",
+    }
+    assert tool_args["trace_symbol_def"] == {
+        "symbol": "{ticket.call_symbol}", "from_file": "{ticket.file}"}
+    assert "Never pass file or line to trace_symbol_def" in messages[0]["content"]
+    assert "literal identifiers, never regex" in messages[0]["content"]
+    assert "tool_route only fills a missing or non-whitelisted tool" in messages[0]["content"]
 
 
 def test_deterministic_proposer_emits_pre_abstain_tool_route():

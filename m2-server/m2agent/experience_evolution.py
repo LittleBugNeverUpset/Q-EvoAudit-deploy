@@ -1133,6 +1133,13 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "A tool_route action must contain only tool, when_gap, expected_support, "
         "args_template, and optional allow_pre_abstain/allow_pre_resolution; "
         "never guidance/checklist/avoid. "
+        "Use only the exact args allowed for the selected tool: inspect_code_window uses "
+        "file/line/radius; grep_repo uses pattern (+optional max_hits/glob); "
+        "trace_symbol_def uses literal symbol + from_file; find_calls uses literal "
+        "symbol + max_hits; lookup_config uses key_pattern + max_hits. Never pass "
+        "file or line to trace_symbol_def, find_calls, grep_repo or lookup_config. "
+        "Tool symbol fields are literal identifiers, never regex or alternation; use "
+        "grep_repo when a regex is needed. "
         "File references must be the placeholder {ticket.file}, line references "
         "{ticket.line}, and call references {ticket.call}. Prefer short structural "
         "triggers that cover multiple cards. Teach evidence acquisition and verification; "
@@ -1146,7 +1153,12 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "asset that forces a concrete first evidence step (emit a gap and inspect "
         "the callsite/source) instead of a generic reminder. Do not repeat a gap the "
         "baseline already emits; prefer a concrete tool_route or a sharper evidence "
-        "distinction."
+        "distinction. If a required value is omitted at the callsite because of a "
+        "library default, propose an evidence route to inspect the definition and read "
+        "that visible default; never guess the default value. Remember that a "
+        "tool_route only fills a missing or non-whitelisted tool: never propose a "
+        "route for a gap that already has a valid baseline tool, and never propose "
+        "a generic inspect window when the baseline already emits one."
     )
     if compact:
         failure_context = {
@@ -1186,6 +1198,23 @@ def build_proposer_messages(cards: list[dict[str, Any]],
                     },
                     "allow_pre_abstain": False,
                     "allow_pre_resolution": False,
+                },
+            },
+            "tool_arg_schemas": {
+                "inspect_code_window": {
+                    "file": "{ticket.file}",
+                    "line": "{ticket.line}",
+                    "radius": 20,
+                },
+                "grep_repo": {"pattern": "{ticket.call_symbol}", "max_hits": 10},
+                "trace_symbol_def": {
+                    "symbol": "{ticket.call_symbol}",
+                    "from_file": "{ticket.file}",
+                },
+                "find_calls": {"symbol": "{ticket.call_symbol}", "max_hits": 10},
+                "lookup_config": {
+                    "key_pattern": "key_size|keySize|bits",
+                    "max_hits": 10,
                 },
             },
         },

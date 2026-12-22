@@ -81,8 +81,14 @@ both A0 and A5_batch1 scored resolved 30 / joint 29 / BS .9054 because the two
 kept assets matched **0/47** batch3 tickets (they only target Python
 `jwt.encode` L4 HMAC; batch3 is Python `SigningKey.generate` plus Java
 FIDO2/Spring). The combined 146-ticket result is A0 joint 90 / A5 joint 102,
-still only the 12 batch1 gains. Next is the 27B proposer on the 11 cumulative
-failure cards, not the fixed unseen-dev set.
+still only the 12 batch1 gains. The first batch3 27B proposer returned 2 valid
+candidates and 4 schema rejections. Both valid candidates are inert under
+`only_missing=True` (their matching tickets already have a valid usage tool or
+no usage gap), so they were locally rejected pre-trial. Root cause of the 4
+schema rejections was missing per-tool args examples in the proposer prompt;
+the prompt now includes all five tool arg schemas and an explicit no-inert-route
+rule. Next is the corrected round-2 proposer run on the same 11 cards and
+review memory, not the fixed unseen-dev set.
 
 ## Current artifacts
 
@@ -151,6 +157,10 @@ failure cards, not the fixed unseen-dev set.
 | w5_rsi_batch3_transfer_check_crypto_fix_v3.json | batch3 0/47 asset recall, A0=A5, 8 failed tickets |
 | w5_rsi_failure_cards_27b_a5_batch1_2_3_crypto_fix_v3.jsonl | 11 cumulative failure cards (batch1 2 / batch2 1 / batch3 8) |
 | w5_experience_memory_cumulative_27b_batch1_2_3.jsonl | merged kept/rejected memory for the batch3 proposer |
+| w5_rsi_batch3_candidates_27b_batch1_2_3.jsonl | round-1 proposer output: 2 new candidates + 3 existing assets |
+| w5_rsi_batch3_rejected_27b_batch1_2_3.jsonl | round-1 schema rejections (4 invalid tool arg proposals) |
+| w5_rsi_batch3_r1_local_review_memory_27b_batch1_2_3.jsonl | local pre-trial rejection of the 2 inert candidates |
+| w5_experience_memory_cumulative_batch3_r2_27b.jsonl | cumulative 11-entry memory for corrected round-2 proposer |
 | w5_rsi_hmac_v3_candidates_27b_batch1_2.jsonl | HMAC trigger/quote revision assets |
 | trials/hmac_v3_diagnostic_27b_batch1_2/ | 26-ticket HMAC v3 diagnostic bundle |
 | deploy/results/m4_w5_rsi_hmac_v3_diagnostic_27b_batch1_2/ | completed 26-ticket HMAC v3 diagnostic (2 seeds, no net gain) |
@@ -546,9 +556,16 @@ A5_batch1 are identical on all 47 batch3 tickets (resolved 30 / joint 29 / BS
 tickets remain 12 gains / 0 losses, all from batch1. Do not rerun batch3 A0/A5
 for the current library.
 
-Next, run the 27B proposer on the 11 cumulative failure cards and cumulative
-memory; it proposes new assets only (schema/privacy checked), then review its
-output locally before preparing batch3 incremental trials:
+Round-1 proposer completed: 2 valid candidates (`exp_137436aa023c`,
+`exp_84751a7488ec`) and 4 schema rejections. Both valid routes are inert under
+`only_missing=True` and were locally rejected pre-trial. The proposer prompt was
+fixed to show per-tool arg schemas (including literal-symbol rules for
+`trace_symbol_def`/`find_calls`) and to prohibit routes for gaps that already
+have a valid baseline tool. Prompt lengths remain 16,384 / 13,896 chars within
+the 17,280 budget.
+
+Next, rerun the 27B proposer with the corrected prompt and cumulative review
+memory:
 
 ~~~bash
 python scripts/propose_experience_assets.py \
@@ -560,11 +577,11 @@ python scripts/propose_experience_assets.py \
   --proposer-role main_policy_27b \
   --max-assets 6 \
   --existing-assets data/experience/w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl \
-  --memory data/experience/w5_experience_memory_cumulative_27b_batch1_2_3.jsonl \
-  --rejected-out data/experience/w5_rsi_batch3_rejected_27b_batch1_2_3.jsonl \
-  --out data/experience/w5_rsi_batch3_candidates_27b_batch1_2_3.jsonl \
-  --out-memory data/experience/w5_rsi_batch3_memory_27b_batch1_2_3.jsonl \
-  --summary data/experience/w5_rsi_batch3_candidates_27b_batch1_2_3.summary.json
+  --memory data/experience/w5_experience_memory_cumulative_batch3_r2_27b.jsonl \
+  --rejected-out data/experience/w5_rsi_batch3_r2_rejected_27b_batch1_2_3.jsonl \
+  --out data/experience/w5_rsi_batch3_r2_candidates_27b_batch1_2_3.jsonl \
+  --out-memory data/experience/w5_rsi_batch3_r2_memory_27b_batch1_2_3.jsonl \
+  --summary data/experience/w5_rsi_batch3_r2_candidates_27b_batch1_2_3.summary.json
 ~~~
 
 ## Optional external teacher B2/B3
