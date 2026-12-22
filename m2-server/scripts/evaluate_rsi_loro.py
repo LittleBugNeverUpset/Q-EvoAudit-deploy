@@ -144,21 +144,34 @@ def main(argv: list[str] | None = None) -> int:
         triggered = 0
         injected = 0
         route_executions = 0
+        base_under = 0
+        under_retrieved = 0
+        under_injected = 0
+        under_route_executions = 0
         gain_ids: list[str] = []
         loss_ids: list[str] = []
         for tid in sorted(ticket_map):
             base_score = score_row(base1_by_id[tid], ticket_map[tid], label_map[tid])
             trial_score = score_row(trial1_by_id[tid], ticket_map[tid], label_map[tid])
-            retrieved = set((trial1_by_id[tid].get("experience_audit") or {})
-                            .get("retrieved_asset_ids") or [])
-            if retrieved & candidate_ids:
-                triggered += 1
-            if _injected_asset_ids(trial1_by_id[tid]) & candidate_ids:
-                injected += 1
-            route_executions += sum(
-                1 for route in ((trial1_by_id[tid].get("experience_audit") or {})
-                                .get("routes_applied") or [])
+            audit = trial1_by_id[tid].get("experience_audit") or {}
+            retrieved = {str(asset_id) for asset_id in (
+                audit.get("retrieved_asset_ids") or [])}
+            injected_ids = _injected_asset_ids(trial1_by_id[tid])
+            ticket_route_executions = sum(
+                1 for route in (audit.get("routes_applied") or [])
                 if str(route.get("asset_id") or "") in candidate_ids)
+            retrieved_hit = bool(retrieved & candidate_ids)
+            injected_hit = bool(injected_ids & candidate_ids)
+            if retrieved_hit:
+                triggered += 1
+            if injected_hit:
+                injected += 1
+            route_executions += ticket_route_executions
+            if base_score["under"]:
+                base_under += 1
+                under_retrieved += int(retrieved_hit)
+                under_injected += int(injected_hit)
+                under_route_executions += ticket_route_executions
             if trial_score["joint_ok"] and not base_score["joint_ok"]:
                 gain_ids.append(tid)
             elif base_score["joint_ok"] and not trial_score["joint_ok"]:
@@ -185,6 +198,10 @@ def main(argv: list[str] | None = None) -> int:
             "triggered_tickets": triggered,
             "injected_tickets": injected,
             "route_executions": route_executions,
+            "base_under_tickets": base_under,
+            "under_retrieved_tickets": under_retrieved,
+            "under_injected_tickets": under_injected,
+            "under_route_executions": under_route_executions,
             "base_metrics": base_metrics,
             "trial_metrics": trial_metrics,
             "delta": delta,
@@ -210,6 +227,11 @@ def main(argv: list[str] | None = None) -> int:
     total_retrieved = sum(item["triggered_tickets"] for item in fold_results)
     total_injected = sum(item["injected_tickets"] for item in fold_results)
     total_route_executions = sum(item["route_executions"] for item in fold_results)
+    total_base_under = sum(item["base_under_tickets"] for item in fold_results)
+    total_under_retrieved = sum(item["under_retrieved_tickets"] for item in fold_results)
+    total_under_injected = sum(item["under_injected_tickets"] for item in fold_results)
+    total_under_route_executions = sum(
+        item["under_route_executions"] for item in fold_results)
     privacy = privacy_scan_assets(all_candidate_assets)
     gates = {
         "completed_all_folds": not missing_folds,
@@ -249,6 +271,10 @@ def main(argv: list[str] | None = None) -> int:
         "retrieved_ticket_count": total_retrieved,
         "injected_ticket_count": total_injected,
         "route_execution_count": total_route_executions,
+        "base_under_ticket_count": total_base_under,
+        "under_retrieved_ticket_count": total_under_retrieved,
+        "under_injected_ticket_count": total_under_injected,
+        "under_route_execution_count": total_under_route_executions,
         "joint_gain_ticket_count": total_gains,
         "joint_loss_ticket_count": total_losses,
         "pooled_base_metrics": pooled_base_metrics,
@@ -278,6 +304,9 @@ def main(argv: list[str] | None = None) -> int:
             f"> Joint gains/losses: {total_gains}/{total_losses}; positive repos: {len(positive_repos)}",
             f"> Retrieved/injected/route executions: {total_retrieved}/{total_injected}/"
             f"{total_route_executions}",
+            f"> Under-resolution targeted retrieved/injected/route executions: "
+            f"{total_under_retrieved}/{total_under_injected}/{total_under_route_executions} "
+            f"of {total_base_under}",
             "",
             "| fold / heldout repo | tickets | retrieved | injected | route exec | base BS | trial BS | base joint | trial joint | gains/losses | positive |",
             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
@@ -291,6 +320,16 @@ def main(argv: list[str] | None = None) -> int:
                 f"{b['joint_correct_resolved']} | {t['joint_correct_resolved']} | "
                 f"{item['joint_gain_ticket_count']}/{item['joint_loss_ticket_count']} | "
                 f"{item['positive']} |")
+        lines += [
+            "", "## Headroom targeting", "",
+            "| fold / heldout repo | base under | under retrieved | under injected | under route exec |",
+            "|---|---:|---:|---:|---:|",
+        ]
+        for item in fold_results:
+            lines.append(
+                f"| {item['fold_id']} | {item['base_under_tickets']} | "
+                f"{item['under_retrieved_tickets']} | {item['under_injected_tickets']} | "
+                f"{item['under_route_executions']} |")
         lines += ["", "## Gates", ""]
         lines += [f"- `{key}`: {value}" for key, value in sorted(gates.items())]
         out_md = Path(args.out_md)
@@ -303,6 +342,10 @@ def main(argv: list[str] | None = None) -> int:
         "retrieved_ticket_count": total_retrieved,
         "injected_ticket_count": total_injected,
         "route_execution_count": total_route_executions,
+        "base_under_ticket_count": total_base_under,
+        "under_retrieved_ticket_count": total_under_retrieved,
+        "under_injected_ticket_count": total_under_injected,
+        "under_route_execution_count": total_under_route_executions,
         "joint_gain_ticket_count": total_gains,
         "joint_loss_ticket_count": total_losses,
         "pooled_base_metrics": pooled_base_metrics,

@@ -137,6 +137,18 @@ and direct abstain-without-gap clusters to `allow_pre_abstain`. The LORO
 evaluator now reports retrieved, injected, and route-execution counts
 separately. Do not rerun unseen-dev or W4-heldout after the failed LORO v1.
 
+LORO v2 (versioned under `data/experience/loro_v2/` and
+`results/m4_w5_rsi_loro_v2_27b/`) is also a **negative result**: 51 retrieved /
+36 injected / 8 route executions, pooled joint 90→90 (0 gain / 0 loss). The v1
+regression is gone and Java routes now execute, but only 1 of 20 baseline
+under-resolution tickets retrieved a candidate and none executed a route; all
+eight executed routes landed on tickets that were already correct or
+appropriately abstained. All 20 under-resolution errors occur in only one seen
+repo each, so strict LORO training folds have no cross-repo support for them.
+The next priority is B2 external-teacher distillation on de-identified failure
+cards (local 27B still audits) or expanding seen data so failure patterns repeat
+across repos; do not run another LORO v3 alpha-tuning pass on the same folds.
+
 ## Current artifacts
 
 | artifact | meaning |
@@ -238,6 +250,9 @@ separately. Do not rerun unseen-dev or W4-heldout after the failed LORO v1.
 | loro/fold_*/candidates.jsonl | LORO v1 27B candidate assets (negative result; kept for audit) |
 | deploy/results/m4_w5_rsi_loro_27b/ | LORO v1 per-fold two-seed trial results |
 | deploy/results/w5_rsi_loro_eval.{json,md} | LORO v1 evaluation: 0 gain / 1 loss, failed gates |
+| loro_v2/fold_*/candidates.jsonl | LORO v2 27B candidate assets (negative result; kept for audit) |
+| deploy/results/m4_w5_rsi_loro_v2_27b/ | LORO v2 per-fold two-seed trial results |
+| deploy/results/w5_rsi_loro_v2_eval.{json,md} | LORO v2 evaluation: 0 gain / 0 loss; headroom 1/20 retrieved, 0 executed |
 | w5_experience_assets_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile: route rejected, 2 kept base assets |
 | w5_experience_memory_a5_batch2_r2_27b_batch1_2.jsonl | route-only compile memory with route rejection |
 | w5_rsi_compile_a5_batch2_r2_27b_batch1_2.json | route-only incremental compile report |
@@ -721,8 +736,10 @@ trial results under `results/m4_w5_rsi_loro_27b/<fold>/`.  LORO must not use
 `data/experience/loro_deterministic/` are preflight artifacts only and are not
 promoted as kept assets.
 
-After the S0 v4 / proposer scaffold fixes, run one versioned LORO v2 into
-separate directories so v1 is not overwritten:
+LORO v2 was run after the S0 v4 / proposer scaffold fixes into separate
+directories and is already complete (negative: 0 gain / 0 loss; headroom 1/20
+retrieved, 0 executed). Reproduce only if explicitly auditing the frozen
+protocol; do not overwrite v1:
 
 ```bash
 FORCE_PROPOSER=1 \
@@ -744,9 +761,13 @@ python scripts/evaluate_rsi_loro.py \
   --out-md ../results/w5_rsi_loro_v2_eval.md
 ```
 
-Do not tune thresholds on the LORO folds. If v2 still fails or has zero recall
-for Java/non-L4 families, evaluate a preregistered structural + semantic/embedding
-candidate-recall layer while keeping the verifier/evidence gates strict.
+Do not tune thresholds or run another LORO v3 alpha-tuning pass on the same
+folds. The evidence indicates candidate generation and single-repo training
+signal sparsity, not retrieval breadth. Next priority: B2 external-teacher
+distillation on de-identified failure cards (local 27B audits), or expand seen
+data so the same failure pattern occurs in at least two repositories. Evaluate
+structural + semantic/embedding recall only after relevant candidates exist,
+while keeping verifier/evidence gates strict.
 
 ## Fixed unseen-dev learning curve
 
