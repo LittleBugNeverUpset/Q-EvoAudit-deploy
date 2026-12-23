@@ -178,6 +178,24 @@ def _is_l4(ticket: dict[str, Any]) -> bool:
     return "/test" in path or path.startswith("test") or "_test." in path
 
 
+def _l4_false_positive(ticket: dict[str, Any], resolved: bool,
+                       fact: dict[str, Any]) -> bool:
+    """Score L4 negatives against their subtype-specific expected usage."""
+    if not resolved:
+        return False
+    subtype = str(ticket.get("l4_subtype") or "").strip().upper()
+    subtype = subtype.replace("-", "_").replace(" ", "_")
+    expected_by_subtype = {
+        "CAPABILITY_PROBE": "Capability_Probe",
+        "NON_SECURITY_HASH": "Non_Security_Checksum",
+        "COMMENT_OR_DOC": "Documentation",
+    }
+    expected = expected_by_subtype.get(subtype)
+    if expected is not None:
+        return _norm(fact.get("usage")) != _norm(expected)
+    return bool(_is_l4(ticket) and _norm(fact.get("usage")) != "test_vector")
+
+
 def _fact(row: dict[str, Any]) -> dict[str, Any]:
     return row.get("fact") or row.get("crypto_fact") or {}
 
@@ -209,8 +227,7 @@ def score_row(row: dict[str, Any], ticket: dict[str, Any],
     fact = _fact(row)
     crypto_ok = not crypto_mismatch_fields(row, label)
     usage_ok = _norm(fact.get("usage")) == _norm(label.get("usage_context"))
-    l4_fp = bool(_is_l4(ticket) and resolved
-                 and _norm(fact.get("usage")) != "test_vector")
+    l4_fp = _l4_false_positive(ticket, resolved, fact)
     return {
         "ticket_id": str(row.get("ticket_id") or ticket.get("ticket_id") or ""),
         "resolved": resolved,

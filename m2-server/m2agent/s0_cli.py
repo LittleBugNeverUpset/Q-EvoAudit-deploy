@@ -27,11 +27,13 @@ from .crypto_fix import (
 from .experience import load_assets, retrieve_assets, ticket_features
 from .s0 import (
     S0_AGENT_VERSION,
+    S0_AGENT_VERSION_EXPANSION,
     S0_EXPERIENCE_HINT_DELIVERY,
     S0_OUTPUT_SCHEMA,
-    SYSTEM_PROMPT as S0_SYSTEM_PROMPT,
+    SUPPORTED_SCHEMA_PROFILES,
     run_s0,
     RepoMap,
+    system_prompt_for_profile,
 )
 from .usage_evidence import USAGE_EVIDENCE_RULES_VERSION
 
@@ -149,6 +151,10 @@ def main(argv: list[str] | None = None) -> int:
         max_usage_gaps = int(s3_cfg.get("max_usage_gaps", 2))
     if max_usage_gaps < 0:
         raise SystemExit(f"max_usage_gaps must be >= 0, got {max_usage_gaps}")
+    schema_profile = str(s3_cfg.get("schema_profile") or "legacy")
+    if schema_profile not in SUPPORTED_SCHEMA_PROFILES:
+        raise SystemExit(f"invalid schema_profile: {schema_profile!r}")
+    s0_system_prompt = system_prompt_for_profile(schema_profile)
     crypto_fix = (bool(args.crypto_fix) if args.crypto_fix is not None
                   else bool(s3_cfg.get("crypto_fix", False)))
     crypto_fix_rules_version = str(
@@ -310,6 +316,7 @@ def main(argv: list[str] | None = None) -> int:
                     max_usage_gaps=max_usage_gaps,
                     experience_hints=experience_hints,
                     forced_diagnostic_tool=forced_diagnostic_tool,
+                    schema_profile=schema_profile,
                 )
             except (ModelError, RuntimeError, OSError) as exc:
                 counts["error"] += 1
@@ -324,6 +331,7 @@ def main(argv: list[str] | None = None) -> int:
                     usage_resolver=usage_resolver,
                     usage_recall_threshold=usage_recall_threshold,
                     crypto_fix_rules_version=crypto_fix_rules_version,
+                    schema_profile=schema_profile,
                 )
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
             written_status = str(row.get("status") or "unknown")
@@ -371,9 +379,12 @@ def main(argv: list[str] | None = None) -> int:
                "knowledge_top_k": knowledge_top_k if kb is not None else 0,
                "knowledge_kind": knowledge_kind if kb is not None else None,
                "scaffold_config": args.scaffold_config,
-               "s0_agent_version": S0_AGENT_VERSION,
+               "schema_profile": schema_profile,
+               "s0_agent_version": (
+                   S0_AGENT_VERSION_EXPANSION
+                   if schema_profile == "expansion-v1" else S0_AGENT_VERSION),
                "s0_system_prompt_sha256": hashlib.sha256(
-                   S0_SYSTEM_PROMPT.encode("utf-8")).hexdigest(),
+                   s0_system_prompt.encode("utf-8")).hexdigest(),
                "experience_hint_delivery": S0_EXPERIENCE_HINT_DELIVERY,
                "usage_evidence_rules_version": USAGE_EVIDENCE_RULES_VERSION,
                "num_ctx": args.num_ctx,
@@ -396,7 +407,8 @@ def main(argv: list[str] | None = None) -> int:
                                "usage_recall_threshold": usage_recall_threshold,
                                "max_usage_gaps": max_usage_gaps,
                                "crypto_fix": crypto_fix,
-                               "crypto_fix_rules_version": crypto_fix_rules_version},
+                               "crypto_fix_rules_version": crypto_fix_rules_version,
+                               "schema_profile": schema_profile},
                "knowledge_enabled": kb is not None,
                "experience_assets": (str(Path(args.experience_assets).resolve())
                                       if args.experience_assets else None),

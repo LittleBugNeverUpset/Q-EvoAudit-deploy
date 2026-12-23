@@ -61,6 +61,26 @@ PRIMITIVE_VALUES = {
     "SHA-384", "SHA-512", "SHA-3", "HMAC", "ML-KEM", "ML-DSA", "SLH-DSA",
     "UNKNOWN",
 }
+EXPANSION_PRIMITIVES = {
+    "PBKDF2", "HKDF", "scrypt", "bcrypt", "Argon2", "Hybrid",
+}
+EXPANSION_PRIMITIVE_ALIASES = {
+    "ARGON2": "Argon2",
+    "ARGON2I": "Argon2",
+    "ARGON2D": "Argon2",
+    "ARGON2ID": "Argon2",
+    "BCRYPT": "bcrypt",
+    "SCRYPT": "scrypt",
+    "HKDF": "HKDF",
+    "PBKDF2": "PBKDF2",
+    "HYBRID": "Hybrid",
+    "XWING": "Hybrid",
+    "X-WING": "Hybrid",
+}
+SUPPORTED_SCHEMA_PROFILES = {"legacy", "expansion-v1"}
+EXPANSION_MODE_REQUIRED = {"PBKDF2", "HKDF", "scrypt", "bcrypt", "Argon2", "Hybrid"}
+EXPANSION_KDF_PRIMITIVES = {"PBKDF2", "HKDF", "scrypt"}
+EXPANSION_NO_KEY_SIZE_PRIMITIVES = {"bcrypt", "Argon2", "Hybrid"}
 PRIMITIVE_ALIASES = {
     "HS256": "HMAC", "HS384": "HMAC", "HS512": "HMAC",
     "RS256": "RSA", "RS384": "RSA", "RS512": "RSA",
@@ -165,6 +185,54 @@ Use only the allowed tools; do not invent tool names.
 
 S0_AGENT_VERSION = "w5.s0.v4"
 S0_EXPERIENCE_HINT_DELIVERY = "system_checklist"
+S0_AGENT_VERSION_EXPANSION = "w5.s0.v4+expansion-v1"
+
+
+def _build_expansion_prompt(base: str) -> str:
+    prompt = base.replace(
+        "SLH-DSA, UNKNOWN.\nAliases:",
+        "SLH-DSA, PBKDF2, HKDF, scrypt, bcrypt, Argon2, Hybrid, UNKNOWN.\n"
+        "Aliases: ARGON2ID/ARGON2I/ARGON2D -> Argon2; X-Wing -> Hybrid.",
+        1,
+    )
+    marker = "- ML-KEM/ML-DSA/SLH-DSA: mode (parameter set) is required.\n"
+    addition = (
+        marker
+        + "- PBKDF2/HKDF/scrypt: mode is required to resolve "
+          "(for example PBKDF2-HMAC-SHA256, HKDF-SHA512, scrypt); "
+          "key_size is the derived key bits only when visible and used as a key.\n"
+        + "- bcrypt/Argon2: mode is required to resolve (bcrypt, Argon2id/i/d); "
+          "key_size MUST be null.\n"
+        + "- Hybrid: mode is required and must be the exact source/API combination name; "
+          "key_size MUST be null.\n"
+        + "- These expansion primitives still require source evidence; do not invent "
+          "a mode, parameter set, or key size from a class name alone.\n"
+    )
+    if marker not in prompt:
+        raise RuntimeError("S0 expansion prompt marker not found")
+    prompt = prompt.replace(marker, addition, 1)
+    test_marker = (
+        "- If difficulty is L4_Hard_Negative or l4_subtype is TEST_CODE, return exactly\n"
+        "  one candidate: Test_Vector."
+    )
+    test_override = (
+        test_marker
+        + "\n- In expansion-v1, l4_subtype CAPABILITY_PROBE overrides the L4 rule: "
+          "do not return Test_Vector; propose Capability_Probe only when the "
+          "source shows an algorithm/provider capability check."
+    )
+    if test_marker not in prompt:
+        raise RuntimeError("S0 expansion capability-probe marker not found")
+    return prompt.replace(test_marker, test_override, 1)
+
+
+SYSTEM_PROMPT_EXPANSION = _build_expansion_prompt(SYSTEM_PROMPT)
+
+
+def system_prompt_for_profile(schema_profile: str = "legacy") -> str:
+    if schema_profile not in SUPPORTED_SCHEMA_PROFILES:
+        raise ValueError(f"unsupported schema_profile: {schema_profile!r}")
+    return SYSTEM_PROMPT_EXPANSION if schema_profile == "expansion-v1" else SYSTEM_PROMPT
 EXPERIENCE_HINT_RULES = """Retrieved experience hints are evidence-handling checklists.
 They are NOT labels and NOT source evidence. When a hint applies and its
 precondition is visibly satisfied by source evidence:
@@ -586,20 +654,33 @@ def _clean_text(value: Any) -> Optional[str]:
     return text or None
 
 
-def normalize_primitive(value: Any) -> Optional[str]:
+def normalize_primitive(value: Any, *, schema_profile: str = "legacy") -> Optional[str]:
+    if schema_profile not in SUPPORTED_SCHEMA_PROFILES:
+        raise ValueError(f"unsupported schema_profile: {schema_profile!r}")
     text = _clean_text(value)
     if text is None:
         return None
     upper = text.upper()
     if upper in PRIMITIVE_ALIASES:
         return PRIMITIVE_ALIASES[upper]
-    for candidate in PRIMITIVE_VALUES:
+    if schema_profile == "expansion-v1":
+        if upper in EXPANSION_PRIMITIVE_ALIASES:
+            return EXPANSION_PRIMITIVE_ALIASES[upper]
+        if upper.startswith("PBKDF2"):
+            return "PBKDF2"
+        if upper.startswith("HKDF"):
+            return "HKDF"
+    candidates = PRIMITIVE_VALUES
+    if schema_profile == "expansion-v1":
+        candidates = PRIMITIVE_VALUES | EXPANSION_PRIMITIVES
+    for candidate in candidates:
         if candidate.upper() == upper:
             return candidate
     return None
 
 
-def _clean_mode(value: Any, primitive: Optional[str]) -> Optional[str]:
+def _clean_mode(value: Any, primitive: Optional[str], *,
+                schema_profile: str = "legacy") -> Optional[str]:
     text = _clean_text(value)
     if text is None:
         return None
@@ -609,6 +690,45 @@ def _clean_mode(value: Any, primitive: Optional[str]) -> Optional[str]:
         return None
     if "(" in text or ")" in text or "." in text:
         return None
+    if schema_profile == "expansion-v1" and primitive in EXPANSION_PRIMITIVES:
+        compact = re.sub(r"[^a-z0-9]", "", low)
+        if primitive == "Argon2":
+            return {
+                "argon2id": "Argon2id",
+                "argon2i": "Argon2i",
+                "argon2d": "Argon2d",
+            }.get(compact)
+        if primitive == "bcrypt":
+            return {
+                "bcrypt": "bcrypt",
+                "bcrypt2": "bcrypt",
+                "bcrypt2a": "bcrypt",
+                "bcrypt2b": "bcrypt",
+                "bcrypt2y": "bcrypt",
+                "bcryptpbkdf": "bcrypt_pbkdf",
+            }.get(compact)
+        if primitive == "scrypt":
+            return "scrypt" if compact == "scrypt" else None
+        if primitive == "PBKDF2":
+            match = re.fullmatch(
+                r"pbkdf2(?:with)?(?:hmac)?(sha1|sha224|sha256|sha384|sha512)",
+                compact)
+            if match:
+                return f"PBKDF2-HMAC-{match.group(1).upper()}"
+            return None
+        if primitive == "HKDF":
+            match = re.fullmatch(
+                r"hkdf(?:with)?(?:hmac)?(sha1|sha224|sha256|sha384|sha512)",
+                compact)
+            if match:
+                return f"HKDF-{match.group(1).upper()}"
+            return None
+        if primitive == "Hybrid":
+            if compact == "hybrid" or not re.search(
+                    r"(?:mlkem|mldsa|slhdsa|rsa|ecdsa|ed25519|ed448|x25519)",
+                    compact):
+                return None
+            return text
     if primitive and low == primitive.lower():
         return None
     if primitive in CURVE_REQUIRED:
@@ -663,8 +783,14 @@ def _clean_curve(value: Any, primitive: Optional[str]) -> Optional[str]:
 
 
 def _plausible_key_size(primitive: Optional[str], value: int,
-                        ticket: Any = None) -> bool:
+                        ticket: Any = None, *,
+                        schema_profile: str = "legacy") -> bool:
     """Reject semantically impossible key sizes (e.g. DH 320)."""
+    if schema_profile == "expansion-v1":
+        if primitive in EXPANSION_KDF_PRIMITIVES:
+            return value >= 8 and value % 8 == 0
+        if primitive in EXPANSION_NO_KEY_SIZE_PRIMITIVES:
+            return False
     if primitive == "RSA":
         # Production RSA stays at >=256 bits.  L4 test vectors may use
         # intentionally tiny keys (e.g. rsa.newkeys(64)) to exercise integer
@@ -686,10 +812,13 @@ def _plausible_key_size(primitive: Optional[str], value: int,
     return False
 
 
-def _clean_key_size(value: Any, primitive: Optional[str]) -> Optional[int]:
+def _clean_key_size(value: Any, primitive: Optional[str], *,
+                    schema_profile: str = "legacy") -> Optional[int]:
     if value is None or value == "":
         return None
     if primitive in CURVE_REQUIRED or primitive in PQC_PRIMITIVES:
+        return None
+    if schema_profile == "expansion-v1" and primitive in EXPANSION_NO_KEY_SIZE_PRIMITIVES:
         return None
     try:
         number = int(value)
@@ -698,15 +827,20 @@ def _clean_key_size(value: Any, primitive: Optional[str]) -> Optional[int]:
     return number if number > 0 else None
 
 
-def _field_applicable(field_name: str, primitive: Optional[str]) -> bool:
+def _field_applicable(field_name: str, primitive: Optional[str], *,
+                      schema_profile: str = "legacy") -> bool:
     if field_name == "curve":
         return primitive in CURVE_REQUIRED
     if field_name == "key_size":
         return (primitive in SIZE_REQUIRED or primitive in CONTEXTUAL_SIZE_REQUIRED
-                or primitive == "HMAC")
+                or primitive == "HMAC"
+                or (schema_profile == "expansion-v1"
+                    and primitive in EXPANSION_KDF_PRIMITIVES))
     if field_name == "mode":
         return primitive in {"AES", "RSA", "HMAC", "ChaCha20", "DSA", "DH",
-                             "ML-KEM", "ML-DSA", "SLH-DSA"}
+                             "ML-KEM", "ML-DSA", "SLH-DSA"} or (
+            schema_profile == "expansion-v1" and primitive in EXPANSION_PRIMITIVES
+        )
     return True
 
 
@@ -724,7 +858,8 @@ def _is_key_generation_context(ticket: Any) -> bool:
     ))
 
 
-def _key_size_required(primitive: Optional[str], ticket: Any = None) -> bool:
+def _key_size_required(primitive: Optional[str], ticket: Any = None, *,
+                       schema_profile: str = "legacy") -> bool:
     if primitive in SIZE_REQUIRED:
         return True
     if primitive in CONTEXTUAL_SIZE_REQUIRED:
@@ -732,15 +867,19 @@ def _key_size_required(primitive: Optional[str], ticket: Any = None) -> bool:
     return False
 
 
-def _field_required(field_name: str, primitive: Optional[str], ticket: Any = None) -> bool:
+def _field_required(field_name: str, primitive: Optional[str], ticket: Any = None, *,
+                    schema_profile: str = "legacy") -> bool:
     if field_name in {"primitive", "usage"}:
         return True
     if field_name == "key_size":
-        return _key_size_required(primitive, ticket)
+        return _key_size_required(
+            primitive, ticket, schema_profile=schema_profile)
     if field_name == "curve":
         return primitive in CURVE_REQUIRED
     if field_name == "mode":
-        return primitive in {"ML-KEM", "ML-DSA", "SLH-DSA"}
+        return primitive in {"ML-KEM", "ML-DSA", "SLH-DSA"} or (
+            schema_profile == "expansion-v1" and primitive in EXPANSION_MODE_REQUIRED
+        )
     return False
 
 
@@ -750,7 +889,22 @@ def _is_l4(ticket: Any) -> bool:
     return difficulty.endswith("L4_Hard_Negative") or subtype.endswith("TEST_CODE")
 
 
-def seed_fact(ticket: Any) -> dict[str, Any]:
+def _is_capability_probe(ticket: Any) -> bool:
+    subtype = str(_get(ticket, "l4_subtype") or "").strip().upper()
+    subtype = re.sub(r"[\s-]+", "_", subtype)
+    return subtype == "CAPABILITY_PROBE"
+
+
+def _test_vector_rule(ticket: Any, schema_profile: str = "legacy") -> bool:
+    """Whether S0 must apply the hard L4/test Test_Vector rule."""
+    if not _is_l4(ticket):
+        return False
+    # The expansion annotation contract separates capability probes from
+    # ordinary L4 test vectors even when the locator difficulty is L4.
+    return not (schema_profile == "expansion-v1" and _is_capability_probe(ticket))
+
+
+def seed_fact(ticket: Any, *, schema_profile: str = "legacy") -> dict[str, Any]:
     """Seed the fact from the locator candidate/literal params (no labels)."""
     candidate = _get(ticket, "candidate", {}) or {}
     if not isinstance(candidate, dict):
@@ -778,11 +932,12 @@ def seed_fact(ticket: Any) -> dict[str, Any]:
             parts = transformation.split("/")
             raw["primitive"] = parts[0]
             raw["mode"] = parts[1]
-    fact, _ = normalize_fact(raw)
+    fact, _ = normalize_fact(raw, schema_profile=schema_profile)
     return {k: v for k, v in fact.items() if v is not None}
 
 
-def plan_required_gaps(fact: dict[str, Any], ticket: Any) -> list[EvidenceGap]:
+def plan_required_gaps(fact: dict[str, Any], ticket: Any, *,
+                       schema_profile: str = "legacy") -> list[EvidenceGap]:
     """Deterministic fallback gaps for missing required fields."""
     primitive = fact.get("primitive")
     gaps: list[EvidenceGap] = []
@@ -791,32 +946,45 @@ def plan_required_gaps(fact: dict[str, Any], ticket: Any) -> list[EvidenceGap]:
                             why="primitive is not visible", tool="grep_repo",
                             args={"pattern": "AES|RSA|ECDSA|HMAC|ChaCha20|ML-KEM|ML-DSA",
                                   "max_hits": 20})]
-    if _field_required("key_size", primitive, ticket) and fact.get("key_size") is None:
+    if _field_required("key_size", primitive, ticket,
+                       schema_profile=schema_profile) and fact.get("key_size") is None:
         gaps.append(EvidenceGap(field="key_size", gap_type="missing_value",
                                 why="key_size is required for this primitive",
                                 tool="lookup_config",
                                 args={"key_pattern": "key_size|keySize|key_bits|bits"}))
-    if _field_required("curve", primitive, ticket) and fact.get("curve") is None:
+    if _field_required("curve", primitive, ticket,
+                       schema_profile=schema_profile) and fact.get("curve") is None:
         gaps.append(EvidenceGap(field="curve", gap_type="missing_value",
                                 why="curve is required for this primitive",
                                 tool="trace_symbol_def",
                                 args={"symbol": "curve",
                                       "from_file": _get(ticket, "file")}))
+    if (schema_profile == "expansion-v1"
+            and primitive in EXPANSION_MODE_REQUIRED
+            and fact.get("mode") is None):
+        gaps.append(EvidenceGap(
+            field="mode", gap_type="missing_value",
+            why=f"mode/parameter set is required for {primitive}",
+            tool="inspect_code_window",
+            args={"file": _get(ticket, "file"),
+                  "line": int(_get(ticket, "line") or 1), "radius": 45}))
     return gaps
 
 
 def normalize_crypto_fact(raw: dict[str, Any], *,
-                          ticket: Any = None) -> tuple[dict[str, Any], list[str]]:
+                          ticket: Any = None,
+                          schema_profile: str = "legacy") -> tuple[dict[str, Any], list[str]]:
     """Normalize the four crypto fields; usage is deliberately not part of it."""
     errors: list[str] = []
-    primitive = normalize_primitive(raw.get("primitive"))
+    primitive = normalize_primitive(raw.get("primitive"), schema_profile=schema_profile)
     if primitive is None:
         errors.append("primitive is missing or not an allowed value")
-    mode = _clean_mode(raw.get("mode"), primitive)
+    mode = _clean_mode(raw.get("mode"), primitive, schema_profile=schema_profile)
     curve = _clean_curve(raw.get("curve"), primitive)
-    key_size = _clean_key_size(raw.get("key_size"), primitive)
+    key_size = _clean_key_size(raw.get("key_size"), primitive,
+                               schema_profile=schema_profile)
     if key_size is not None and not _plausible_key_size(
-            primitive, key_size, ticket):
+            primitive, key_size, ticket, schema_profile=schema_profile):
         errors.append(f"key_size is not plausible for {primitive}")
         key_size = None
 
@@ -840,14 +1008,18 @@ def normalize_crypto_fact(raw: dict[str, Any], *,
         errors.append(f"key_size is required for {primitive}")
     if primitive in CURVE_REQUIRED and curve is None:
         errors.append(f"curve is required for {primitive}")
-    if primitive in PQC_PRIMITIVES and mode is None:
+    mode_required = set(PQC_PRIMITIVES)
+    if schema_profile == "expansion-v1":
+        mode_required |= EXPANSION_MODE_REQUIRED
+    if primitive in mode_required and mode is None:
         errors.append(f"mode is required for {primitive}")
     return fact, errors
 
 
-def normalize_fact(raw: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+def normalize_fact(raw: dict[str, Any], *,
+                   schema_profile: str = "legacy") -> tuple[dict[str, Any], list[str]]:
     """Legacy full-fact API (crypto + usage); kept for existing tests."""
-    fact, errors = normalize_crypto_fact(raw)
+    fact, errors = normalize_crypto_fact(raw, schema_profile=schema_profile)
     usage = normalize_usage(raw.get("usage"))
     if usage is None:
         errors.append("usage is missing or not an allowed value")
@@ -861,9 +1033,11 @@ def validate_crypto_fact(
     evidence_by_id: dict[str, EvidenceUnit],
     *,
     ticket: Any = None,
+    schema_profile: str = "legacy",
 ) -> tuple[dict[str, Any], dict[str, list[str]], list[EvidenceGap], list[str]]:
     """Evidence-gate only the crypto fields; usage is resolved separately."""
-    fact, errors = normalize_crypto_fact(raw, ticket=ticket)
+    fact, errors = normalize_crypto_fact(
+        raw, ticket=ticket, schema_profile=schema_profile)
     filtered: dict[str, list[str]] = {}
     gaps: list[EvidenceGap] = []
     dropped: list[str] = []
@@ -908,7 +1082,8 @@ def validate_crypto_fact(
     for gap in gaps:
         if gap.field in seen_fields:
             continue
-        if gap.field in CRYPTO_FIELDS and not _field_applicable(gap.field, fact.get("primitive")):
+        if gap.field in CRYPTO_FIELDS and not _field_applicable(
+                gap.field, fact.get("primitive"), schema_profile=schema_profile):
             continue
         seen_fields.add(gap.field)
         clean_gaps.append(gap)
@@ -944,8 +1119,10 @@ def validate_fact(
     raw: dict[str, Any],
     field_evidence: dict[str, list[str]],
     evidence_by_id: dict[str, EvidenceUnit],
+    *,
+    schema_profile: str = "legacy",
 ) -> tuple[dict[str, Any], dict[str, list[str]], list[EvidenceGap], list[str]]:
-    fact, errors = normalize_fact(raw)
+    fact, errors = normalize_fact(raw, schema_profile=schema_profile)
     filtered: dict[str, list[str]] = {}
     gaps: list[EvidenceGap] = []
     dropped: list[str] = []
@@ -990,7 +1167,8 @@ def validate_fact(
     for gap in gaps:
         if gap.field in seen_fields:
             continue
-        if gap.field in FACT_FIELDS and not _field_applicable(gap.field, fact.get("primitive")):
+        if gap.field in FACT_FIELDS and not _field_applicable(
+                gap.field, fact.get("primitive"), schema_profile=schema_profile):
             continue
         seen_fields.add(gap.field)
         clean_gaps.append(gap)
@@ -1515,7 +1693,10 @@ def run_s0(
     max_usage_gaps: int = 2,
     experience_hints: Optional[Iterable[dict[str, Any]]] = None,
     forced_diagnostic_tool: Optional[str] = None,
+    schema_profile: str = "legacy",
 ) -> S0Result:
+    if schema_profile not in SUPPORTED_SCHEMA_PROFILES:
+        raise ValueError(f"unsupported schema_profile: {schema_profile!r}")
     if usage_resolver not in {"legacy", "evidence_v2"}:
         raise ValueError(f"unsupported usage_resolver: {usage_resolver!r}")
     usage_recall_threshold = max(0.0, min(1.0, float(usage_recall_threshold)))
@@ -1586,7 +1767,7 @@ def run_s0(
     usage_map_context["protocol_usage"] = repo_map.protocol_usage_context(file_rel, line)
 
     gaps: list[EvidenceGap] = []
-    seed = seed_fact(ticket)
+    seed = seed_fact(ticket, schema_profile=schema_profile)
     fact: dict[str, Any] = {}
     field_evidence: dict[str, list[str]] = {}
     usage_candidates: list[UsageCandidate] = []
@@ -1733,7 +1914,8 @@ def run_s0(
                 or round_number >= max_rounds or payload.get("gaps")):
             return False
         raw_fact = dict(payload.get("fact") or {})
-        primitive = normalize_primitive(raw_fact.get("primitive"))
+        primitive = normalize_primitive(
+            raw_fact.get("primitive"), schema_profile=schema_profile)
         for hint in experience_hints:
             action = hint.get("action") or {}
             if (hint.get("asset_type") != "tool_route"
@@ -1745,7 +1927,9 @@ def run_s0(
                 field = str(raw_field or "")
                 if field not in CRYPTO_FIELDS or raw_fact.get(field) is not None:
                     continue
-                if field != "primitive" and not _field_applicable(field, primitive):
+                if (field != "primitive"
+                        and not _field_applicable(
+                            field, primitive, schema_profile=schema_profile)):
                     continue
                 route_gap = EvidenceGap(
                     field=field,
@@ -1820,7 +2004,8 @@ def run_s0(
         messages = build_messages(ticket, map_context, evidence, feedback=feedback, seed=seed,
                                   knowledge_enabled=knowledge_base is not None,
                                   knowledge_hints=knowledge_evidence,
-                                  experience_hints=experience_hints)
+                                  experience_hints=experience_hints,
+                                  schema_profile=schema_profile)
         raw = model.generate(messages)
         payload = _extract_json(raw)
         if payload is None:
@@ -1844,7 +2029,8 @@ def run_s0(
             # One challenge: if the locator gives a seed and a targeted task is
             # possible, do not accept a premature abstain; try the gaps first.
             if rounds == 1 and seed:
-                seeded_gaps = plan_required_gaps(seed, ticket)
+                seeded_gaps = plan_required_gaps(
+                    seed, ticket, schema_profile=schema_profile)
                 if seeded_gaps:
                     payload = {
                         "fact": seed,
@@ -1857,14 +2043,17 @@ def run_s0(
             else:
                 if (rounds > 1
                         and usage_resolver == "evidence_v2"
-                        and not _is_l4(ticket)
+                        and not _test_vector_rule(ticket, schema_profile)
                         and fact.get("primitive") not in {None, "UNKNOWN"}
-                        and not plan_required_gaps(fact, ticket)):
+                        and not plan_required_gaps(
+                            fact, ticket, schema_profile=schema_profile)):
                     usage_decision = resolve_usage_evidence(
                         ticket, fact, usage_candidates, evidence,
                         map_context=usage_map_context,
                         knowledge_evidence=knowledge_evidence,
                         recall_threshold=usage_recall_threshold,
+                        enable_capability_probe=(
+                            schema_profile == "expansion-v1"),
                     )
                     usage_resolution = usage_decision.resolution
                     usage_audit = usage_decision.to_audit()
@@ -1910,7 +2099,8 @@ def run_s0(
                     seen_usage.add(kb_candidate.usage)
 
         fact, field_evidence, validation_gaps, _ = validate_crypto_fact(
-            raw_fact, raw_field_evidence, evidence_by_id, ticket=ticket)
+            raw_fact, raw_field_evidence, evidence_by_id, ticket=ticket,
+            schema_profile=schema_profile)
         if fact.get("primitive") == "UNKNOWN":
             ids = field_evidence.get("primitive") or []
             backed = any(
@@ -1926,7 +2116,7 @@ def run_s0(
                     tool="inspect_code_window",
                     args={"file": _get(ticket, "file"), "line": int(_get(ticket, "line")), "radius": 25},
                 ))
-        if _is_l4(ticket):
+        if _test_vector_rule(ticket, schema_profile):
             fact["usage"] = "Test_Vector"
             usage_candidates = [UsageCandidate(
                 "Test_Vector", ["ev_0"], 1.0, "l4_test_rule")]
@@ -1947,20 +2137,24 @@ def run_s0(
                     map_context=usage_map_context,
                     knowledge_evidence=knowledge_evidence,
                     recall_threshold=usage_recall_threshold,
+                    enable_capability_probe=(schema_profile == "expansion-v1"),
                 )
                 usage_resolution = usage_decision.resolution
                 usage_audit = usage_decision.to_audit()
             else:
                 usage_resolution = resolve_usage(
                     ticket, fact, usage_candidates, evidence, map_context,
-                    knowledge_evidence=knowledge_evidence)
+                    knowledge_evidence=knowledge_evidence,
+                    test_vector_rule=False)
                 usage_decision = None
                 usage_audit = {}
             fact["usage"] = usage_resolution.value or "Unknown"
         gaps = []
         seen_gap_fields: set[str] = set()
         healing_gaps = list(healing_by_field.values())
-        for gap in model_gaps + validation_gaps + healing_gaps + plan_required_gaps(fact, ticket):
+        crypto_gaps = plan_required_gaps(
+            fact, ticket, schema_profile=schema_profile)
+        for gap in model_gaps + validation_gaps + healing_gaps + crypto_gaps:
             if gap.field not in CRYPTO_FIELDS:
                 continue
             if gap.field in healing_by_field:
@@ -1972,14 +2166,18 @@ def run_s0(
                 healed_gaps.add(gap.field)
             if gap.field in seen_gap_fields:
                 continue
-            if not _field_applicable(gap.field, fact.get("primitive")):
+            if not _field_applicable(
+                    gap.field, fact.get("primitive"),
+                    schema_profile=schema_profile):
                 continue
             if (gap.field == "curve"
                     and fact.get("primitive") in SELF_NAMED_CURVES
                     and fact.get("curve") == fact.get("primitive")
                     and field_evidence.get("curve")):
                 continue
-            if (not _field_required(gap.field, fact.get("primitive"), ticket)
+            if (not _field_required(
+                        gap.field, fact.get("primitive"), ticket,
+                        schema_profile=schema_profile)
                     and fact.get(gap.field) is None
                     and gap.gap_type != "knowledge_only_citation"):
                 continue
@@ -1987,7 +2185,7 @@ def run_s0(
             gaps.append(gap)
 
         if (usage_resolver == "evidence_v2"
-                and not _is_l4(ticket)
+                and not _test_vector_rule(ticket, schema_profile)
                 and usage_decision is not None
                 and usage_decision.status != "resolved"
                 and max_usage_gaps > 0):
@@ -2168,7 +2366,9 @@ def run_s0(
             inspect_required = (
                 require_inspect_on_required_gap
                 and gap.tool not in {"inspect_code_window", "trace_symbol_def"}
-                and _field_required(gap.field, fact.get("primitive"), ticket))
+                and _field_required(
+                    gap.field, fact.get("primitive"), ticket,
+                    schema_profile=schema_profile))
             before_calls = len(box.calls)
             executed += 1
             progressed = _execute(gap)
@@ -2261,26 +2461,29 @@ def run_s0(
         # never happen.
         if (new_units
                 and usage_resolver == "evidence_v2"
-                and not _is_l4(ticket)):
+                and not _test_vector_rule(ticket, schema_profile)):
             usage_decision = resolve_usage_evidence(
                 ticket, fact, usage_candidates, evidence,
                 map_context=usage_map_context,
                 knowledge_evidence=knowledge_evidence,
                 recall_threshold=usage_recall_threshold,
+                enable_capability_probe=(schema_profile == "expansion-v1"),
             )
             usage_resolution = usage_decision.resolution
             usage_audit = usage_decision.to_audit()
             fact["usage"] = usage_resolution.value or "Unknown"
             crypto_complete = (
                 fact.get("primitive") not in {None, "UNKNOWN"}
-                and not plan_required_gaps(fact, ticket)
+                and not plan_required_gaps(
+                    fact, ticket, schema_profile=schema_profile)
             )
             if usage_decision.status == "resolved" and crypto_complete:
                 gaps.clear()
                 return _result("accepted", None)
 
     if (usage_resolver == "evidence_v2"
-            and not plan_required_gaps(fact, ticket)
+            and not plan_required_gaps(
+                fact, ticket, schema_profile=schema_profile)
             and any(fact.get(f) is not None for f in CRYPTO_FIELDS)):
         return _result("accepted", "round budget exhausted with unresolved usage")
     return _result("abstain", "round budget exhausted")
@@ -2296,6 +2499,7 @@ def build_messages(
     knowledge_enabled: bool = False,
     knowledge_hints: Optional[list[Any]] = None,
     experience_hints: Optional[Iterable[dict[str, Any]]] = None,
+    schema_profile: str = "legacy",
 ) -> list[dict[str, str]]:
     ticket_view = {
         "ticket_id": _get(ticket, "ticket_id"),
@@ -2328,7 +2532,7 @@ def build_messages(
         user += "\n\nPrevious validation feedback (fix these or emit a gap):\n- " + "\n- ".join(feedback)
     user += "\n\nSynthesize the fact or list the missing evidence gaps."
     rendered_experience = render_experience_hints(experience_hints or [])
-    system_parts = [SYSTEM_PROMPT]
+    system_parts = [system_prompt_for_profile(schema_profile)]
     if rendered_experience:
         system_parts.append(
             EXPERIENCE_HINT_RULES

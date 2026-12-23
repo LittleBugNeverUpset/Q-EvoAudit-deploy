@@ -29,6 +29,9 @@ KEM_PRIMITIVES = {"ML-KEM"}
 DH_PRIMITIVES = {"ECDH", "DH", "X25519", "X448"}
 HASH_PRIMITIVES = {"MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512", "SHA-3"}
 SYMMETRIC_PRIMITIVES = {"AES", "ChaCha20", "3DES", "DES", "RC4", "HMAC"}
+# Expansion-schema primitives are disjoint from the legacy enum, so these
+# additions cannot change historical A0/usage-v3 behavior.
+PASSWORD_HASH_PRIMITIVES = {"PBKDF2", "scrypt", "bcrypt", "Argon2"}
 
 
 def normalize_usage(value: Any) -> Optional[str]:
@@ -269,6 +272,8 @@ def resolve_usage(
     evidence: Iterable[Any],
     map_context: dict[str, Any] | None = None,
     knowledge_evidence: Iterable[Any] | None = None,
+    *,
+    test_vector_rule: bool | None = None,
 ) -> UsageResolution:
     """Resolve usage from semantic cues, evidence and candidates."""
     primitive = str(_get(fact, "primitive") or "")
@@ -285,7 +290,9 @@ def resolve_usage(
     ]
 
     # 1. Test code / L4 / test vectors.
-    if _is_l4(ticket):
+    if test_vector_rule is None:
+        test_vector_rule = _is_l4(ticket)
+    if test_vector_rule:
         return _result("Test_Vector", "test_rule", "l4_or_test_path",
                        cands, 1.0, "L4/test code or test path forces Test_Vector")
 
@@ -346,9 +353,22 @@ def resolve_usage(
         return _result("Authentication_Signature", "policy", "pq_signature_default",
                        cands, 0.55, f"{primitive} is a signature primitive")
 
-    # 6. Encryption at rest.
+    # 5c. Expansion password-hashing/KDF families are explicit from the
+    # primitive itself plus a password/KDF cue. Keep this before the legacy
+    # at-rest branch so a password hasher cannot be mistaken for an encryptor.
+    password_cue = re.search(
+        r"\b(password|passwd|pbkdf2|bcrypt|argon2|scrypt)\b", text)
+    expansion_password_cue = re.search(
+        r"\b(password|passwd|pbkdf2|bcrypt|argon2|scrypt|kdf)\b", text)
+    if primitive in PASSWORD_HASH_PRIMITIVES and expansion_password_cue:
+        return _result("Password_Hashing", "policy", "password_hashing",
+                       cands, 0.85, "explicit password-hashing family/API context",
+                       expansion_password_cue.group(0))
+
+    # 6. Encryption at rest. HKDF is included only for cases where the
+    # derived key is visibly used in storage/encryption context.
     rest_cue = re.search(r"\b(keystore|keychain|storage|database|at[- ]rest|disk|backup|persist)\b|aesgcm", text)
-    if primitive in SYMMETRIC_PRIMITIVES and rest_cue:
+    if (primitive in SYMMETRIC_PRIMITIVES or primitive == "HKDF") and rest_cue:
         return _result("Data_At_Rest_Encryption", "policy", "at_rest",
                        cands, 0.75, "cipher in storage/at-rest context", rest_cue.group(0))
 
@@ -359,8 +379,7 @@ def resolve_usage(
                        cands, 0.7, "hash used as a checksum/integrity marker", checksum_cue.group(0))
 
     # 8. Password hashing.
-    password_cue = re.search(r"\b(password|passwd|pbkdf2|bcrypt|argon2|scrypt)\b", text)
-    if password_cue:
+    if password_cue and primitive != "HKDF":
         return _result("Password_Hashing", "policy", "password_hashing",
                        cands, 0.85, "password/KDF context", password_cue.group(0))
 

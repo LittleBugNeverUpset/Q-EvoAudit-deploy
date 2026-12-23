@@ -1648,6 +1648,7 @@ def finalize_result_with_crypto_fix(
     usage_resolver: str = "evidence_v2",
     usage_recall_threshold: float = 0.10,
     crypto_fix_rules_version: str = CRYPTO_FIX_RULES_VERSION,
+    schema_profile: str = "legacy",
 ) -> dict[str, Any]:
     """Apply crypto repairs, then recompute the deterministic final decision.
 
@@ -1658,7 +1659,7 @@ def finalize_result_with_crypto_fix(
     from .s0 import (
         RepoMap,
         _field_required,
-        _is_l4,
+        _test_vector_rule,
         normalize_crypto_fact,
         validate_crypto_fact,
     )
@@ -1690,14 +1691,15 @@ def finalize_result_with_crypto_fix(
 
     raw_fact = dict(fixed.get("fact") or {})
     normalized, _ = normalize_crypto_fact(
-        {k: raw_fact.get(k) for k in CRYPTO_FIELDS}, ticket=ticket)
+        {k: raw_fact.get(k) for k in CRYPTO_FIELDS}, ticket=ticket,
+        schema_profile=schema_profile)
     fixed_evidence = list(fixed.get("evidence") or [])
     evidence_units = [_unit_from_dict(item) for item in fixed_evidence if isinstance(item, dict)]
     evidence_by_id = {unit.evidence_id: unit for unit in evidence_units if unit.evidence_id}
 
     validated_fact, filtered_evidence, validation_gaps, dropped = validate_crypto_fact(
         normalized, dict(fixed.get("field_evidence") or {}), evidence_by_id,
-        ticket=ticket,
+        ticket=ticket, schema_profile=schema_profile,
     )
 
     primitive = validated_fact.get("primitive")
@@ -1706,13 +1708,17 @@ def finalize_result_with_crypto_fix(
         required_missing.append("primitive")
     else:
         for field_name in CRYPTO_FIELDS[1:]:
-            if _field_required(field_name, primitive, ticket) and validated_fact.get(field_name) is None:
+            if (_field_required(
+                    field_name, primitive, ticket,
+                    schema_profile=schema_profile)
+                    and validated_fact.get(field_name) is None):
                 required_missing.append(field_name)
     required_set = {"primitive", *required_missing}
     if primitive not in {None, "UNKNOWN"}:
         required_set.update(
             field_name for field_name in CRYPTO_FIELDS
-            if _field_required(field_name, primitive, ticket)
+            if _field_required(
+                field_name, primitive, ticket, schema_profile=schema_profile)
         )
     blocking_gaps = [gap for gap in validation_gaps if gap.field in required_set]
     crypto_complete = bool(
@@ -1735,7 +1741,7 @@ def finalize_result_with_crypto_fix(
 
     usage_resolution: dict[str, Any] | None = None
     usage_audit: dict[str, Any] = {}
-    if _is_l4(ticket):
+    if _test_vector_rule(ticket, schema_profile):
         usage_resolution = UsageResolution(
             "Test_Vector", "test_rule", "l4_test_rule", ["ev_0"], 1.0,
             "L4/test code forces Test_Vector",
@@ -1760,6 +1766,7 @@ def finalize_result_with_crypto_fix(
             map_context=context,
             knowledge_evidence=fixed.get("knowledge_hints") or [],
             recall_threshold=usage_recall_threshold,
+            enable_capability_probe=(schema_profile == "expansion-v1"),
         )
         usage_resolution = decision.resolution.to_dict()
         usage_audit = decision.to_audit()
@@ -1771,6 +1778,7 @@ def finalize_result_with_crypto_fix(
             evidence_units,
             map_context,
             knowledge_evidence=fixed.get("knowledge_hints") or [],
+            test_vector_rule=False,
         )
         usage_resolution = resolution.to_dict()
 

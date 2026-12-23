@@ -805,3 +805,27 @@ batch1-3 leave-one-repo-out validation and broadened candidate retrieval first.
 
 The final W4-heldout 152 run is allowed only after the unseen-dev learning curve
 passes all preregistered gates and a new heldout protocol is frozen.
+
+## Seen expansion A0 (2026-12-23)
+
+The first 27B A0 run on `data/rsi_batches/seen_expansion_240.jsonl` is complete
+in `results/m4_w5_rsi_27b_a0_seen_expansion240/` (240/240 rows, both seeds
+identical). It is **not** an RSI baseline: the frozen legacy schema did not
+support `PBKDF2`, `HKDF`, `scrypt`, `bcrypt`, `Argon2`, or `Hybrid`, affecting
+32 tickets and causing 19 schema-induced under-resolutions.
+
+`expansion-v1` now handles those primitives through an explicit schema profile;
+legacy prompt/behavior remain unchanged. Re-run with the new config and run base:
+
+```bash
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3_expansion_v1.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+RUN_BASE=m4_w5_rsi_27b_a0_seen_expansion240_expv1 \
+TICKETS=data/rsi_batches/seen_expansion_240.jsonl \
+REPS=2 SEEDS=11,22 \
+bash scripts/run_w5_phase1_candidate.sh
+```
+
+From the workspace root, evaluate returned results with
+`data-module/tools/evaluate_seen_expansion_a0.py --schema-profile expansion-v1`.
+Do not overwrite the original `a0_seen_expansion240_*` historical artifacts.

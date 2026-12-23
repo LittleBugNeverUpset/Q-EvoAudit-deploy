@@ -21,6 +21,7 @@ from .usage_policy import (
     DH_PRIMITIVES,
     HASH_PRIMITIVES,
     KEM_PRIMITIVES,
+    PASSWORD_HASH_PRIMITIVES,
     SIGNATURE_PRIMITIVES,
     SYMMETRIC_PRIMITIVES,
     UsageCandidate,
@@ -221,6 +222,84 @@ _PASSWORD_PATTERNS = (
     r"\bhash_password\b",
 )
 
+# Expansion-schema password/KDF APIs are kept separate from the legacy
+# patterns so the frozen usage-v3 behavior on legacy primitives stays exact.
+_EXPANSION_PASSWORD_PATTERNS = (
+    r"\b(?:pbkdf2|argon2)\w*(?:\s*\.\s*\w+)*\s*\.\s*"
+    r"(?:derive(?:_key)?|hash(?:_secret|_password)?|generate(?:bytes|key)?|getkey|"
+    r"verify|passwordhasher|encrypt|matches)\w*\s*\(",
+    r"\b(?:hashlib\s*\.\s*)?(?:pbkdf2_hmac|scrypt)\s*\(",
+    r"\bbcrypt\s*\.\s*(?:hashpw|gensalt|checkpw|hash)\w*\s*\(",
+    r"\.\s*hashpw\s*\(",
+    r"\b(?:openbsdbcrypt|bcrypthash)\s*\.\s*generate\s*\(",
+    r"\b(?:matchespassword|passwordsmatch)\s*\(",
+    r"\bnew\s+(?:argon2bytesgenerator|bcryptpasswordencoder|"
+    r"pbkdf2passwordencoder)\b",
+    r"\b(?:hashpassword|encryptpassword|check_password|"
+    r"make_password)\s*\(",
+)
+
+_HKDF_DERIVATION_PATTERNS = (
+    r"\b(?:hkdf|hmackeyderivationfunction|kdf|derive_data_encryption_key)\b",
+    r"\.\s*derive(?:_key)?\s*\(",
+)
+
+_HKDF_AT_REST_PATTERNS = (
+    r"\b(?:data[\s_-]*encryption[\s_-]*key|data_encryption_key|"
+    r"wrapping[\s_-]*key|committedkey|commitment)\b",
+    r"\b(?:message|frame|header)\b.{0,120}\b(?:encrypt|serializ|commit)",
+)
+
+
+def _is_capability_probe_text(text: str) -> bool:
+    """Detect an explicit boolean/provider capability check from source text."""
+    probe_symbol = re.search(
+        r"\b(?:is(?:valid|supported|available)|supports\w*|\w+_supported)\s*\(",
+        text, re.I,
+    )
+    boolean_returns = {
+        match.group(1).lower()
+        for match in re.finditer(r"\breturn\s+(true|false)\b", text, re.I)
+    }
+    only_if_probe = bool(
+        re.search(r"\bonly_if\s*=", text, re.I)
+        and re.search(r"(?:_supported|supported)\s*\(", text, re.I)
+    )
+    provider_not_available = bool(
+        re.search(r"\b(?:providerornull|unusedkeyfactory|unusedkeyagreement)\b",
+                  text, re.I)
+        and re.search(
+            r"\b(?:not available|unsupported|getinstance|provider\s*==\s*null)\b",
+            text, re.I,
+        )
+    )
+    unsupported_outcome = bool(
+        probe_symbol
+        and re.search(
+            r"\b(?:does not support|not supported|unsupportedalgorithm|unsupported operation)\b",
+            text, re.I,
+        )
+    )
+    unsupported_catch_probe = bool(
+        re.search(r"\bexcept\s+(?:\w+\.)*unsupportedalgorithm\b",
+                  text, re.I)
+        and len(boolean_returns) == 2
+    )
+    try_get_probe = bool(
+        re.search(r"\btry\s*\{", text, re.I)
+        and re.search(r"\bcatch\b", text, re.I)
+        and re.search(r"\.\s*get(?:instance|digest)\s*\(", text, re.I)
+        and len(boolean_returns) == 2
+    )
+    return bool(
+        only_if_probe
+        or provider_not_available
+        or unsupported_outcome
+        or unsupported_catch_probe
+        or try_get_probe
+        or (probe_symbol and len(boolean_returns) == 2)
+    )
+
 _CHECKSUM_PATTERNS = (
     r"\bnew\s+crc32\s*\(",
     r"\bcrc32\s*\.\s*getinstance\s*\(",
@@ -279,6 +358,8 @@ def _direct_usages_for_unit(
     primitive: str,
     ticket: Any = None,
     map_context: dict[str, Any] | None = None,
+    *,
+    enable_capability_probe: bool = False,
 ) -> set[str]:
     source_tool = str(_get(unit, "source_tool", "") or "")
     kind = str(_get(unit, "kind", "") or "")
@@ -288,6 +369,8 @@ def _direct_usages_for_unit(
     text = _unit_text(unit, direct=True, ticket=ticket)
     if not text:
         return set()
+    if enable_capability_probe and _is_capability_probe_text(text):
+        return {"Capability_Probe"}
     full_text = _unit_text(unit, direct=False)
     unit_file = str(_get(unit, "file_path", "") or "")
     ticket_file = str(_get(ticket, "file", "") or "") if ticket is not None else ""
@@ -421,6 +504,9 @@ def _direct_usages_for_unit(
     if key_exchange and (primitive in KEM_PRIMITIVES or primitive in DH_PRIMITIVES):
         usages.add("Key_Exchange")
 
+    if (primitive in PASSWORD_HASH_PRIMITIVES
+            and _matches(_EXPANSION_PASSWORD_PATTERNS, text)):
+        usages.add("Password_Hashing")
     if _matches(_PASSWORD_PATTERNS, text) and (
             primitive in HASH_PRIMITIVES or primitive == "HMAC"):
         usages.add("Password_Hashing")
@@ -442,6 +528,11 @@ def _direct_usages_for_unit(
         if (_matches(_CIPHER_OPERATION_PATTERNS, text)
                 and _matches(_STORAGE_PATTERNS, text)):
             usages.add("Data_At_Rest_Encryption")
+    if (primitive == "HKDF"
+            and _matches(_HKDF_DERIVATION_PATTERNS, text)
+            and (_matches(_HKDF_AT_REST_PATTERNS, text)
+                 or _matches(_STORAGE_PATTERNS, text))):
+        usages.add("Data_At_Rest_Encryption")
     return usages
 
 
@@ -453,11 +544,13 @@ def _contextual_usage_allowed(usage: str, primitive: str) -> bool:
     if usage == "Key_Exchange":
         return primitive in KEM_PRIMITIVES or primitive in DH_PRIMITIVES
     if usage == "Password_Hashing":
-        return primitive in HASH_PRIMITIVES or primitive == "HMAC"
+        return (primitive in HASH_PRIMITIVES or primitive == "HMAC"
+                or primitive in PASSWORD_HASH_PRIMITIVES)
     if usage == "Non_Security_Checksum":
         return primitive in HASH_PRIMITIVES
     if usage in {"Data_At_Rest_Encryption", "Data_In_Transit_Encryption"}:
-        return primitive in (SYMMETRIC_PRIMITIVES - {"HMAC"})
+        return (primitive in (SYMMETRIC_PRIMITIVES - {"HMAC"})
+                or (usage == "Data_At_Rest_Encryption" and primitive == "HKDF"))
     return True
 
 
@@ -568,6 +661,7 @@ def resolve_usage_evidence(
     knowledge_evidence: Iterable[Any] | None = None,
     *,
     recall_threshold: float = DEFAULT_RECALL_THRESHOLD,
+    enable_capability_probe: bool = False,
 ) -> UsageEvidenceDecision:
     """Apply the recall gate and strict evidence decision gate."""
     threshold = max(0.0, min(1.0, float(recall_threshold)))
@@ -601,7 +695,8 @@ def resolve_usage_evidence(
         if not eid:
             continue
         for usage in _direct_usages_for_unit(
-                unit, primitive, ticket=ticket, map_context=map_context):
+                unit, primitive, ticket=ticket, map_context=map_context,
+                enable_capability_probe=enable_capability_probe):
             direct_by_usage.setdefault(usage, [])
             if eid not in direct_by_usage[usage]:
                 direct_by_usage[usage].append(eid)
