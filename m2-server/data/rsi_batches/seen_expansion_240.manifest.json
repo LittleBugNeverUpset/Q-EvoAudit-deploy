@@ -1,0 +1,91 @@
+{
+  "version": "w5-seen-expansion-a0-input-v1",
+  "status": "ready_for_server_run",
+  "role": "seen_expansion_analysis_only",
+  "source_batches": [
+    "exp_pilot_01",
+    "exp_core_01"
+  ],
+  "tickets": 240,
+  "repos": 10,
+  "language": {
+    "java": 130,
+    "python": 110
+  },
+  "difficulty": {
+    "L1_Direct": 71,
+    "L2_Wrapper": 81,
+    "L3_Config_Driven": 8,
+    "L4_Hard_Negative": 80
+  },
+  "l4_subtype": {
+    "CAPABILITY_PROBE": 5,
+    "TEST_CODE": 75,
+    "none": 160
+  },
+  "repo": {
+    "exp_apache_commons_codec": 44,
+    "exp_apache_shiro": 26,
+    "exp_aws_encryption_sdk_java": 16,
+    "exp_aws_encryption_sdk_python": 24,
+    "exp_bc_java": 16,
+    "exp_django": 24,
+    "exp_netty": 12,
+    "exp_pyca_cryptography": 26,
+    "exp_tink_java": 16,
+    "exp_tink_py": 36
+  },
+  "metadata_corrections_applied": {
+    "T-2027-200015": {
+      "l4_subtype": "CAPABILITY_PROBE"
+    },
+    "T-2027-200075": {
+      "l4_subtype": "CAPABILITY_PROBE"
+    },
+    "T-2027-200118": {
+      "l4_subtype": "CAPABILITY_PROBE"
+    },
+    "T-2027-200120": {
+      "l4_subtype": "CAPABILITY_PROBE"
+    }
+  },
+  "model_protocol": {
+    "config": "data/w5_candidate_configs/u2_2_crypto_fix_v3.json",
+    "model": "modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest",
+    "think": false,
+    "reps": 2,
+    "seeds": [
+      11,
+      22
+    ],
+    "experience_assets": null,
+    "run_kind": "A0_no_assets"
+  },
+  "inputs": {
+    "pilot_tickets": {
+      "path": "data-module/expansion/annotation_package/batches/exp_pilot_01/tickets_exp_pilot_01.jsonl",
+      "sha256": "c4850bd0d482080e66724acf845be4b9fe13d30f41b903cbfac91038ebac93d2"
+    },
+    "core_tickets": {
+      "path": "data-module/expansion/annotation_package/batches/exp_core_01/tickets_exp_core_01.jsonl",
+      "sha256": "87a72cc7ddd179837291726b4b37ebc246e22fc6cb868b066c28f30a4f4f4e22"
+    },
+    "core_metadata_corrections": {
+      "path": "data-module/expansion/frozen/exp_core_01/metadata_corrections_exp_core_01.csv",
+      "sha256": "55f5dc6a1f6436653b3870dd72612d26e9115f417193cb4c2ad473b52d65dacf"
+    },
+    "repo_registry": {
+      "path": "deploy/m2-server/data/expansion_repos_10.yaml",
+      "sha256": "d6a09170ea01199f6a6cbab823211a5e7c0b165f4e2e6c7aa4f0a1e0f6ab01d6"
+    }
+  },
+  "output_tickets": {
+    "path": "deploy/m2-server/data/rsi_batches/seen_expansion_240.jsonl",
+    "sha256": "e557cd71a2abf5c48b395bf2e37ba316921171329c1fcec2ee7151ce1571fbba"
+  },
+  "scope": {
+    "fixed_unseen_dev_included": false,
+    "w4_heldout_included": false,
+    "test_v1_included": false
+  }
+}
