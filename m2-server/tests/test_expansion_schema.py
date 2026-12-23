@@ -11,8 +11,10 @@ from m2agent.s0 import (
     SYSTEM_PROMPT,
     build_messages,
     normalize_crypto_fact,
+    normalize_primitive,
     plan_required_gaps,
     run_s0,
+    seed_fact,
     system_prompt_for_profile,
     validate_crypto_fact,
 )
@@ -93,6 +95,79 @@ def test_expansion_profile_normalizes_new_primitives(raw, expected):
     fact, errors = normalize_crypto_fact(raw, schema_profile="expansion-v1")
     assert fact == expected
     assert errors == []
+
+
+def test_expansion_profile_normalizes_pqc_prefixes_and_slh_variants():
+    assert normalize_primitive(
+        "ML-KEM-768", schema_profile="expansion-v1") == "ML-KEM"
+    assert normalize_primitive(
+        "SLH-DSA-SHA2-128s", schema_profile="expansion-v1") == "SLH-DSA"
+    assert normalize_primitive(
+        "MLDSA44-Ed25519-SHA512", schema_profile="expansion-v1") == "Hybrid"
+    fact, errors = normalize_crypto_fact(
+        {"primitive": "SLH-DSA", "mode": "SLH-DSA-SHA2-128S",
+         "key_size": None},
+        schema_profile="expansion-v1",
+    )
+    assert fact["mode"] == "SLH-DSA-SHA2-128s"
+    assert errors == []
+    fact, errors = normalize_crypto_fact(
+        {"primitive": "SLH-DSA", "mode": "SLH-DSA-128", "key_size": None},
+        schema_profile="expansion-v1",
+    )
+    assert fact["mode"] is None
+    assert "mode is required for SLH-DSA" in errors
+
+
+def test_expansion_profile_normalizes_nist_ecdsa_curve_aliases():
+    fact, errors = normalize_crypto_fact(
+        {"primitive": "ECDSA", "mode": "NIST_P256", "curve": None,
+         "key_size": None},
+        schema_profile="expansion-v1",
+    )
+    assert fact["curve"] == "P-256"
+    assert errors == []
+
+    fact, errors = normalize_crypto_fact(
+        {"primitive": "AES", "mode": "GCM-SIV", "key_size": 128},
+        schema_profile="expansion-v1",
+    )
+    assert fact["mode"] == "SIV"
+    assert errors == []
+
+
+def test_expansion_seed_fact_preserves_candidate_and_pqc_parameters():
+    base = {
+        "ticket_id": "T-seed", "repo_id": "demo", "file": "x.py",
+        "line": 1, "language": "python", "difficulty": "L1_Direct",
+        "l4_subtype": None,
+    }
+    mlkem = dict(base, candidate={
+        "primitive": "ML-KEM", "call": "getInstance",
+        "literal_params": {"algorithm": "ML-KEM-768"},
+    })
+    assert seed_fact(mlkem, schema_profile="expansion-v1") == {
+        "primitive": "ML-KEM", "mode": "ML-KEM-768"}
+
+    slh = dict(base, candidate={
+        "primitive": "SLH-DSA", "call": "getInstance",
+        "literal_params": {"algorithm": "SLH-DSA-SHA2-128S"},
+    })
+    assert seed_fact(slh, schema_profile="expansion-v1") == {
+        "primitive": "SLH-DSA", "mode": "SLH-DSA-SHA2-128s"}
+
+    ec = dict(base, candidate={
+        "primitive": "ECDSA", "call": "getInstance",
+        "literal_params": {"algorithm": "EC"},
+    })
+    assert seed_fact(ec, schema_profile="expansion-v1") == {"primitive": "ECDSA"}
+
+    hybrid = dict(base, candidate={
+        "primitive": "ML-DSA", "call": "getInstance",
+        "literal_params": {"algorithm": "MLDSA44-Ed25519-SHA512"},
+    })
+    assert seed_fact(hybrid, schema_profile="expansion-v1") == {
+        "primitive": "Hybrid", "mode": "MLDSA44-Ed25519-SHA512"}
 
 
 def test_expansion_profile_enforces_mode_and_key_size_boundaries():

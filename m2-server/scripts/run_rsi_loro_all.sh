@@ -15,6 +15,7 @@ EXPERIENCE_TOP_K=${EXPERIENCE_TOP_K:-3}
 FORCE_PROPOSER=${FORCE_PROPOSER:-0}
 NUM_CTX=${NUM_CTX:-8192}
 MAX_TOKENS=${MAX_TOKENS:-2048}
+THROUGH_BATCH=${THROUGH_BATCH-batch3}
 
 for fold_dir in "$FOLDS_DIR"/fold_*; do
   [ -d "$fold_dir" ] || continue
@@ -28,20 +29,24 @@ for fold_dir in "$FOLDS_DIR"/fold_*; do
   cands="$out_dir/candidates.jsonl"
   if [ "$FORCE_PROPOSER" = "1" ] || [ ! -f "$cands" ]; then
     echo "== LORO proposer fold=$fold_id"
-    python scripts/propose_experience_assets.py \
-      --cards "$cards" \
-      --through-batch batch3 \
-      --mode ollama \
-      --model "$MODEL" \
-      --think false \
-      --proposer-role main_policy_27b \
-      --max-assets "$MAX_ASSETS" \
-      --num-ctx "$NUM_CTX" \
-      --max-tokens "$MAX_TOKENS" \
-      --rejected-out "$out_dir/rejected.jsonl" \
-      --out "$cands" \
-      --out-memory "$out_dir/proposer_memory.jsonl" \
+    PROPOSER_ARGS=(
+      --cards "$cards"
+      --mode ollama
+      --model "$MODEL"
+      --think false
+      --proposer-role main_policy_27b
+      --max-assets "$MAX_ASSETS"
+      --num-ctx "$NUM_CTX"
+      --max-tokens "$MAX_TOKENS"
+      --rejected-out "$out_dir/rejected.jsonl"
+      --out "$cands"
+      --out-memory "$out_dir/proposer_memory.jsonl"
       --summary "$out_dir/proposer_summary.json"
+    )
+    if [ "$THROUGH_BATCH" != "none" ]; then
+      PROPOSER_ARGS+=(--through-batch "$THROUGH_BATCH")
+    fi
+    python scripts/propose_experience_assets.py "${PROPOSER_ARGS[@]}"
   fi
   if [ ! -s "$cands" ]; then
     echo "== LORO trial fold=$fold_id: no new candidates; skipping"

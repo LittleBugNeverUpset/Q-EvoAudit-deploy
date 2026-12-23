@@ -808,24 +808,32 @@ passes all preregistered gates and a new heldout protocol is frozen.
 
 ## Seen expansion A0 (2026-12-23)
 
-The first 27B A0 run on `data/rsi_batches/seen_expansion_240.jsonl` is complete
-in `results/m4_w5_rsi_27b_a0_seen_expansion240/` (240/240 rows, both seeds
-identical). It is **not** an RSI baseline: the frozen legacy schema did not
-support `PBKDF2`, `HKDF`, `scrypt`, `bcrypt`, `Argon2`, or `Hybrid`, affecting
-32 tickets and causing 19 schema-induced under-resolutions.
+The original 240 A0 in `results/m4_w5_rsi_27b_a0_seen_expansion240/` is
+historical: the legacy schema did not support `PBKDF2`, `HKDF`, `scrypt`,
+`bcrypt`, `Argon2`, or `Hybrid`, affecting 32 tickets and causing 19
+schema-induced under-resolutions.
 
-`expansion-v1` now handles those primitives through an explicit schema profile;
-legacy prompt/behavior remain unchanged. Re-run with the new config and run base:
+The `expansion-v1` rerun in
+`results/m4_w5_rsi_27b_a0_seen_expansion240_expv1/` completed with both seeds
+identical: resolved 69, BS .7438, joint 39, under 31, over 20, usage .9855,
+L4 FP 0. It is diagnostic rather than the final LORO baseline because a
+post-return audit found and fixed an empty-seed bug for literal algorithm
+values (PQC/EC/AES normalization is now included).
+
+For 19-repo LORO, run the unified 386-ticket batch with the latest code:
 
 ```bash
 CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3_expansion_v1.json \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-RUN_BASE=m4_w5_rsi_27b_a0_seen_expansion240_expv1 \
-TICKETS=data/rsi_batches/seen_expansion_240.jsonl \
+RUN_BASE=m4_w5_rsi_27b_a0_seen_expansion386_expv1 \
+TICKETS=data/rsi_batches/seen_expansion_386.jsonl \
 REPS=2 SEEDS=11,22 \
 bash scripts/run_w5_phase1_candidate.sh
 ```
 
-From the workspace root, evaluate returned results with
-`data-module/tools/evaluate_seen_expansion_a0.py --schema-profile expansion-v1`.
-Do not overwrite the original `a0_seen_expansion240_*` historical artifacts.
+After return, materialize `data/rsi_batches/loro_seen_expansion_v1/` with
+`scripts/prepare_seen_expansion_loro_folds.py`, then run
+`scripts/run_rsi_loro_all.sh` with
+`CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage_expansion_v1.json`
+and `THROUGH_BATCH=none`. Do not overwrite historical `a0_seen_expansion240_*`
+or legacy `loro`/`loro_v2` artifacts.

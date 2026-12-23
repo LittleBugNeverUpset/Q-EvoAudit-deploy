@@ -670,6 +670,16 @@ def normalize_primitive(value: Any, *, schema_profile: str = "legacy") -> Option
             return "PBKDF2"
         if upper.startswith("HKDF"):
             return "HKDF"
+        compact = re.sub(r"[^A-Z0-9]", "", upper)
+        if ("MLDSA" in compact and "ED25519" in compact) or (
+                "MLKEM" in compact and ("ED25519" in compact or "RSA" in compact)):
+            return "Hybrid"
+        if compact.startswith("MLKEM"):
+            return "ML-KEM"
+        if compact.startswith("MLDSA"):
+            return "ML-DSA"
+        if compact.startswith("SLHDSA"):
+            return "SLH-DSA"
     candidates = PRIMITIVE_VALUES
     if schema_profile == "expansion-v1":
         candidates = PRIMITIVE_VALUES | EXPANSION_PRIMITIVES
@@ -729,6 +739,10 @@ def _clean_mode(value: Any, primitive: Optional[str], *,
                     compact):
                 return None
             return text
+    if schema_profile == "expansion-v1" and primitive == "AES":
+        compact = re.sub(r"[^a-z0-9]", "", low)
+        if compact in {"aesgcmsiv", "aessiv", "gcmsiv", "siv"}:
+            return "SIV"
     if primitive and low == primitive.lower():
         return None
     if primitive in CURVE_REQUIRED:
@@ -747,14 +761,20 @@ def _clean_mode(value: Any, primitive: Optional[str], *,
         return None
     if primitive in PQC_PRIMITIVES:
         compact = re.sub(r"[^A-Za-z0-9]", "", text).upper()
+        if primitive == "SLH-DSA":
+            match = re.fullmatch(
+                r"SLHDSA(SHA2|SHAKE)(128|192|256)(S|F)", compact)
+            if match:
+                return f"SLH-DSA-{match.group(1)}-{match.group(2)}{match.group(3).lower()}"
+            return None
         for prefix, canonical in (("MLKEM", "ML-KEM"), ("MLDSA", "ML-DSA"),
                                   ("SLHDSA", "SLH-DSA")):
             if compact.startswith(prefix):
                 suffix = compact[len(prefix):]
-                return f"{canonical}-{suffix}" if suffix else text
+                return f"{canonical}-{suffix}" if suffix else None
         if compact.isdigit():
             return f"{primitive}-{compact}"
-        return text
+        return None
     return text
 
 
@@ -773,8 +793,11 @@ def _clean_curve(value: Any, primitive: Optional[str]) -> Optional[str]:
     upper = text.upper()
     mapping = {
         "P256": "P-256", "P-256": "P-256", "SECP256R1": "P-256",
+        "NISTP256": "P-256", "NIST_P256": "P-256",
         "P384": "P-384", "P-384": "P-384", "SECP384R1": "P-384",
+        "NISTP384": "P-384", "NIST_P384": "P-384",
         "P521": "P-521", "P-521": "P-521", "SECP521R1": "P-521",
+        "NISTP521": "P-521", "NIST_P521": "P-521",
         "SECP256K1": "secp256k1", "SECP256K1": "secp256k1",
         "X25519": "X25519",
         "ED25519": "Ed25519", "ED448": "Ed448",
@@ -912,11 +935,30 @@ def seed_fact(ticket: Any, *, schema_profile: str = "legacy") -> dict[str, Any]:
     raw: dict[str, Any] = {"primitive": candidate.get("primitive")}
     literals = candidate.get("literal_params") or {}
     if isinstance(literals, dict):
-        raw["primitive"] = literals.get("algorithm") or raw["primitive"]
-        raw["mode"] = literals.get("mode") or literals.get("transformation")
+        algorithm = literals.get("algorithm")
+        if schema_profile == "expansion-v1":
+            raw["primitive"] = normalize_primitive(
+                raw.get("primitive"), schema_profile=schema_profile)
+            algorithm_primitive = normalize_primitive(
+                algorithm, schema_profile=schema_profile)
+            if raw["primitive"] in {None, "UNKNOWN"} and algorithm_primitive:
+                raw["primitive"] = algorithm_primitive
+            elif (algorithm_primitive == "Hybrid"
+                  and isinstance(algorithm, str)
+                  and re.search(r"(?:MLDSA|ED25519)", algorithm, re.I)):
+                raw["primitive"] = "Hybrid"
+                raw["mode"] = algorithm
+            elif (algorithm_primitive == normalize_primitive(
+                    raw.get("primitive"), schema_profile=schema_profile)
+                  and algorithm_primitive in PQC_PRIMITIVES):
+                raw["mode"] = algorithm
+        else:
+            raw["primitive"] = algorithm or raw["primitive"]
+        raw["mode"] = (
+            literals.get("mode") or literals.get("transformation") or raw.get("mode")
+        )
         raw["key_size"] = literals.get("key_size") or literals.get("bits")
         raw["curve"] = literals.get("curve")
-        algorithm = literals.get("algorithm")
         if isinstance(algorithm, str) and algorithm.upper() in {"HS256", "HS384", "HS512"}:
             raw["mode"] = algorithm
         parameter_set = literals.get("parameter_set")
@@ -980,7 +1022,13 @@ def normalize_crypto_fact(raw: dict[str, Any], *,
     if primitive is None:
         errors.append("primitive is missing or not an allowed value")
     mode = _clean_mode(raw.get("mode"), primitive, schema_profile=schema_profile)
-    curve = _clean_curve(raw.get("curve"), primitive)
+    curve_raw = raw.get("curve")
+    if (schema_profile == "expansion-v1" and curve_raw is None
+            and primitive in CURVE_REQUIRED):
+        # Some providers expose the curve through a mode-like field; accept
+        # that only when the value is a recognized curve name.
+        curve_raw = raw.get("mode")
+    curve = _clean_curve(curve_raw, primitive)
     key_size = _clean_key_size(raw.get("key_size"), primitive,
                                schema_profile=schema_profile)
     if key_size is not None and not _plausible_key_size(

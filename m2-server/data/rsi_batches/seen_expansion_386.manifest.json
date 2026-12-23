@@ -1,0 +1,50 @@
+{
+  "version": "seen-expansion-batch-v1",
+  "status": "frozen_a0_baseline_input",
+  "schema_profile": "expansion-v1",
+  "tickets": 386,
+  "repo_count": 19,
+  "source_batches": {
+    "exp_core_01": 120,
+    "exp_pilot_01": 120,
+    "w5_dev_seen146": 146
+  },
+  "repos": [
+    "exp_apache_commons_codec",
+    "exp_apache_shiro",
+    "exp_aws_encryption_sdk_java",
+    "exp_aws_encryption_sdk_python",
+    "exp_bc_java",
+    "exp_django",
+    "exp_netty",
+    "exp_pyca_cryptography",
+    "exp_tink_java",
+    "exp_tink_py",
+    "seed_pyjwt",
+    "seed_python_ecdsa",
+    "seed_python_rsa",
+    "unseen_javacard_fido2",
+    "unseen_jeap_crypto",
+    "unseen_jwskate",
+    "unseen_kafka_e2ee",
+    "unseen_python_jose",
+    "unseen_spring_ruoyi"
+  ],
+  "scope_guards": {
+    "fixed_unseen_dev_154_included": false,
+    "w4_heldout_152_included": false,
+    "test_v1_included": false
+  },
+  "inputs": {
+    "pool": {
+      "path": "data-module/expansion/seen_expansion_pool_v1/seen_expansion_pool_v1.jsonl",
+      "sha256": "7c97722d3e54c93235f8709f44e8d115967e15f3026bec6eb16c4fe06e420180"
+    }
+  },
+  "outputs": {
+    "tickets": {
+      "path": "deploy/m2-server/data/rsi_batches/seen_expansion_386.jsonl",
+      "sha256": "00884a9e55ea9adbd6ce7bbdb73e44d3403e5ace9c2074fd47675cbbf6fd3e3b"
+    }
+  }
+}
