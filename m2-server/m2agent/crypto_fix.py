@@ -30,11 +30,13 @@ from typing import Any, Iterable
 CRYPTO_FIX_RULES_VERSION_V1 = "w5-crypto-fix-v1"
 CRYPTO_FIX_RULES_VERSION_V2 = "w5-crypto-fix-v2"
 CRYPTO_FIX_RULES_VERSION_V3 = "w5-crypto-fix-v3"
+CRYPTO_FIX_RULES_VERSION_V3_1 = "w5-crypto-fix-v3.1"
 CRYPTO_FIX_RULES_VERSION = CRYPTO_FIX_RULES_VERSION_V1
 SUPPORTED_CRYPTO_FIX_RULES_VERSIONS = {
     CRYPTO_FIX_RULES_VERSION_V1,
     CRYPTO_FIX_RULES_VERSION_V2,
     CRYPTO_FIX_RULES_VERSION_V3,
+    CRYPTO_FIX_RULES_VERSION_V3_1,
 }
 CRYPTO_FIELDS = ("primitive", "mode", "curve", "key_size")
 
@@ -720,6 +722,154 @@ def _ec_callsite(source_at_line: str) -> tuple[str, str | None] | None:
     return None
 
 
+# v3.1: the v2/v3 callsite regex only recognizes a subset of curve spellings at
+# the exact ticket line (generate_private_key only for SECP*R1).  Many tickets
+# bind the curve to a same-function or module-level constructor expression and
+# pass the variable positionally.  These AST rules resolve exactly that, in
+# the same shape as the HMAC v3 literal rules: single unambiguous binding,
+# fail-closed on parameters, rebinding, branches, and dynamic values.
+_EC_CURVE_TOKEN_RE = re.compile(
+    r"(?:SECP\d{3}K1|SECP\d{3}R1|BRAINPOOLP\d{3}R1|NIST(?:192|224|256|384|521)p)\Z",
+    re.I,
+)
+
+
+def _ec_curve_token_from_expr(node: ast.AST | None) -> str | None:
+    """Return the curve token for a zero-arg constructor or bare name/attr."""
+    if node is None:
+        return None
+    if isinstance(node, ast.Call):
+        if node.args or node.keywords:
+            return None
+        name = _ast_dotted_name(node.func)
+    elif isinstance(node, (ast.Name, ast.Attribute)):
+        name = _ast_dotted_name(node)
+    else:
+        return None
+    if not name:
+        return None
+    last = name.split(".")[-1]
+    return last if _EC_CURVE_TOKEN_RE.match(last) else None
+
+
+def _ec_curve_scope_binding(
+    scope: ast.AST,
+    name: str,
+    ticket_line: int,
+    source: list[str],
+    kind: str,
+) -> tuple[str, str, int, str] | str | None:
+    """Resolve one name's binding within a single scope.
+
+    Returns a ``(canonical, kind, line, raw)`` tuple when the scope contains
+    exactly one assignment to ``name`` and that value is a curve constructor
+    token; ``"shadowed"`` when the scope binds ``name`` in any other way
+    (multiple stores, non-token values, imports, nested defs) so module
+    fallback must not apply; ``None`` when the scope does not bind ``name``.
+    """
+    for node in _same_scope_nodes(scope):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                if (alias.asname or alias.name.split(".")[0]) == name:
+                    return "shadowed"
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name == name:
+                return "shadowed"
+    store_lines = [
+        int(node.lineno) for node in _same_scope_nodes(scope)
+        if isinstance(node, ast.Name) and node.id == name
+        and isinstance(node.ctx, ast.Store)
+    ]
+    if not store_lines:
+        return None
+    if len(store_lines) != 1:
+        return "shadowed"
+    assignments: list[tuple[int, ast.AST]] = []
+    for node in _same_scope_nodes(scope):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == name:
+                    assignments.append((int(node.lineno), node.value))
+                    break
+        elif (isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.target.id == name and node.value is not None):
+            assignments.append((int(node.lineno), node.value))
+    if len(assignments) != 1 or assignments[0][0] != store_lines[0]:
+        return "shadowed"
+    line, value = assignments[0]
+    token = _ec_curve_token_from_expr(value)
+    if token is None:
+        return "shadowed"
+    if kind == "local" and line >= ticket_line:
+        return "shadowed"
+    if kind == "module" and line >= ticket_line:
+        return None
+    return _canonical_ec_curve(token), kind, line, _source_line(source, line)
+
+
+def _ec_curve_binding(
+    source: list[str], ticket_line: int, ticket_call: str,
+) -> tuple[str, str, int, str] | None:
+    """Resolve the curve argument of a ticket EC key-generation call.
+
+    Returns ``(canonical_curve, kind, line, raw)`` where kind is one of
+    ``callsite`` (constructor written directly in the argument), ``local``
+    (single unambiguous same-function assignment before the ticket line), or
+    ``module`` (single unambiguous module-level assignment).  Parameter-fed,
+    multiply-assigned, branch-local, attribute-path, and non-token arguments
+    intentionally resolve to ``None`` so dynamic curves stay unguessed.
+    """
+    if not source:
+        return None
+    try:
+        tree = ast.parse("\n".join(source))
+    except (SyntaxError, ValueError):
+        return None
+    parents = _combined_ast_parents(tree)
+    call = _find_ticket_call(tree, ticket_line, ticket_call)
+    if call is None:
+        return None
+    func_name = _ast_dotted_name(call.func).lower()
+    candidate = str(ticket_call or "").lower()
+    if not (("generate_private_key" in func_name)
+            or ("signingkey.generate" in func_name)
+            or ("signingkey" in candidate and func_name.endswith(".generate"))):
+        return None
+    expr: ast.AST | None = None
+    for keyword in call.keywords or []:
+        if keyword.arg == "curve":
+            expr = keyword.value
+            break
+    if expr is None and call.args:
+        expr = call.args[0]
+    if expr is None:
+        return None
+    token = _ec_curve_token_from_expr(expr)
+    if token:
+        line = int(getattr(expr, "lineno", ticket_line) or ticket_line)
+        return _canonical_ec_curve(token), "callsite", line, _source_line(source, line)
+    if not isinstance(expr, ast.Name):
+        return None
+    name = expr.id
+    function = _enclosing_function(expr, parents)
+    if function is not None and name in _function_parameter_names(function):
+        return None
+    scopes: list[tuple[str, ast.AST]] = []
+    if function is not None:
+        scopes.append(("local", function))
+    scopes.append(("module", tree))
+    for kind, scope in scopes:
+        result = _ec_curve_scope_binding(scope, name, ticket_line, source, kind)
+        if isinstance(result, tuple):
+            # A module fallback is only legitimate while the enclosing
+            # function never stores the name at all.
+            return result
+        if result == "shadowed":
+            return None
+    return None
+
+
 def _dsa_signature_mode(source_at_line: str,
                         sources: list[tuple[str, list[str]]]) -> tuple[str, str, int, str] | None:
     match = re.search(
@@ -1401,7 +1551,8 @@ def apply_crypto_fix(
     # in the same Python source, repair it deterministically.  This handles
     # both null and mis-counted values (for example, counting quote
     # delimiters) while leaving dynamic and cross-file bindings untouched.
-    if (rules_version == CRYPTO_FIX_RULES_VERSION_V3
+    if (rules_version in {CRYPTO_FIX_RULES_VERSION_V3,
+                          CRYPTO_FIX_RULES_VERSION_V3_1}
             and primitive == "HMAC" and source and file_rel.endswith(".py")):
         ticket_call = str((ticket.get("candidate") or {}).get("call") or "")
         resolved_key = _hmac_literal_key_size(source, ticket_line, ticket_call)
@@ -1428,7 +1579,8 @@ def apply_crypto_fix(
     # same primitive.  Repository-wide or knowledge tokens are never used.
     if primitive in _PQC_MODES:
         if rules_version in {CRYPTO_FIX_RULES_VERSION_V2,
-                              CRYPTO_FIX_RULES_VERSION_V3}:
+                             CRYPTO_FIX_RULES_VERSION_V3,
+                             CRYPTO_FIX_RULES_VERSION_V3_1}:
             valid_modes, excluded_modes, ids = _local_pqc_modes_v2(
                 evidence, source, file_rel, ticket_line, primitive)
             if len(valid_modes) == 1:
@@ -1463,7 +1615,8 @@ def apply_crypto_fix(
     # These rules use the exact ticket callsite and never infer a curve from
     # a sibling method or a whole-file constant.
     if (rules_version in {CRYPTO_FIX_RULES_VERSION_V2,
-                          CRYPTO_FIX_RULES_VERSION_V3}
+                          CRYPTO_FIX_RULES_VERSION_V3,
+                          CRYPTO_FIX_RULES_VERSION_V3_1}
             and source_at_line):
         ec_callsite = _ec_callsite(source_at_line)
         if ec_callsite is not None:
@@ -1517,6 +1670,31 @@ def apply_crypto_fix(
                     fact, field_evidence, corrections, "curve", None,
                     "dynamic_ec_curve_rejected", ids,
                     f"curve {old_curve} is not fixed at the ticket callsite; the argument is dynamic",
+                )
+
+    # 5c. v3.1: resolve the curve argument through a static same-file Python
+    # binding (direct constructor, unique same-function assignment, or unique
+    # module-level assignment).  This is the EC analogue of the HMAC v3 literal
+    # rules and only fires for EC primitives with a missing or mismatched
+    # curve; dynamic, parameter-fed, and ambiguous bindings stay untouched.
+    if (rules_version == CRYPTO_FIX_RULES_VERSION_V3_1
+            and primitive in {"ECDSA", "ECDH"}
+            and source and file_rel.endswith(".py")):
+        ticket_call = str((ticket.get("candidate") or {}).get("call") or "")
+        binding = _ec_curve_binding(source, ticket_line, ticket_call)
+        if binding is not None:
+            canonical, kind, bind_line, bind_raw = binding
+            if canonical and fact.get("curve") != canonical:
+                eid = _add_evidence(
+                    fixed, file_path=file_rel, line=bind_line,
+                    raw_code=bind_raw, supports=["curve"],
+                    summary=f"{kind} EC curve binding selects {canonical}",
+                )
+                _set_field(
+                    fact, field_evidence, corrections, "curve", canonical,
+                    f"ec_python_{kind}_curve_binding", [eid],
+                    f"curve {canonical} comes from a unique {kind}-scope "
+                    "constructor binding in the ticket file",
                 )
 
     # 6. DSA signature modes come only from an explicit Signature.getInstance

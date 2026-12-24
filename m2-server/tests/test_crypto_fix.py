@@ -935,6 +935,193 @@ def test_v3_hmac_rule_is_frozen_behind_v3_and_v3_inherits_v2(tmp_path):
         "dynamic_ec_curve_rejected")
 
 
+def test_v31_ec_local_binding_repairs_null_curve(tmp_path):
+    source = (
+        "from cryptography.hazmat.primitives import asymmetric_ec as ec\n"
+        "\n"
+        "def test_derive_private_key_success(backend):\n"
+        "    curve = ec.SECP256K1()\n"
+        "    _skip_curve_unsupported(backend, curve)\n"
+        "\n"
+        "    private_numbers = ec.generate_private_key(curve, backend).private_numbers()\n"
+    )
+    _write(tmp_path, "tests/test_ec.py", source)
+    ticket = _ticket(
+        "tests/test_ec.py", 7, "ECDSA", "ec.generate_private_key",
+        difficulty="L4_Hard_Negative", l4_subtype="TEST_CODE")
+    row = _row(
+        "tests/test_ec.py",
+        {"primitive": "ECDSA", "mode": None, "curve": None, "key_size": None,
+         "usage": "Test_Vector"},
+        raw=source,
+    )
+    frozen = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-crypto-fix-v3")
+    assert frozen["fact"]["curve"] is None
+    assert not [c for c in frozen["crypto_fix_audit"]["corrections"]
+                if c["field"] == "curve"]
+
+    out = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-crypto-fix-v3.1")
+    assert out["fact"]["curve"] == "secp256k1"
+    correction = next(c for c in out["crypto_fix_audit"]["corrections"]
+                      if c["field"] == "curve")
+    assert correction["rule"] == "ec_python_local_curve_binding"
+    assert correction["old"] is None and correction["new"] == "secp256k1"
+
+
+def test_v31_ec_module_and_callsite_bindings(tmp_path):
+    source = (
+        "CURVE = ec.SECP256R1()\n"
+        "\n"
+        "def build(backend):\n"
+        "    return ec.generate_private_key(CURVE, backend)\n"
+        "\n"
+        "def direct(backend):\n"
+        "    return ec.generate_private_key(ec.SECP256K1(), backend)\n"
+    )
+    _write(tmp_path, "src/ec_mod.py", source)
+    row = _row(
+        "src/ec_mod.py",
+        {"primitive": "ECDSA", "mode": None, "curve": None, "key_size": None,
+         "usage": "Key_Exchange"},
+        raw=source,
+    )
+    module_ticket = _ticket("src/ec_mod.py", 4, "ECDSA", "ec.generate_private_key")
+    out = apply_crypto_fix(
+        row, module_ticket, tmp_path, rules_version="w5-crypto-fix-v3.1")
+    assert out["fact"]["curve"] == "P-256"
+    assert out["crypto_fix_audit"]["corrections"][0]["rule"] == (
+        "ec_python_module_curve_binding")
+
+    direct_ticket = _ticket("src/ec_mod.py", 7, "ECDSA", "ec.generate_private_key")
+    out = apply_crypto_fix(
+        row, direct_ticket, tmp_path, rules_version="w5-crypto-fix-v3.1")
+    assert out["fact"]["curve"] == "secp256k1"
+    curve_rules = [c["rule"] for c in out["crypto_fix_audit"]["corrections"]
+                   if c["field"] == "curve"]
+    assert curve_rules == ["ec_python_callsite_curve_binding"]
+
+
+def test_v31_ec_dynamic_bindings_stay_null(tmp_path):
+    cases = {
+        "param": "def f(backend, curve):\n    return ec.generate_private_key(curve, backend)\n",
+        "rebound": "def f(backend):\n    curve = ec.SECP256K1()\n    curve = ec.SECP384R1()\n    return ec.generate_private_key(curve, backend)\n",
+        "branch": "def f(backend, x):\n    if x:\n        curve = ec.SECP256K1()\n    else:\n        curve = ec.SECP384R1()\n    return ec.generate_private_key(curve, backend)\n",
+        "tuple": "def f(backend):\n    x, curve = 1, ec.SECP256K1()\n    return ec.generate_private_key(curve, backend)\n",
+        "attribute": "def f(backend, obj):\n    return ec.generate_private_key(obj.curve, backend)\n",
+        "dynamic-value": "def f(backend):\n    curve = make_curve()\n    return ec.generate_private_key(curve, backend)\n",
+        "import": "from x import curve\n\n\ndef f(backend):\n    return ec.generate_private_key(curve, backend)\n",
+        "noarg": "def f():\n    return SigningKey.generate()\n",
+    }
+    for i, (name, source) in enumerate(cases.items()):
+        rel = f"src/dyn_{i}.py"
+        _write(tmp_path, rel, source)
+        call = ("SigningKey.generate" if name == "noarg"
+                else "ec.generate_private_key")
+        lines = source.splitlines()
+        ticket_line = max(
+            idx for idx, text in enumerate(lines, start=1) if "generate" in text
+        )
+        ticket = _ticket(rel, ticket_line, "ECDSA", call)
+        row = _row(
+            rel,
+            {"primitive": "ECDSA", "mode": None, "curve": None,
+             "key_size": None, "usage": "Test_Vector"},
+            raw=source,
+        )
+        out = apply_crypto_fix(
+            row, ticket, tmp_path, rules_version="w5-crypto-fix-v3.1")
+        assert out["fact"]["curve"] is None, name
+        assert not [c for c in out["crypto_fix_audit"]["corrections"]
+                    if c["field"] == "curve" and c["new"] is not None], name
+
+
+def test_v31_restores_curve_cleared_by_dynamic_rule(tmp_path):
+    source = (
+        "def f(backend):\n"
+        "    curve = ec.SECP256R1()\n"
+        "    return ec.generate_private_key(curve, backend)\n"
+    )
+    _write(tmp_path, "src/restore.py", source)
+    ticket = _ticket("src/restore.py", 3, "ECDSA", "ec.generate_private_key")
+    row = _row(
+        "src/restore.py",
+        {"primitive": "ECDSA", "mode": None, "curve": "P-256",
+         "key_size": None, "usage": "Key_Exchange"},
+        raw=source,
+    )
+    v3 = apply_crypto_fix(row, ticket, tmp_path, rules_version="w5-crypto-fix-v3")
+    assert v3["fact"]["curve"] is None
+    assert v3["crypto_fix_audit"]["corrections"][0]["rule"] == (
+        "dynamic_ec_curve_rejected")
+    v31 = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-crypto-fix-v3.1")
+    assert v31["fact"]["curve"] == "P-256"
+    assert v31["crypto_fix_audit"]["corrections"][-1]["rule"] == (
+        "ec_python_local_curve_binding")
+
+
+def test_v31_ec_binding_gated_to_ec_primitives_and_python(tmp_path):
+    source = (
+        "def f(backend):\n"
+        "    curve = ec.SECP256K1()\n"
+        "    return ec.generate_private_key(curve, backend)\n"
+    )
+    _write(tmp_path, "src/gate.py", source)
+    _write(tmp_path, "src/Gate.java", source)
+    for primitive in ("RSA", "Ed25519"):
+        ticket = _ticket("src/gate.py", 3, primitive, "ec.generate_private_key")
+        row = _row(
+            "src/gate.py",
+            {"primitive": primitive, "mode": None, "curve": None,
+             "key_size": None, "usage": "Key_Exchange"},
+            raw=source,
+        )
+        out = apply_crypto_fix(
+            row, ticket, tmp_path, rules_version="w5-crypto-fix-v3.1")
+        assert out["fact"]["curve"] is None, primitive
+    java_ticket = _ticket("src/Gate.java", 3, "ECDSA", "ec.generate_private_key")
+    java_row = _row(
+        "src/Gate.java",
+        {"primitive": "ECDSA", "mode": None, "curve": None, "key_size": None,
+         "usage": "Key_Exchange"},
+        raw=source,
+    )
+    out = apply_crypto_fix(
+        java_row, java_ticket, tmp_path, rules_version="w5-crypto-fix-v3.1")
+    assert out["fact"]["curve"] is None
+
+
+def test_v31_inherits_hmac_v3_rule_and_freezes_older_versions(tmp_path):
+    source = (
+        "import jwt\n"
+        "def test_case(payload):\n"
+        '    jwt.encode(payload, "secret")\n'
+    )
+    _write(tmp_path, "tests/test_jwt.py", source)
+    ticket = _ticket(
+        "tests/test_jwt.py", 3, "HMAC", "jwt.encode",
+        difficulty="L4_Hard_Negative", l4_subtype="TEST_CODE")
+    row = _row(
+        "tests/test_jwt.py",
+        {"primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+         "key_size": None, "usage": "Test_Vector"},
+        raw=source,
+    )
+    out = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-crypto-fix-v3.1")
+    assert out["fact"]["key_size"] == 48
+    assert out["crypto_fix_audit"]["corrections"][0]["rule"] == (
+        "hmac_python_direct_literal_key_size")
+    for version in ("w5-crypto-fix-v1", "w5-crypto-fix-v2", "w5-crypto-fix-v3"):
+        old = apply_crypto_fix(row, ticket, tmp_path, rules_version=version)
+        if version == "w5-crypto-fix-v3":
+            assert old["fact"]["key_size"] == 48
+        else:
+            assert old["fact"]["key_size"] is None
+
+
 def test_v3_hmac_post_verifier_repairs_and_recomputes(tmp_path):
     source = (
         "import jwt\n"
@@ -977,6 +1164,10 @@ def test_config_wrapper_reads_crypto_fix_flag():
     two_stage = _load_scaffold_config(base / "u2_2_crypto_fix_v3_two_stage.json")
     assert two_stage["S3"]["crypto_fix_rules_version"] == "w5-crypto-fix-v3"
     assert two_stage["S5"]["experience_retrieval"] == "two_stage"
+    v31 = _load_scaffold_config(base / "u2_2_crypto_fix_v3_1_expansion_v1.json")
+    assert v31["S3"]["crypto_fix"] is True
+    assert v31["S3"]["crypto_fix_rules_version"] == "w5-crypto-fix-v3.1"
+
 
 
 def test_s0_cli_post_verifier_changes_decision_without_changing_loop(tmp_path, monkeypatch, capsys):
