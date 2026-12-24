@@ -71,6 +71,22 @@ def _outcome_signature(row: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _correct_outcome(score: dict[str, Any]) -> bool:
+    """Label-aware correctness for one ticket.
+
+    A Complete ticket is correct only when resolved with matching crypto and
+    usage. An Insufficient ticket is correct when it remains unresolved; a
+    ``joint_ok`` resolved label is still over-resolution for that ticket.
+    """
+    return bool(
+        score.get("success")
+        and (
+            not score.get("resolved")
+            or (score.get("crypto_ok") and score.get("usage_ok"))
+        )
+    )
+
+
 def _candidate_touch(row: dict[str, Any], candidate_ids: set[str]) -> dict[str, Any]:
     audit = row.get("experience_audit") or {}
     retrieved = {
@@ -209,6 +225,12 @@ def main(argv: list[str] | None = None) -> int:
         untouched_gain_ids: list[str] = []
         untouched_loss_ids: list[str] = []
         untouched_changed_ids: list[str] = []
+        correct_gain_ids: list[str] = []
+        correct_loss_ids: list[str] = []
+        asset_correct_gain_ids: list[str] = []
+        asset_correct_loss_ids: list[str] = []
+        untouched_correct_gain_ids: list[str] = []
+        untouched_correct_loss_ids: list[str] = []
         touched_ids: list[str] = []
         for tid in sorted(ticket_map):
             base_score = score_row(base1_by_id[tid], ticket_map[tid], label_map[tid])
@@ -238,6 +260,16 @@ def main(argv: list[str] | None = None) -> int:
             elif base_score["joint_ok"] and not trial_score["joint_ok"]:
                 loss_ids.append(tid)
                 (asset_loss_ids if touched else untouched_loss_ids).append(tid)
+            correct_by_base = _correct_outcome(base_score)
+            correct_by_trial = _correct_outcome(trial_score)
+            if correct_by_trial and not correct_by_base:
+                correct_gain_ids.append(tid)
+                (asset_correct_gain_ids if touched
+                 else untouched_correct_gain_ids).append(tid)
+            elif correct_by_base and not correct_by_trial:
+                correct_loss_ids.append(tid)
+                (asset_correct_loss_ids if touched
+                 else untouched_correct_loss_ids).append(tid)
             if not touched and (
                     _outcome_signature(base1_by_id[tid])
                     != _outcome_signature(trial1_by_id[tid])):
@@ -247,6 +279,16 @@ def main(argv: list[str] | None = None) -> int:
             or (
                 trial_metrics["joint_correct_resolved"] == base_metrics["joint_correct_resolved"]
                 and trial_metrics["balanced_sufficiency"] > base_metrics["balanced_sufficiency"]
+            )
+        )
+        correct_positive = bool(
+            len(correct_gain_ids) > len(correct_loss_ids)
+            or (
+                len(correct_gain_ids) == len(correct_loss_ids)
+                and trial_metrics["balanced_sufficiency"]
+                > base_metrics["balanced_sufficiency"]
+                and trial_metrics["over_resolution"]
+                <= base_metrics["over_resolution"]
             )
         )
         safety_ok = bool(
@@ -268,13 +310,13 @@ def main(argv: list[str] | None = None) -> int:
                 asset_trial_rows, ticket_map, label_map)
             asset_delta = _delta_metrics(asset_trial_metrics, asset_base_metrics)
             asset_positive = bool(
-                asset_trial_metrics["joint_correct_resolved"]
-                > asset_base_metrics["joint_correct_resolved"]
+                len(asset_correct_gain_ids) > len(asset_correct_loss_ids)
                 or (
-                    asset_trial_metrics["joint_correct_resolved"]
-                    == asset_base_metrics["joint_correct_resolved"]
+                    len(asset_correct_gain_ids) == len(asset_correct_loss_ids)
                     and asset_trial_metrics["balanced_sufficiency"]
                     > asset_base_metrics["balanced_sufficiency"]
+                    and asset_trial_metrics["over_resolution"]
+                    <= asset_base_metrics["over_resolution"]
                 )
             )
             asset_pooled_base.extend(asset_base_rows)
@@ -310,6 +352,18 @@ def main(argv: list[str] | None = None) -> int:
             "asset_joint_loss_ticket_count": len(asset_loss_ids),
             "asset_gain_ticket_ids": asset_gain_ids,
             "asset_loss_ticket_ids": asset_loss_ids,
+            "correct_gain_ticket_count": len(correct_gain_ids),
+            "correct_loss_ticket_count": len(correct_loss_ids),
+            "correct_gain_ticket_ids": correct_gain_ids,
+            "correct_loss_ticket_ids": correct_loss_ids,
+            "asset_correct_gain_ticket_count": len(asset_correct_gain_ids),
+            "asset_correct_loss_ticket_count": len(asset_correct_loss_ids),
+            "asset_correct_gain_ticket_ids": asset_correct_gain_ids,
+            "asset_correct_loss_ticket_ids": asset_correct_loss_ids,
+            "untouched_correct_gain_ticket_count": len(untouched_correct_gain_ids),
+            "untouched_correct_loss_ticket_count": len(untouched_correct_loss_ids),
+            "untouched_correct_gain_ticket_ids": untouched_correct_gain_ids,
+            "untouched_correct_loss_ticket_ids": untouched_correct_loss_ids,
             "untouched_joint_gain_ticket_count": len(untouched_gain_ids),
             "untouched_joint_loss_ticket_count": len(untouched_loss_ids),
             "untouched_gain_ticket_ids": untouched_gain_ids,
@@ -320,6 +374,7 @@ def main(argv: list[str] | None = None) -> int:
             "asset_trial_metrics": asset_trial_metrics,
             "asset_delta": asset_delta,
             "positive": positive,
+            "correct_positive": correct_positive,
             "asset_positive": asset_positive,
             "safety_ok": safety_ok,
             "seeds_identical": seeds_identical,
@@ -343,6 +398,9 @@ def main(argv: list[str] | None = None) -> int:
         if asset_pooled_base_metrics and asset_pooled_trial_metrics else None
     )
     positive_repos = [item["heldout_repo"] for item in fold_results if item["positive"]]
+    correct_positive_repos = [
+        item["heldout_repo"] for item in fold_results if item["correct_positive"]
+    ]
     asset_positive_repos = [
         item["heldout_repo"] for item in fold_results if item["asset_positive"]
     ]
@@ -358,6 +416,18 @@ def main(argv: list[str] | None = None) -> int:
         item["untouched_joint_loss_ticket_count"] for item in fold_results)
     total_untouched_changes = sum(
         item["untouched_outcome_change_count"] for item in fold_results)
+    total_correct_gains = sum(
+        item["correct_gain_ticket_count"] for item in fold_results)
+    total_correct_losses = sum(
+        item["correct_loss_ticket_count"] for item in fold_results)
+    total_asset_correct_gains = sum(
+        item["asset_correct_gain_ticket_count"] for item in fold_results)
+    total_asset_correct_losses = sum(
+        item["asset_correct_loss_ticket_count"] for item in fold_results)
+    total_untouched_correct_gains = sum(
+        item["untouched_correct_gain_ticket_count"] for item in fold_results)
+    total_untouched_correct_losses = sum(
+        item["untouched_correct_loss_ticket_count"] for item in fold_results)
     total_retrieved = sum(item["triggered_tickets"] for item in fold_results)
     total_injected = sum(item["injected_tickets"] for item in fold_results)
     total_route_executions = sum(item["route_executions"] for item in fold_results)
@@ -373,8 +443,8 @@ def main(argv: list[str] | None = None) -> int:
             item["session_control_used"] for item in fold_results),
         "positive_repo_directions": (
             len(asset_positive_repos) >= args.min_positive_repos),
-        "multi_ticket_gain": total_asset_gains >= args.min_joint_gain,
-        "no_joint_loss": total_asset_losses == 0,
+        "multi_ticket_gain": total_asset_correct_gains >= args.min_joint_gain,
+        "no_joint_loss": total_asset_correct_losses == 0,
         "final_beats_baseline_bs": (
             asset_pooled_base_metrics is not None
             and asset_pooled_trial_metrics is not None
@@ -404,12 +474,13 @@ def main(argv: list[str] | None = None) -> int:
         ),
     }
     report = {
-        "version": "w5-rsi-loro-eval-v2",
+        "version": "w5-rsi-loro-eval-v3",
         "folds": fold_results,
         "missing_folds": missing_folds,
         "session_control_used_folds": sum(
             1 for item in fold_results if item["session_control_used"]),
         "positive_repos": positive_repos,
+        "correct_positive_repos": correct_positive_repos,
         "asset_positive_repos": asset_positive_repos,
         "retrieved_ticket_count": total_retrieved,
         "injected_ticket_count": total_injected,
@@ -422,6 +493,12 @@ def main(argv: list[str] | None = None) -> int:
         "joint_loss_ticket_count": total_losses,
         "asset_joint_gain_ticket_count": total_asset_gains,
         "asset_joint_loss_ticket_count": total_asset_losses,
+        "correct_gain_ticket_count": total_correct_gains,
+        "correct_loss_ticket_count": total_correct_losses,
+        "asset_correct_gain_ticket_count": total_asset_correct_gains,
+        "asset_correct_loss_ticket_count": total_asset_correct_losses,
+        "untouched_correct_gain_ticket_count": total_untouched_correct_gains,
+        "untouched_correct_loss_ticket_count": total_untouched_correct_losses,
         "untouched_joint_gain_ticket_count": total_untouched_gains,
         "untouched_joint_loss_ticket_count": total_untouched_losses,
         "untouched_outcome_change_count": total_untouched_changes,
@@ -455,9 +532,11 @@ def main(argv: list[str] | None = None) -> int:
             f"> Passed all criteria: **{report['passed_all_criteria']}**",
             f"> Same-session A0 controls: "
             f"{report['session_control_used_folds']}/{len(fold_results)}",
-            f"> Asset-attributable joint gains/losses: {total_asset_gains}/{total_asset_losses}; "
+            f"> Asset-attributable correct gains/losses: "
+            f"{total_asset_correct_gains}/{total_asset_correct_losses}; "
             f"asset-positive repos: {len(asset_positive_repos)}",
-            f"> Raw pooled joint gains/losses: {total_gains}/{total_losses}; "
+            f"> Legacy pooled joint-metric gains/losses (diagnostic): "
+            f"{total_asset_gains}/{total_asset_losses}; "
             f"raw-positive repos: {len(positive_repos)}",
             f"> Untouched outcome changes: {total_untouched_changes}",
             f"> Retrieved/injected/route executions: {total_retrieved}/{total_injected}/"
@@ -466,7 +545,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{total_under_retrieved}/{total_under_injected}/{total_under_route_executions} "
             f"of {total_base_under}",
             "",
-            "| fold / heldout repo | tickets | touched | retrieved | injected | route exec | base BS | trial BS | base joint | trial joint | asset gains/losses | raw gains/losses | untouched drift | asset positive |",
+            "| fold / heldout repo | tickets | touched | retrieved | injected | route exec | base BS | trial BS | base joint | trial joint | asset correct g/l | asset legacy joint g/l | untouched drift | asset positive |",
             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
         ]
         for item in fold_results:
@@ -477,13 +556,17 @@ def main(argv: list[str] | None = None) -> int:
                 f"{item['injected_tickets']} | {item['route_executions']} | "
                 f"{b['balanced_sufficiency']} | {t['balanced_sufficiency']} | "
                 f"{b['joint_correct_resolved']} | {t['joint_correct_resolved']} | "
+                f"{item['asset_correct_gain_ticket_count']}/{item['asset_correct_loss_ticket_count']} | "
                 f"{item['asset_joint_gain_ticket_count']}/{item['asset_joint_loss_ticket_count']} | "
-                f"{item['joint_gain_ticket_count']}/{item['joint_loss_ticket_count']} | "
                 f"{item['untouched_outcome_change_count']} | {item['asset_positive']} |")
         lines += [
             "", "## Asset attribution", "",
             f"- Asset-triggered tickets: {sum(item['asset_triggered_tickets'] for item in fold_results)}",
+            f"- Asset-attributable correct gains/losses: "
+            f"{total_asset_correct_gains}/{total_asset_correct_losses}",
             f"- Asset-attributable joint gains/losses: {total_asset_gains}/{total_asset_losses}",
+            f"- Non-asset correct gains/losses: "
+            f"{total_untouched_correct_gains}/{total_untouched_correct_losses}",
             f"- Non-asset joint gains/losses: {total_untouched_gains}/{total_untouched_losses}",
             f"- Untouched outcome changes: {total_untouched_changes}",
             f"- Asset-positive repos: {', '.join(asset_positive_repos) or 'none'}",
@@ -509,6 +592,7 @@ def main(argv: list[str] | None = None) -> int:
         "passed_all_criteria": report["passed_all_criteria"],
         "failed_gates": report["failed_gates"],
         "positive_repos": positive_repos,
+        "correct_positive_repos": correct_positive_repos,
         "asset_positive_repos": asset_positive_repos,
         "retrieved_ticket_count": total_retrieved,
         "injected_ticket_count": total_injected,
@@ -521,6 +605,12 @@ def main(argv: list[str] | None = None) -> int:
         "joint_loss_ticket_count": total_losses,
         "asset_joint_gain_ticket_count": total_asset_gains,
         "asset_joint_loss_ticket_count": total_asset_losses,
+        "correct_gain_ticket_count": total_correct_gains,
+        "correct_loss_ticket_count": total_correct_losses,
+        "asset_correct_gain_ticket_count": total_asset_correct_gains,
+        "asset_correct_loss_ticket_count": total_asset_correct_losses,
+        "untouched_correct_gain_ticket_count": total_untouched_correct_gains,
+        "untouched_correct_loss_ticket_count": total_untouched_correct_losses,
         "untouched_outcome_change_count": total_untouched_changes,
         "pooled_base_metrics": pooled_base_metrics,
         "pooled_trial_metrics": pooled_trial_metrics,

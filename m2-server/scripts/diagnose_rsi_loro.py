@@ -44,6 +44,16 @@ def _outcome_signature(row: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _correct_outcome(score: dict[str, Any]) -> bool:
+    return bool(
+        score.get("success")
+        and (
+            not score.get("resolved")
+            or (score.get("crypto_ok") and score.get("usage_ok"))
+        )
+    )
+
+
 def _target_family(label: dict[str, Any]) -> tuple[str, str] | None:
     primitive = str(label.get("primitive") or "").strip()
     usage = str(label.get("usage_context") or "").strip()
@@ -193,7 +203,9 @@ def main(argv: list[str] | None = None) -> int:
         under_family_injected = 0
         under_route_tickets = 0
         asset_gain = asset_loss = 0
+        asset_correct_gain = asset_correct_loss = 0
         untouched_gain = untouched_loss = 0
+        untouched_correct_gain = untouched_correct_loss = 0
         untouched_changes = 0
         per_ticket_rows: list[dict[str, Any]] = []
 
@@ -212,6 +224,8 @@ def main(argv: list[str] | None = None) -> int:
             trial_score = score_row(t1[tid], ticket, label)
             raw_gain = trial_score["joint_ok"] and not base_score["joint_ok"]
             raw_loss = base_score["joint_ok"] and not trial_score["joint_ok"]
+            correct_base = _correct_outcome(base_score)
+            correct_trial = _correct_outcome(trial_score)
             if raw_gain:
                 if touched:
                     asset_gain += 1
@@ -222,6 +236,16 @@ def main(argv: list[str] | None = None) -> int:
                     asset_loss += 1
                 else:
                     untouched_loss += 1
+            if correct_trial and not correct_base:
+                if touched:
+                    asset_correct_gain += 1
+                else:
+                    untouched_correct_gain += 1
+            elif correct_base and not correct_trial:
+                if touched:
+                    asset_correct_loss += 1
+                else:
+                    untouched_correct_loss += 1
             if not touched and _outcome_signature(base1[tid]) != _outcome_signature(t1[tid]):
                 untouched_changes += 1
 
@@ -252,6 +276,8 @@ def main(argv: list[str] | None = None) -> int:
                     "route": int(bool(touch1["route_executions"])),
                     "asset_gain": int(raw_gain and touched),
                     "asset_loss": int(raw_loss and touched),
+                    "asset_correct_gain": int(correct_trial and not correct_base and touched),
+                    "asset_correct_loss": int(correct_base and not correct_trial and touched),
                 })
             per_ticket_rows.append({
                 "ticket_id": tid,
@@ -263,6 +289,8 @@ def main(argv: list[str] | None = None) -> int:
                 "route_executions": touch1["route_executions"],
                 "asset_gain": int(raw_gain and touched),
                 "asset_loss": int(raw_loss and touched),
+                "asset_correct_gain": int(correct_trial and not correct_base and touched),
+                "asset_correct_loss": int(correct_base and not correct_trial and touched),
             })
 
         base_metrics = aggregate_metrics(
@@ -291,8 +319,12 @@ def main(argv: list[str] | None = None) -> int:
             "under_route_execution_tickets": under_route_tickets,
             "asset_joint_gain_tickets": asset_gain,
             "asset_joint_loss_tickets": asset_loss,
+            "asset_correct_gain_tickets": asset_correct_gain,
+            "asset_correct_loss_tickets": asset_correct_loss,
             "untouched_joint_gain_tickets": untouched_gain,
             "untouched_joint_loss_tickets": untouched_loss,
+            "untouched_correct_gain_tickets": untouched_correct_gain,
+            "untouched_correct_loss_tickets": untouched_correct_loss,
             "untouched_outcome_changes": untouched_changes,
             "base_metrics": base_metrics,
             "trial_metrics": trial_metrics,
@@ -321,8 +353,12 @@ def main(argv: list[str] | None = None) -> int:
             item["under_route_execution_tickets"] for item in fold_results),
         "asset_joint_gain_tickets": sum(item["asset_joint_gain_tickets"] for item in fold_results),
         "asset_joint_loss_tickets": sum(item["asset_joint_loss_tickets"] for item in fold_results),
+        "asset_correct_gain_tickets": sum(item["asset_correct_gain_tickets"] for item in fold_results),
+        "asset_correct_loss_tickets": sum(item["asset_correct_loss_tickets"] for item in fold_results),
         "untouched_joint_gain_tickets": sum(item["untouched_joint_gain_tickets"] for item in fold_results),
         "untouched_joint_loss_tickets": sum(item["untouched_joint_loss_tickets"] for item in fold_results),
+        "untouched_correct_gain_tickets": sum(item["untouched_correct_gain_tickets"] for item in fold_results),
+        "untouched_correct_loss_tickets": sum(item["untouched_correct_loss_tickets"] for item in fold_results),
         "untouched_outcome_changes": sum(item["untouched_outcome_changes"] for item in fold_results),
     }
     totals.update({
@@ -348,6 +384,8 @@ def main(argv: list[str] | None = None) -> int:
             "route_tickets": sum(1 for row in under_rows if row["route"]),
             "asset_gain_tickets": sum(row["asset_gain"] for row in rows),
             "asset_loss_tickets": sum(row["asset_loss"] for row in rows),
+            "asset_correct_gain_tickets": sum(row["asset_correct_gain"] for row in rows),
+            "asset_correct_loss_tickets": sum(row["asset_correct_loss"] for row in rows),
         })
     family_summary.sort(key=lambda row: (-row["under_tickets"], row["primitive"], row["usage_context"]))
 
@@ -387,9 +425,11 @@ def main(argv: list[str] | None = None) -> int:
         f"> Asset-attributable joint gain/loss: {totals['asset_joint_gain_tickets']}/"
         f"{totals['asset_joint_loss_tickets']}; untouched outcome drift: "
         f"{totals['untouched_outcome_changes']}",
+        f"> Asset-attributable correct gain/loss: {totals['asset_correct_gain_tickets']}/"
+        f"{totals['asset_correct_loss_tickets']}",
         "",
-        "| fold | control | triggered | route tickets | under | family avail/retr/inj | under route | asset g/l | untouched drift | repeats |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| fold | control | triggered | route tickets | under | family avail/retr/inj | under route | correct g/l | joint g/l | untouched drift | repeats |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for item in fold_results:
         lines.append(
@@ -398,18 +438,20 @@ def main(argv: list[str] | None = None) -> int:
             f"{item['base_under_tickets']} | {item['under_family_available']}/"
             f"{item['under_family_retrieved']}/{item['under_family_injected']} | "
             f"{item['under_route_execution_tickets']} | "
+            f"{item['asset_correct_gain_tickets']}/{item['asset_correct_loss_tickets']} | "
             f"{item['asset_joint_gain_tickets']}/{item['asset_joint_loss_tickets']} | "
             f"{item['untouched_outcome_changes']} | "
             f"{item['control_repeats_identical']}/{item['trial_repeats_identical']} |"
         )
     lines += ["", "## Target families", "",
-              "| family | under tickets | repos | available | retrieved | injected | route | asset g/l |",
-              "|---|---:|---:|---:|---:|---:|---:|---:|"]
+              "| family | under tickets | repos | available | retrieved | injected | route | correct g/l | joint g/l |",
+              "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for item in family_summary:
         lines.append(
             f"| {item['primitive']}|{item['usage_context']} | {item['under_tickets']} | "
             f"{len(item['repos'])} | {item['available']} | {item['retrieved']} | "
             f"{item['injected']} | {item['route_tickets']} | "
+            f"{item['asset_correct_gain_tickets']}/{item['asset_correct_loss_tickets']} | "
             f"{item['asset_gain_tickets']}/{item['asset_loss_tickets']} |"
         )
     if missing:

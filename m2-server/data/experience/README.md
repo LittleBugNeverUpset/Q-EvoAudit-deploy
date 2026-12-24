@@ -856,9 +856,15 @@ THROUGH_BATCH=none RUN_BASELINE_CONTROL=1 COVERAGE_AWARE=1 MAX_ASSETS=12 \
 REPS=2 SEEDS=11,22 bash scripts/run_rsi_loro_all.sh
 ```
 
-If LORO v2 still has no asset-attributable gain, move to one B2 external-teacher
-distillation trial on privacy-scanned de-identified failure cards or targeted
-expansion for the six recurring cross-repo error families.
+LORO v2 completed in `results/m4_w5_rsi_loro_seen_expansion_v2_27b/` and is a
+**negative result**: 19/19 same-session controls, untouched drift 0, 172
+retrieved / 162 injected / 51 route executions, under-resolution retrieval 9/53
+and target-family retrieval 2/53. Label-aware `correct_gain/correct_loss = 0/4`;
+pooled BS .8104→.8027, over 20→23, crypto .8365→.8210. Do not rerun only with
+more alpha/assets on these folds; first fix target-family candidate coverage and
+trigger/gap alignment, then add true stochasticity for statistical testing,
+then use the failure-family matrix to choose B2 teacher distillation or targeted
+expansion.
 
 ## B2 external-teacher interface and LORO diagnostics
 
@@ -900,4 +906,5 @@ python scripts/diagnose_rsi_loro.py \
 
 It reports per-fold same-session control completeness, asset-triggered counts,
 target-family availability/recall, route execution rates, asset-attributable
-joint gain/loss, and untouched outcome drift.
+label-aware correct gain/loss (plus legacy joint diagnostics), and untouched
+outcome drift.

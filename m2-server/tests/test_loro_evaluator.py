@@ -150,7 +150,10 @@ def test_loro_evaluator_separates_asset_gains_from_untouched_noise(tmp_path):
     report = json.loads(out_json.read_text(encoding="utf-8"))
     assert report["asset_joint_gain_ticket_count"] == 1
     assert report["asset_joint_loss_ticket_count"] == 0
+    assert report["asset_correct_gain_ticket_count"] == 1
+    assert report["asset_correct_loss_ticket_count"] == 0
     assert report["untouched_joint_loss_ticket_count"] == 1
+    assert report["untouched_correct_loss_ticket_count"] == 1
     assert report["untouched_outcome_change_count"] == 1
     assert report["asset_positive_repos"] == ["repo_a"]
     assert report["session_control_used_folds"] == 1

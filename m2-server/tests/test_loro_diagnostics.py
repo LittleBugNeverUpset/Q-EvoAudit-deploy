@@ -138,6 +138,8 @@ def test_loro_diagnostics_reports_paired_control_target_family_and_route(tmp_pat
     assert summary["target_family_recall_rate"] == 1.0
     assert summary["asset_joint_gain_tickets"] == 1
     assert summary["asset_joint_loss_tickets"] == 0
+    assert summary["asset_correct_gain_tickets"] == 1
+    assert summary["asset_correct_loss_tickets"] == 0
     assert summary["untouched_outcome_changes"] == 0
     assert report["folds"][0]["control_repeats_identical"] is True
     assert report["folds"][0]["trial_repeats_identical"] is True
