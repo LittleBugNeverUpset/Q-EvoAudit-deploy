@@ -825,19 +825,16 @@ The unified 386-ticket batch completed in
 joint 131, under 54, over 21, usage 1.0000, L4 FP 0; both seeds are identical.
 The 19 repo-level folds are in `data/rsi_batches/loro_seen_expansion_v1/`.
 
-For the next 19-repo LORO run, use the two-stage expansion config:
+The 19-repo 27B LORO v1 completed in
+`results/m4_w5_rsi_loro_seen_expansion_v1_27b/` and is a **negative result**:
+97 candidates, 76 retrieved/injected, 9 route executions, under-resolution
+retrieval 3/54 and route 0. Asset-attributable joint gain/loss is 0/0. The raw
+pooled joint 131→132 / BS .8053→.8104 came from untouched-ticket run-to-run
+drift (3 raw gains, 2 raw losses, 23 untouched outcomes changed).
 
-```bash
-CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage_expansion_v1.json \
-MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-FOLDS_DIR=data/rsi_batches/loro_seen_expansion_v1 \
-OUT_ROOT=data/experience/loro_seen_expansion_v1 \
-RUN_BASE=m4_w5_rsi_loro_seen_expansion_v1_27b \
-THROUGH_BATCH=none \
-MAX_ASSETS=6 REPS=2 SEEDS=11,22 \
-bash scripts/run_rsi_loro_all.sh
-```
-
-`THROUGH_BATCH=none` is required because the new fold cards use the three
-seen-expansion sources rather than the old `batch3` manifest. Do not overwrite
-historical `a0_seen_expansion*` or legacy `loro`/`loro_v2` artifacts.
+`scripts/evaluate_rsi_loro.py` is now v2 and separates asset-attributable metrics
+from untouched drift; do not report raw pooled deltas as RSI gains. Do not rerun
+only `MAX_ASSETS`/alpha on the same 19 folds. The next options are a same-session
+paired baseline protocol followed by one B2 external-teacher distillation trial
+on privacy-scanned de-identified failure cards, or targeted expansion for the
+six recurring cross-repo error families.
