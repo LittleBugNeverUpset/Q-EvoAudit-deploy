@@ -96,6 +96,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--folds-dir", default="data/rsi_batches/loro")
     ap.add_argument("--candidates-root", default="data/experience/loro")
     ap.add_argument("--results-root", default="../results/m4_w5_rsi_loro_27b")
+    ap.add_argument("--session-control-subdir", default="a0_control",
+                    help="fold-relative directory containing same-session A0 reps")
     ap.add_argument("--tickets", default="data/tickets_w4_dev.jsonl")
     ap.add_argument("--labels", required=True)
     ap.add_argument("--min-positive-repos", type=int, default=2)
@@ -146,8 +148,23 @@ def main(argv: list[str] | None = None) -> int:
         base2_path = _resolve_path(
             (files.get("baseline_A0_rep2") or {}).get("path")
             or (manifest_path.parent / "baseline_A0_rep2.jsonl"), manifest_path)
-        base1 = read_jsonl(base1_path)
-        base2 = read_jsonl(base2_path)
+        control_dir = results_root / fold_id / args.session_control_subdir
+        control1_path = control_dir / "rep1" / "results.jsonl"
+        control2_path = control_dir / "rep2" / "results.jsonl"
+        if control1_path.is_file() != control2_path.is_file():
+            raise SystemExit(
+                f"incomplete same-session A0 control in {fold_id}: "
+                f"rep1={control1_path.is_file()} rep2={control2_path.is_file()}")
+        session_control_used = bool(
+            control1_path.is_file() and control2_path.is_file())
+        if session_control_used:
+            base1 = read_jsonl(control1_path)
+            base2 = read_jsonl(control2_path)
+            baseline_source = "same_session_control"
+        else:
+            base1 = read_jsonl(base1_path)
+            base2 = read_jsonl(base2_path)
+            baseline_source = "fold_frozen_a0"
         trial1 = _seed_rows(results_root, fold_id, 1)
         trial2 = _seed_rows(results_root, fold_id, 2)
         trial_available = bool(trial1 and trial2)
@@ -270,6 +287,8 @@ def main(argv: list[str] | None = None) -> int:
             "heldout_repo": heldout_repo,
             "tickets": len(eval_tickets),
             "trial_available": trial_available,
+            "session_control_used": session_control_used,
+            "baseline_source": baseline_source,
             "candidate_assets": len(candidates),
             "triggered_tickets": triggered,
             "injected_tickets": injected,
@@ -350,6 +369,8 @@ def main(argv: list[str] | None = None) -> int:
     privacy = privacy_scan_assets(all_candidate_assets)
     gates = {
         "completed_all_folds": not missing_folds,
+        "paired_session_control": all(
+            item["session_control_used"] for item in fold_results),
         "positive_repo_directions": (
             len(asset_positive_repos) >= args.min_positive_repos),
         "multi_ticket_gain": total_asset_gains >= args.min_joint_gain,
@@ -386,6 +407,8 @@ def main(argv: list[str] | None = None) -> int:
         "version": "w5-rsi-loro-eval-v2",
         "folds": fold_results,
         "missing_folds": missing_folds,
+        "session_control_used_folds": sum(
+            1 for item in fold_results if item["session_control_used"]),
         "positive_repos": positive_repos,
         "asset_positive_repos": asset_positive_repos,
         "retrieved_ticket_count": total_retrieved,
@@ -416,6 +439,7 @@ def main(argv: list[str] | None = None) -> int:
             "folds_dir": str(folds_dir),
             "candidates_root": str(candidates_root),
             "results_root": str(results_root),
+            "session_control_subdir": args.session_control_subdir,
             "tickets": {"path": str(args.tickets), "sha256": sha256_file(args.tickets)},
             "labels": {"path": str(args.labels), "sha256": sha256_file(args.labels)},
         },
@@ -429,6 +453,8 @@ def main(argv: list[str] | None = None) -> int:
             "# Seen-repo leave-one-repo-out (LORO) transfer",
             "",
             f"> Passed all criteria: **{report['passed_all_criteria']}**",
+            f"> Same-session A0 controls: "
+            f"{report['session_control_used_folds']}/{len(fold_results)}",
             f"> Asset-attributable joint gains/losses: {total_asset_gains}/{total_asset_losses}; "
             f"asset-positive repos: {len(asset_positive_repos)}",
             f"> Raw pooled joint gains/losses: {total_gains}/{total_losses}; "

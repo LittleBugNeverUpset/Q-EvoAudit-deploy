@@ -24,6 +24,7 @@ from m2agent.experience_evolution import (  # noqa: E402
     _dedupe_assets,
     _find_json_object,
     build_proposer_messages,
+    coverage_ordered_failure_groups,
     failure_card_groups,
     load_memory,
     make_memory_entry,
@@ -32,7 +33,9 @@ from m2agent.experience_evolution import (  # noqa: E402
     propose_from_model_payload,
     read_jsonl,
     select_scan_batches,
+    select_coverage_assets,
     sha256_file,
+    target_family_coverage,
     write_jsonl,
 )
 from m2agent.models import ModelError, OllamaModel  # noqa: E402
@@ -75,6 +78,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="override automatic prompt char budget (0 = auto)")
     ap.add_argument("--max-assets", type=int, default=8)
     ap.add_argument("--min-support", type=int, default=2)
+    ap.add_argument("--coverage-aware", action=argparse.BooleanOptionalAction,
+                    default=False,
+                    help="allocate proposals across distinct target families")
     ap.add_argument("--round", type=int, default=0)
     ap.add_argument("--generation", type=int, default=0)
     ap.add_argument("--proposer-role", default=None)
@@ -108,6 +114,8 @@ def main(argv: list[str] | None = None) -> int:
         "max_tokens": args.max_tokens,
         "compact_cards": args.compact_cards,
         "failure_clusters": len(failure_card_groups(cards)),
+        "coverage_aware": bool(args.coverage_aware),
+        "target_families": len(target_family_coverage(cards, limit=1000)),
         "chunks": 0,
         "prompt_chars": [],
         "max_prompt_chars": 0,
@@ -115,7 +123,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "deterministic":
         proposed = propose_deterministic(
             cards, max_assets=args.max_assets, min_support=args.min_support,
-            round_number=args.round, generation=args.generation)
+            round_number=args.round, generation=args.generation,
+            coverage_aware=args.coverage_aware)
     else:
         think = None if args.think == "auto" else (args.think == "true")
         model = OllamaModel(
@@ -131,7 +140,8 @@ def main(argv: list[str] | None = None) -> int:
         # Keep repeated cards in the same cluster together, but split clusters
         # across calls if a future batch no longer fits the local context.
         chunks: list[list[dict]] = []
-        group_items = failure_card_groups(cards)
+        group_items = (coverage_ordered_failure_groups(cards)
+                       if args.coverage_aware else failure_card_groups(cards))
         if not args.compact_cards:
             chunks = [cards]
         else:
@@ -143,7 +153,8 @@ def main(argv: list[str] | None = None) -> int:
                 candidate_messages = build_proposer_messages(
                     candidate, existing_assets=existing, memory=memory,
                     max_assets=args.max_assets, compact=True,
-                    max_clusters=args.max_clusters)
+                    max_clusters=args.max_clusters,
+                    coverage_aware=args.coverage_aware)
                 candidate_chars = len(json.dumps(candidate_messages, ensure_ascii=False))
                 if current and (
                         candidate_chars > max_prompt_chars
@@ -171,13 +182,15 @@ def main(argv: list[str] | None = None) -> int:
             messages = build_proposer_messages(
                 chunk_cards, existing_assets=existing, memory=memory,
                 max_assets=chunk_max_assets, compact=args.compact_cards,
-                max_clusters=args.max_clusters)
+                max_clusters=args.max_clusters,
+                coverage_aware=args.coverage_aware)
             prompt_chars = len(json.dumps(messages, ensure_ascii=False))
             if prompt_chars > max_prompt_chars:
                 messages = build_proposer_messages(
                     chunk_cards, existing_assets=[], memory=[],
                     max_assets=chunk_max_assets, compact=True,
-                    max_clusters=args.max_clusters, max_examples=0)
+                    max_clusters=args.max_clusters, max_examples=0,
+                    coverage_aware=args.coverage_aware)
                 prompt_chars = len(json.dumps(messages, ensure_ascii=False))
             if prompt_chars > max_prompt_chars:
                 label = (str(chunk_index) if sub_index is None
@@ -263,11 +276,15 @@ def main(argv: list[str] | None = None) -> int:
                     f"fallback; raw saved to {raw_path}; meta={meta}; "
                     f"preview={sub_raw[:300]!r}")
 
-        accepted_all.sort(key=lambda asset: (
-            -int((asset.get("provenance") or {}).get("support") or 0),
-            str(asset.get("asset_id") or ""),
-        ))
-        proposed = _dedupe_assets(accepted_all)[:args.max_assets]
+        if args.coverage_aware:
+            proposed = select_coverage_assets(
+                accepted_all, cards, max_assets=args.max_assets)
+        else:
+            accepted_all.sort(key=lambda asset: (
+                -int((asset.get("provenance") or {}).get("support") or 0),
+                str(asset.get("asset_id") or ""),
+            ))
+            proposed = _dedupe_assets(accepted_all)[:args.max_assets]
         context_audit["chunks"] = len(chunks)
         context_audit["parse_failures"] = parse_failures
 
@@ -301,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     summary = {
         "version": "w5-rsi-proposer-v1",
         "mode": args.mode,
+        "coverage_aware": bool(args.coverage_aware),
         "proposer_role": role,
         "through_batch": args.through_batch,
         "inputs": {

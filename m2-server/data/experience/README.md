@@ -833,8 +833,29 @@ pooled joint 131→132 / BS .8053→.8104 came from untouched-ticket run-to-run
 drift (3 raw gains, 2 raw losses, 23 untouched outcomes changed).
 
 `scripts/evaluate_rsi_loro.py` is now v2 and separates asset-attributable metrics
-from untouched drift; do not report raw pooled deltas as RSI gains. Do not rerun
-only `MAX_ASSETS`/alpha on the same 19 folds. The next options are a same-session
-paired baseline protocol followed by one B2 external-teacher distillation trial
-on privacy-scanned de-identified failure cards, or targeted expansion for the
-six recurring cross-repo error families.
+from untouched drift; do not report raw pooled deltas as RSI gains. LORO v2
+protocol fixes are now implemented:
+
+- `run_rsi_loro_all.sh` runs an adjacent no-asset A0 control per fold under
+  `$RUN_BASE/$fold_id/a0_control/` (default `RUN_BASELINE_CONTROL=1`);
+- the evaluator auto-prefers that control and requires `paired_session_control`;
+- `propose_experience_assets.py --coverage-aware` rotates failure clusters by
+  target family, exposes `target_family_coverage` in the prompt, and selects a
+  diverse portfolio; the LORO runner defaults to `COVERAGE_AWARE=1` and
+  `MAX_ASSETS=12`.
+
+Run LORO v2 without overwriting v1:
+
+```bash
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage_expansion_v1.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+FOLDS_DIR=data/rsi_batches/loro_seen_expansion_v1 \
+OUT_ROOT=data/experience/loro_seen_expansion_v2 \
+RUN_BASE=m4_w5_rsi_loro_seen_expansion_v2_27b \
+THROUGH_BATCH=none RUN_BASELINE_CONTROL=1 COVERAGE_AWARE=1 MAX_ASSETS=12 \
+REPS=2 SEEDS=11,22 bash scripts/run_rsi_loro_all.sh
+```
+
+If LORO v2 still has no asset-attributable gain, move to one B2 external-teacher
+distillation trial on privacy-scanned de-identified failure cards or targeted
+expansion for the six recurring cross-repo error families.

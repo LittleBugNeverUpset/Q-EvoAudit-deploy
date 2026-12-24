@@ -11,11 +11,14 @@ from m2agent.experience_evolution import (
     build_proposer_messages,
     compact_failure_card_clusters,
     compile_trials,
+    coverage_ordered_failure_groups,
     evaluate_trial,
     privacy_scan_assets,
     propose_deterministic,
     propose_from_model_payload,
+    select_coverage_assets,
     select_seen_tickets,
+    target_family_coverage,
     write_jsonl,
 )
 
@@ -512,6 +515,119 @@ def test_proposer_messages_compact_repeated_failure_cards():
     assert compact_chars < 18000
 
 
+def _coverage_card(card_id: str, *, language: str, call_family: str,
+                   primitive: str, usage: str, under: bool,
+                   batch: str = "exp_pilot_01") -> dict:
+    return {
+        "card_id": card_id,
+        "batch": batch,
+        "structural": {
+            "language": language,
+            "call_family": call_family,
+            "primitive_hint": primitive.lower(),
+            "l4": False,
+            "api_tokens": [primitive.lower()],
+            "unresolved_slots": [],
+            "literal_param_keys": [],
+            "literal_params": {},
+        },
+        "target": {
+            "primitive": primitive,
+            "usage_context": usage,
+            "mode_or_curve": None,
+            "key_size": None,
+            "fact_status": "Complete",
+        },
+        "predicted": {},
+        "feedback": {
+            "failure_keys": ["under_resolution:usage"] if under else ["crypto_error:mode_or_curve"],
+            "failure_kinds": ["under_resolution"] if under else ["crypto_error"],
+            "resolution_status": "manual_review",
+            "tools_used": [],
+            "tool_calls": 0,
+            "rounds": 1,
+        },
+    }
+
+
+def test_coverage_ordering_keeps_rare_under_resolution_family_visible():
+    cards = [
+        _coverage_card(f"c-hmac-{index}", language="python",
+                       call_family="jwt.encode", primitive="HMAC",
+                       usage="Token_Signing", under=False)
+        for index in range(20)
+    ]
+    cards.extend([
+        _coverage_card("c-md5-a", language="java", call_family="md5",
+                       primitive="MD5", usage="Password_Hashing", under=True),
+        _coverage_card("c-md5-b", language="java", call_family="md5",
+                       primitive="MD5", usage="Password_Hashing", under=True,
+                       batch="exp_core_01"),
+    ])
+    ordered = coverage_ordered_failure_groups(cards)
+    first_members = ordered[0][1]
+    assert {card["target"]["primitive"] for card in first_members} == {"MD5"}
+    coverage = target_family_coverage(cards, limit=2)
+    assert coverage[0]["primitive"] == "MD5"
+    assert coverage[0]["under_resolution_support"] == 2
+
+
+def test_coverage_selection_keeps_distinct_under_families():
+    cards = [
+        _coverage_card(f"c-hmac-{index}", language="python",
+                       call_family="jwt.encode", primitive="HMAC",
+                       usage="Token_Signing", under=False)
+        for index in range(8)
+    ]
+    cards.extend([
+        _coverage_card("c-md5", language="python", call_family="hashlib.md5",
+                       primitive="MD5", usage="Password_Hashing", under=True),
+        _coverage_card("c-hkdf", language="java", call_family="kdf",
+                       primitive="HKDF", usage="Data_At_Rest_Encryption", under=True),
+    ])
+    high_a = make_asset(
+        asset_type="evidence_hint", title="Check HMAC algorithm evidence",
+        when={"call_family": "jwt.encode"},
+        action={"guidance": "Inspect explicit algorithm evidence."},
+        provenance={"source_card_ids": [f"c-hmac-{i}" for i in range(8)]},
+    )
+    high_b = make_asset(
+        asset_type="evidence_hint", title="Trace HMAC definitions",
+        when={"call_family": "jwt.encode"},
+        action={"guidance": "Trace the referenced definition before resolving."},
+        provenance={"source_card_ids": [f"c-hmac-{i}" for i in range(8)]},
+    )
+    md5 = make_asset(
+        asset_type="evidence_hint", title="Check password hash usage",
+        when={"call_family": "hashlib.md5"},
+        action={"guidance": "Inspect the password-storage consumer."},
+        provenance={"source_card_ids": ["c-md5"]},
+    )
+    hkdf = make_asset(
+        asset_type="evidence_hint", title="Inspect KDF consumer",
+        when={"call_family": "kdf"},
+        action={"guidance": "Inspect the encryption consumer of the derived key."},
+        provenance={"source_card_ids": ["c-hkdf"]},
+    )
+    selected = select_coverage_assets([high_a, high_b, md5, hkdf], cards, max_assets=2)
+    assert {asset["asset_id"] for asset in selected} == {
+        md5["asset_id"], hkdf["asset_id"]}
+
+
+def test_coverage_aware_proposer_messages_include_family_portfolio():
+    cards = [
+        _coverage_card("c-md5", language="java", call_family="md5",
+                       primitive="MD5", usage="Password_Hashing", under=True),
+        _coverage_card("c-hkdf", language="java", call_family="kdf",
+                       primitive="HKDF", usage="Data_At_Rest_Encryption", under=True),
+    ]
+    messages = build_proposer_messages(
+        cards, coverage_aware=True, max_assets=2)
+    user = json.loads(messages[1]["content"])
+    assert len(user["target_family_coverage"]) == 2
+    assert "Coverage portfolio mode is enabled" in messages[0]["content"]
+
+
 def test_proposer_messages_include_distinct_action_shapes():
     cards = _synthetic_failure_cards()
     messages = build_proposer_messages(cards, compact=True)
@@ -603,14 +719,17 @@ def test_proposer_cli_uses_compact_prompt_and_accepts_model_output(tmp_path, mon
         "--out", str(out), "--out-memory", str(out_memory),
         "--summary", str(summary), "--max-assets", "2",
         "--num-ctx", "8192", "--max-tokens", "2048",
+        "--coverage-aware",
     ])
     assert rc == 0
     user = json.loads(captured["messages"][1]["content"])
     assert user["failure_card_clusters"][0]["support"] == 18
+    assert "target_family_coverage" in user
     assert captured["kwargs"]["num_ctx"] == 8192
     assert captured["kwargs"]["max_tokens"] == 2048
     result = json.loads(summary.read_text(encoding="utf-8"))
     assert result["outputs"]["new_assets"] == 1
+    assert result["coverage_aware"] is True
     assert result["context"]["chunks"] == 1
     assert result["context"]["prompt_chars"][0] < result["context"]["max_prompt_chars"]
 

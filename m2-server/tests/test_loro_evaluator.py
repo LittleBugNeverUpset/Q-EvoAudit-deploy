@@ -124,6 +124,10 @@ def test_loro_evaluator_separates_asset_gains_from_untouched_noise(tmp_path):
                  [trial_a, trial_b, trial_c])
     _write_jsonl(results_root / fold_id / "rep2" / "results.jsonl",
                  [trial_a, trial_b, trial_c])
+    _write_jsonl(results_root / fold_id / "a0_control" / "rep1" / "results.jsonl",
+                 [base_a, base_b, base_c])
+    _write_jsonl(results_root / fold_id / "a0_control" / "rep2" / "results.jsonl",
+                 [base_a, base_b, base_c])
     tickets_path = tmp_path / "tickets.jsonl"
     labels_path = tmp_path / "labels.jsonl"
     _write_jsonl(tickets_path, tickets)
@@ -149,6 +153,9 @@ def test_loro_evaluator_separates_asset_gains_from_untouched_noise(tmp_path):
     assert report["untouched_joint_loss_ticket_count"] == 1
     assert report["untouched_outcome_change_count"] == 1
     assert report["asset_positive_repos"] == ["repo_a"]
+    assert report["session_control_used_folds"] == 1
+    assert report["folds"][0]["baseline_source"] == "same_session_control"
+    assert report["gates"]["paired_session_control"] is True
     assert report["gates"]["positive_repo_directions"] is True
     assert report["gates"]["multi_ticket_gain"] is True
     assert report["gates"]["no_joint_loss"] is True

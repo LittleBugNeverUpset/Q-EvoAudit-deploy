@@ -566,6 +566,210 @@ def failure_card_groups(
     )
 
 
+def _is_under_resolution_card(card: dict[str, Any]) -> bool:
+    feedback = card.get("feedback") or {}
+    kinds = {str(item) for item in (feedback.get("failure_kinds") or [])}
+    keys = {str(item) for item in (feedback.get("failure_keys") or [])}
+    return "under_resolution" in kinds or any(
+        key == "under_resolution" or key.startswith("under_resolution:")
+        for key in keys
+    )
+
+
+def _card_target_family(card: dict[str, Any]) -> tuple[str, str] | None:
+    target = card.get("target") or {}
+    primitive = str(target.get("primitive") or "").strip()
+    usage = str(target.get("usage_context") or "").strip()
+    if (not primitive or not usage or primitive.upper() == "UNKNOWN"
+            or usage.lower() == "unknown"):
+        return None
+    return primitive, usage
+
+
+def target_family_coverage(
+    cards: Iterable[dict[str, Any]], *, limit: int = 16,
+) -> list[dict[str, Any]]:
+    """Summarize target families for coverage-aware proposal selection."""
+    by_family: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for card in cards:
+        family = _card_target_family(card)
+        if family is not None:
+            by_family[family].append(card)
+    rows: list[dict[str, Any]] = []
+    for (primitive, usage), members in by_family.items():
+        languages = sorted({
+            str((card.get("structural") or {}).get("language") or "")
+            for card in members
+            if (card.get("structural") or {}).get("language")
+        })
+        call_families = sorted({
+            str((card.get("structural") or {}).get("call_family") or "")
+            for card in members
+            if (card.get("structural") or {}).get("call_family")
+        })
+        batches = {
+            str(card.get("batch") or "")
+            for card in members
+            if card.get("batch")
+        }
+        under_support = sum(_is_under_resolution_card(card) for card in members)
+        rows.append({
+            "primitive": primitive,
+            "usage_context": usage,
+            "support": len(members),
+            "under_resolution_support": under_support,
+            "cross_batch_count": len(batches),
+            "languages": languages,
+            "call_families": call_families[:4],
+        })
+    rows.sort(key=lambda row: (
+        0 if row["under_resolution_support"] else 1,
+        -int(row["under_resolution_support"]),
+        -int(row["cross_batch_count"]),
+        -int(row["support"]),
+        str(row["primitive"]),
+        str(row["usage_context"]),
+    ))
+    return rows[:max(0, int(limit))]
+
+
+def coverage_ordered_failure_groups(
+    cards: Iterable[dict[str, Any]],
+) -> list[tuple[tuple[Any, ...], list[dict[str, Any]]]]:
+    """Round-robin failure groups across target families before truncation."""
+    cards = list(cards)
+    grouped = failure_card_groups(cards)
+    by_family: dict[tuple[str, str], list[tuple[tuple[Any, ...], list[dict[str, Any]]]]] = defaultdict(list)
+    for group_key, members in grouped:
+        family_counts = Counter(
+            family for family in (_card_target_family(card) for card in members)
+            if family is not None
+        )
+        family = (family_counts.most_common(1)[0][0]
+                  if family_counts else ("", ""))
+        under_count = sum(_is_under_resolution_card(card) for card in members)
+        batches = {str(card.get("batch") or "") for card in members
+                   if card.get("batch")}
+        by_family[family].append((group_key, members))
+        by_family[family].sort(key=lambda item: (
+            0 if any(_is_under_resolution_card(c) for c in item[1]) else 1,
+            -sum(_is_under_resolution_card(c) for c in item[1]),
+            -len({str(c.get("batch") or "") for c in item[1] if c.get("batch")}),
+            -len(item[1]),
+            json.dumps(item[0], ensure_ascii=False, sort_keys=True),
+        ))
+
+    def _family_priority(family: tuple[str, str]) -> tuple[Any, ...]:
+        members = [card for _, cards_in_group in by_family[family]
+                   for card in cards_in_group]
+        under_count = sum(_is_under_resolution_card(card) for card in members)
+        return (
+            0 if under_count else 1,
+            -under_count,
+            -len(members),
+            family[0],
+            family[1],
+        )
+
+    family_order = sorted(by_family, key=_family_priority)
+    ordered: list[tuple[tuple[Any, ...], list[dict[str, Any]]]] = []
+    index = 0
+    while True:
+        added = False
+        for family in family_order:
+            items = by_family[family]
+            if index < len(items):
+                ordered.append(items[index])
+                added = True
+        if not added:
+            break
+        index += 1
+    return ordered
+
+
+def select_coverage_assets(
+    assets: Iterable[dict[str, Any]],
+    cards: Iterable[dict[str, Any]],
+    *,
+    max_assets: int = 8,
+) -> list[dict[str, Any]]:
+    """Greedy portfolio selection that favors distinct target families."""
+    unique = _dedupe_assets(assets)
+    cards = list(cards)
+    card_by_id = {
+        str(card.get("card_id") or ""): card for card in cards
+        if card.get("card_id")
+    }
+    profiles: list[dict[str, Any]] = []
+    for asset in unique:
+        provenance = asset.get("provenance") or {}
+        matched = [
+            card_by_id[str(card_id)]
+            for card_id in (provenance.get("source_card_ids") or [])
+            if str(card_id) in card_by_id
+        ]
+        if not matched:
+            when = asset.get("when") or {}
+            matched = [card for card in cards
+                       if condition_matches(when, card.get("structural") or {})]
+        target_families: set[tuple[str, str]] = set()
+        semantic_families: set[tuple[str, str, str]] = set()
+        under_targets: set[tuple[str, str]] = set()
+        under_semantics: set[tuple[str, str, str]] = set()
+        batches: set[str] = set()
+        under_support = 0
+        for card in matched:
+            family = _card_target_family(card)
+            if family is None:
+                continue
+            structural = card.get("structural") or {}
+            language = str(structural.get("language") or "")
+            target_families.add(family)
+            semantic_families.add((language, family[0], family[1]))
+            if card.get("batch"):
+                batches.add(str(card["batch"]))
+            if _is_under_resolution_card(card):
+                under_support += 1
+                under_targets.add(family)
+                under_semantics.add((language, family[0], family[1]))
+        profiles.append({
+            "target": target_families,
+            "semantic": semantic_families,
+            "under_target": under_targets,
+            "under_semantic": under_semantics,
+            "under_support": under_support,
+            "cross_batch": len(batches) > 1,
+            "support": len(matched),
+        })
+
+    remaining = set(range(len(unique)))
+    selected: list[dict[str, Any]] = []
+    covered_target: set[tuple[str, str]] = set()
+    covered_semantic: set[tuple[str, str, str]] = set()
+    covered_under_target: set[tuple[str, str]] = set()
+    covered_under_semantic: set[tuple[str, str, str]] = set()
+    limit = max(0, min(int(max_assets), len(unique)))
+    while remaining and len(selected) < limit:
+        best = max(remaining, key=lambda index: (
+            len(profiles[index]["under_semantic"] - covered_under_semantic),
+            len(profiles[index]["under_target"] - covered_under_target),
+            len(profiles[index]["semantic"] - covered_semantic),
+            len(profiles[index]["target"] - covered_target),
+            int(profiles[index]["under_support"] > 0),
+            int(profiles[index]["cross_batch"]),
+            profiles[index]["under_support"],
+            profiles[index]["support"],
+            -index,
+        ))
+        remaining.remove(best)
+        selected.append(unique[best])
+        covered_target |= profiles[best]["target"]
+        covered_semantic |= profiles[best]["semantic"]
+        covered_under_target |= profiles[best]["under_target"]
+        covered_under_semantic |= profiles[best]["under_semantic"]
+    return selected
+
+
 def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """Deterministically group cards by failure key + structural context."""
     out: list[dict[str, Any]] = []
@@ -602,6 +806,7 @@ def compact_failure_card_clusters(
     *,
     max_clusters: int = 12,
     max_examples: int = 2,
+    coverage_balanced: bool = False,
 ) -> list[dict[str, Any]]:
     """Compress repeated failure cards into teacher-friendly cluster summaries.
 
@@ -609,7 +814,9 @@ def compact_failure_card_clusters(
     grounding. This compact view only controls prompt size so 18+ repeated cards
     do not overflow an 8192-token local model context.
     """
-    grouped = failure_card_groups(cards)
+    cards = list(cards)
+    grouped = (coverage_ordered_failure_groups(cards)
+               if coverage_balanced else failure_card_groups(cards))
     clusters: list[dict[str, Any]] = []
     for group_key, members in grouped[:max(1, int(max_clusters))]:
         failure_keys, language, call_family, primitive, l4 = group_key
@@ -962,16 +1169,19 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
 
 def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 8,
                           min_support: int = 2, round_number: int = 0,
-                          generation: int = 0) -> list[dict[str, Any]]:
+                          generation: int = 0,
+                          coverage_aware: bool = False) -> list[dict[str, Any]]:
     """Bootstrap generalizable assets from clustered seen failures.
 
     This proposer is deterministic and intentionally conservative.  It is used
     for pipeline tests and an auditable no-LLM baseline; model-based proposals
     go through the same schema and grounding checks.
     """
+    cards = list(cards)
     clusters = [cluster for cluster in cluster_failure_cards(cards)
                 if int(cluster.get("count") or 0) >= max(1, int(min_support))]
     proposals: list[dict[str, Any]] = []
+    proposal_limit = max(len(clusters) * 2, max_assets) if coverage_aware else max_assets
     for cluster in clusters:
         when = _cluster_when(cluster)
         if not when:
@@ -984,8 +1194,10 @@ def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 
         if route:
             bases.append({"asset_type": "tool_route", **route})
         for base in bases:
-            if len(proposals) >= max_assets:
+            if not coverage_aware and len(proposals) >= max_assets:
                 return proposals
+            if coverage_aware and len(proposals) >= proposal_limit:
+                break
             provenance = {
                 "proposer": "deterministic_v1",
                 "failure_cluster_id": cluster["cluster_id"],
@@ -1009,7 +1221,12 @@ def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 
             if evidence_policy_violations(asset):
                 continue
             proposals.append(asset)
-    return _dedupe_assets(proposals)[:max_assets]
+        if coverage_aware and len(proposals) >= proposal_limit:
+            break
+    unique = _dedupe_assets(proposals)
+    if coverage_aware:
+        return select_coverage_assets(unique, cards, max_assets=max_assets)
+    return unique[:max_assets]
 
 
 def _dedupe_assets(assets: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1119,7 +1336,8 @@ def build_proposer_messages(cards: list[dict[str, Any]],
                             memory: list[dict[str, Any]] | None = None,
                             *, max_assets: int = 8, compact: bool = True,
                             max_clusters: int = 12,
-                            max_examples: int = 2) -> list[dict[str, str]]:
+                            max_examples: int = 2,
+                            coverage_aware: bool = False) -> list[dict[str, str]]:
     existing = existing_assets or []
     summary = [
         {"asset_type": a.get("asset_type"), "title": a.get("title"),
@@ -1191,17 +1409,31 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "cards, and prefer an executable tool_route or evidence_hint over a "
         "generic reminder."
     )
+    if coverage_aware:
+        system += (
+            " Coverage portfolio mode is enabled: use target_family_coverage to "
+            "allocate the output assets across distinct target families. Prioritize "
+            "families with under_resolution_support > 0, then cross_batch_count > 1, "
+            "then larger support. Do not spend all slots on one high-support family; "
+            "when a family has both an evidence-hint and a route need, prefer covering "
+            "different families first."
+        )
     if compact:
         failure_context = {
             "total_failure_cards": len(cards),
             "failure_card_clusters": compact_failure_card_clusters(
-                cards, max_clusters=max_clusters, max_examples=max_examples),
+                cards, max_clusters=max_clusters, max_examples=max_examples,
+                coverage_balanced=coverage_aware),
         }
     else:
         failure_context = {
             "total_failure_cards": len(cards),
             "failure_cards": cards[:32],
         }
+    if coverage_aware:
+        coverage_rows = target_family_coverage(cards, limit=12)
+        if coverage_rows:
+            failure_context["target_family_coverage"] = coverage_rows
     user = json.dumps({
         "max_assets": int(max_assets),
         **failure_context,

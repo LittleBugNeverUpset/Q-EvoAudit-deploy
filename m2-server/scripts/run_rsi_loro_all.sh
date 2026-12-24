@@ -8,11 +8,14 @@ MODEL=${MODEL:-modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest}
 FOLDS_DIR=${FOLDS_DIR:-data/rsi_batches/loro}
 OUT_ROOT=${OUT_ROOT:-data/experience/loro}
 RUN_BASE=${RUN_BASE:-m4_w5_rsi_loro_27b}
-MAX_ASSETS=${MAX_ASSETS:-6}
+MAX_ASSETS=${MAX_ASSETS:-12}
 REPS=${REPS:-2}
 SEEDS=${SEEDS:-11,22}
 EXPERIENCE_TOP_K=${EXPERIENCE_TOP_K:-3}
 FORCE_PROPOSER=${FORCE_PROPOSER:-0}
+RUN_BASELINE_CONTROL=${RUN_BASELINE_CONTROL:-1}
+FORCE_CONTROL=${FORCE_CONTROL:-0}
+COVERAGE_AWARE=${COVERAGE_AWARE:-1}
 NUM_CTX=${NUM_CTX:-8192}
 MAX_TOKENS=${MAX_TOKENS:-2048}
 THROUGH_BATCH=${THROUGH_BATCH-batch3}
@@ -46,7 +49,26 @@ for fold_dir in "$FOLDS_DIR"/fold_*; do
     if [ "$THROUGH_BATCH" != "none" ]; then
       PROPOSER_ARGS+=(--through-batch "$THROUGH_BATCH")
     fi
+    if [ "$COVERAGE_AWARE" = "1" ]; then
+      PROPOSER_ARGS+=(--coverage-aware)
+    fi
     python scripts/propose_experience_assets.py "${PROPOSER_ARGS[@]}"
+  fi
+  # Run the no-asset control immediately before the trial to keep the
+  # comparison in the same server session and model-load state.
+  if [ "$RUN_BASELINE_CONTROL" = "1" ]; then
+    control_dir="$RUN_BASE/$fold_id/a0_control"
+    if [ "$FORCE_CONTROL" = "1" ] || [ ! -s "$control_dir/rep1/results.jsonl" ] || [ ! -s "$control_dir/rep2/results.jsonl" ]; then
+      echo "== LORO same-session A0 control fold=$fold_id"
+      CONFIG="$CONFIG" \
+      MODEL="$MODEL" \
+      RUN_BASE="$control_dir" \
+      TICKETS="$eval_tickets" \
+      REPS="$REPS" \
+      SEEDS="$SEEDS" \
+      EXPERIENCE_ASSETS="" \
+      bash scripts/run_w5_phase1_candidate.sh
+    fi
   fi
   if [ ! -s "$cands" ]; then
     echo "== LORO trial fold=$fold_id: no new candidates; skipping"
@@ -67,4 +89,4 @@ for fold_dir in "$FOLDS_DIR"/fold_*; do
 done
 
 echo "LORO runs complete. Evaluate with:"
-echo "  python scripts/evaluate_rsi_loro.py --labels ../../data-module/annotations/pilot/w5_v3/adjudicated_real_w5_v3.jsonl --out-json ../results/w5_rsi_loro_eval.json --out-md ../results/w5_rsi_loro_eval.md"
+echo "  python scripts/evaluate_rsi_loro.py --labels <combined seen labels> --out-json ../results/w5_rsi_loro_eval.json --out-md ../results/w5_rsi_loro_eval.md"
