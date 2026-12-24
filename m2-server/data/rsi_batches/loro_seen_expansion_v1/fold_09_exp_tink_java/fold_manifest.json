@@ -1,0 +1,71 @@
+{
+  "version": "seen-expansion-loro-fold-v1",
+  "fold_id": "fold_09_exp_tink_java",
+  "heldout_repo": "exp_tink_java",
+  "heldout_tickets": 16,
+  "train_tickets": 370,
+  "train_repos": [
+    "exp_apache_commons_codec",
+    "exp_apache_shiro",
+    "exp_aws_encryption_sdk_java",
+    "exp_aws_encryption_sdk_python",
+    "exp_bc_java",
+    "exp_django",
+    "exp_netty",
+    "exp_pyca_cryptography",
+    "exp_tink_py",
+    "seed_pyjwt",
+    "seed_python_ecdsa",
+    "seed_python_rsa",
+    "unseen_javacard_fido2",
+    "unseen_jeap_crypto",
+    "unseen_jwskate",
+    "unseen_kafka_e2ee",
+    "unseen_python_jose",
+    "unseen_spring_ruoyi"
+  ],
+  "train_failure_cards": 82,
+  "failure_counts": {
+    "crypto_error:key_size": 6,
+    "crypto_error:mode_or_curve": 20,
+    "crypto_error:primitive": 4,
+    "over_resolution": 21,
+    "under_resolution:curve": 4,
+    "under_resolution:key_size": 4,
+    "under_resolution:mode": 8,
+    "under_resolution:primitive": 4,
+    "under_resolution:unspecified": 17,
+    "under_resolution:usage": 16
+  },
+  "files": {
+    "train": {
+      "path": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_09_exp_tink_java/train.jsonl",
+      "sha256": "db8e63622f79a208b78038a08d77e816ed3710dd253c7a6be99ad5fba5c8eb87"
+    },
+    "eval_repo": {
+      "path": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_09_exp_tink_java/eval_repo.jsonl",
+      "sha256": "60bcf08038e4ef79139fd38e7264bfa251cda487c2db060091576a8c9ca3fed3"
+    },
+    "train_failure_cards": {
+      "path": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_09_exp_tink_java/train_failure_cards.jsonl",
+      "sha256": "47120ad42b90210e6b6ab12aaac4e42698b27231f180e076f5e0c0078afa9753"
+    },
+    "baseline_A0_rep1": {
+      "path": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_09_exp_tink_java/baseline_A0_rep1.jsonl",
+      "sha256": "f17bd719afc9f157b817df6045dd510853177d6f294f01f91777d9555d7be64f"
+    },
+    "baseline_A0_rep2": {
+      "path": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_09_exp_tink_java/baseline_A0_rep2.jsonl",
+      "sha256": "f17bd719afc9f157b817df6045dd510853177d6f294f01f91777d9555d7be64f"
+    }
+  },
+  "protocol": {
+    "schema_profile": "expansion-v1",
+    "training_baseline": "A0 (no experience assets)",
+    "training_source": "A0 failure cards on the other 18 seen repos only",
+    "heldout_repo_excluded_from_training": true,
+    "unseen_eval_included": false,
+    "w4_heldout_included": false,
+    "test_v1_included": false
+  }
+}

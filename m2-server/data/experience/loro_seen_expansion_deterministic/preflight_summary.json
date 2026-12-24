@@ -1,0 +1,227 @@
+{
+  "version": "seen-expansion-loro-preflight-v1",
+  "folds": 19,
+  "eval_tickets": 386,
+  "train_cards_total": 1566,
+  "deterministic_assets_total": 96,
+  "baseline_under_total": 54,
+  "deterministic_retrieved_all": 71,
+  "deterministic_retrieved_under": 5,
+  "leakage_violations": 0,
+  "fold_results": [
+    {
+      "fold_id": "fold_01_exp_apache_commons_codec",
+      "heldout_repo": "exp_apache_commons_codec",
+      "eval_tickets": 44,
+      "train_cards": 82,
+      "deterministic_assets": 5,
+      "baseline_under": 4,
+      "deterministic_retrieved_all": 0,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_02_exp_apache_shiro",
+      "heldout_repo": "exp_apache_shiro",
+      "eval_tickets": 26,
+      "train_cards": 82,
+      "deterministic_assets": 5,
+      "baseline_under": 2,
+      "deterministic_retrieved_all": 4,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_03_exp_aws_encryption_sdk_java",
+      "heldout_repo": "exp_aws_encryption_sdk_java",
+      "eval_tickets": 16,
+      "train_cards": 82,
+      "deterministic_assets": 5,
+      "baseline_under": 3,
+      "deterministic_retrieved_all": 0,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_04_exp_aws_encryption_sdk_python",
+      "heldout_repo": "exp_aws_encryption_sdk_python",
+      "eval_tickets": 24,
+      "train_cards": 81,
+      "deterministic_assets": 5,
+      "baseline_under": 5,
+      "deterministic_retrieved_all": 5,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_05_exp_bc_java",
+      "heldout_repo": "exp_bc_java",
+      "eval_tickets": 16,
+      "train_cards": 80,
+      "deterministic_assets": 5,
+      "baseline_under": 3,
+      "deterministic_retrieved_all": 0,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_06_exp_django",
+      "heldout_repo": "exp_django",
+      "eval_tickets": 24,
+      "train_cards": 74,
+      "deterministic_assets": 5,
+      "baseline_under": 6,
+      "deterministic_retrieved_all": 1,
+      "deterministic_retrieved_under": 1,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_07_exp_netty",
+      "heldout_repo": "exp_netty",
+      "eval_tickets": 12,
+      "train_cards": 84,
+      "deterministic_assets": 5,
+      "baseline_under": 2,
+      "deterministic_retrieved_all": 1,
+      "deterministic_retrieved_under": 1,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_08_exp_pyca_cryptography",
+      "heldout_repo": "exp_pyca_cryptography",
+      "eval_tickets": 26,
+      "train_cards": 77,
+      "deterministic_assets": 5,
+      "baseline_under": 2,
+      "deterministic_retrieved_all": 1,
+      "deterministic_retrieved_under": 1,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_09_exp_tink_java",
+      "heldout_repo": "exp_tink_java",
+      "eval_tickets": 16,
+      "train_cards": 82,
+      "deterministic_assets": 5,
+      "baseline_under": 3,
+      "deterministic_retrieved_all": 3,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_10_exp_tink_py",
+      "heldout_repo": "exp_tink_py",
+      "eval_tickets": 36,
+      "train_cards": 82,
+      "deterministic_assets": 5,
+      "baseline_under": 3,
+      "deterministic_retrieved_all": 0,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_11_seed_pyjwt",
+      "heldout_repo": "seed_pyjwt",
+      "eval_tickets": 31,
+      "train_cards": 87,
+      "deterministic_assets": 5,
+      "baseline_under": 0,
+      "deterministic_retrieved_all": 30,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_12_seed_python_ecdsa",
+      "heldout_repo": "seed_python_ecdsa",
+      "eval_tickets": 30,
+      "train_cards": 85,
+      "deterministic_assets": 5,
+      "baseline_under": 2,
+      "deterministic_retrieved_all": 6,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_13_seed_python_rsa",
+      "heldout_repo": "seed_python_rsa",
+      "eval_tickets": 11,
+      "train_cards": 87,
+      "deterministic_assets": 5,
+      "baseline_under": 0,
+      "deterministic_retrieved_all": 0,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_14_unseen_javacard_fido2",
+      "heldout_repo": "unseen_javacard_fido2",
+      "eval_tickets": 13,
+      "train_cards": 84,
+      "deterministic_assets": 5,
+      "baseline_under": 3,
+      "deterministic_retrieved_all": 6,
+      "deterministic_retrieved_under": 1,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_15_unseen_jeap_crypto",
+      "heldout_repo": "unseen_jeap_crypto",
+      "eval_tickets": 9,
+      "train_cards": 86,
+      "deterministic_assets": 5,
+      "baseline_under": 1,
+      "deterministic_retrieved_all": 2,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_16_unseen_jwskate",
+      "heldout_repo": "unseen_jwskate",
+      "eval_tickets": 19,
+      "train_cards": 86,
+      "deterministic_assets": 5,
+      "baseline_under": 0,
+      "deterministic_retrieved_all": 8,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_17_unseen_kafka_e2ee",
+      "heldout_repo": "unseen_kafka_e2ee",
+      "eval_tickets": 4,
+      "train_cards": 87,
+      "deterministic_assets": 5,
+      "baseline_under": 0,
+      "deterministic_retrieved_all": 2,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_18_unseen_python_jose",
+      "heldout_repo": "unseen_python_jose",
+      "eval_tickets": 25,
+      "train_cards": 74,
+      "deterministic_assets": 6,
+      "baseline_under": 13,
+      "deterministic_retrieved_all": 0,
+      "deterministic_retrieved_under": 0,
+      "heldout_repo_text_in_cards": 0
+    },
+    {
+      "fold_id": "fold_19_unseen_spring_ruoyi",
+      "heldout_repo": "unseen_spring_ruoyi",
+      "eval_tickets": 4,
+      "train_cards": 84,
+      "deterministic_assets": 5,
+      "baseline_under": 2,
+      "deterministic_retrieved_all": 2,
+      "deterministic_retrieved_under": 1,
+      "heldout_repo_text_in_cards": 0
+    }
+  ],
+  "notes": [
+    "Deterministic proposer is plumbing/preflight only; main transfer uses 27B proposer.",
+    "Each train card set excludes the heldout repo; no unseen-dev, W4-heldout, or test_v1 is involved.",
+    "Deterministic two-stage retrieval is intentionally narrow and is not a final transfer score."
+  ]
+}

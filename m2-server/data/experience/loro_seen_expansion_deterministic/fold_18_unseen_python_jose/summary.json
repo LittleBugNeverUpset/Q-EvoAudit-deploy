@@ -1,0 +1,40 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "deterministic",
+  "proposer_role": "deterministic_v1",
+  "through_batch": null,
+  "inputs": {
+    "cards": {
+      "path": "data/rsi_batches/loro_seen_expansion_v1/fold_18_unseen_python_jose/train_failure_cards.jsonl",
+      "sha256": "9608a66f463f4db3b63794315da73a3f86cd3b9a6e456cb00f6eea6bc5e8faa3",
+      "count": 74
+    },
+    "existing_assets": null
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/loro_seen_expansion_deterministic/fold_18_unseen_python_jose/candidates.jsonl",
+      "sha256": "d36d93769073283b9f14ba76ffc8f69dff520b915111793d292ac3c3eaef6b39",
+      "count": 6
+    },
+    "new_assets": 6,
+    "rejected": 0
+  },
+  "new_asset_ids": [
+    "exp_9a59d5713a2c",
+    "exp_02d1b117937b",
+    "exp_b08092ffa9a6",
+    "exp_9b8d2d6b673e",
+    "exp_f76b2636baba",
+    "exp_562e6fbe47be"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 68,
+    "chunks": 0,
+    "prompt_chars": [],
+    "max_prompt_chars": 0
+  }
+}

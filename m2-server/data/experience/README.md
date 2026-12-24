@@ -820,20 +820,24 @@ L4 FP 0. It is diagnostic rather than the final LORO baseline because a
 post-return audit found and fixed an empty-seed bug for literal algorithm
 values (PQC/EC/AES normalization is now included).
 
-For 19-repo LORO, run the unified 386-ticket batch with the latest code:
+The unified 386-ticket batch completed in
+`results/m4_w5_rsi_27b_a0_seen_expansion386_expv1/`: resolved 159, BS .8053,
+joint 131, under 54, over 21, usage 1.0000, L4 FP 0; both seeds are identical.
+The 19 repo-level folds are in `data/rsi_batches/loro_seen_expansion_v1/`.
+
+For the next 19-repo LORO run, use the two-stage expansion config:
 
 ```bash
-CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3_expansion_v1.json \
+CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage_expansion_v1.json \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-RUN_BASE=m4_w5_rsi_27b_a0_seen_expansion386_expv1 \
-TICKETS=data/rsi_batches/seen_expansion_386.jsonl \
-REPS=2 SEEDS=11,22 \
-bash scripts/run_w5_phase1_candidate.sh
+FOLDS_DIR=data/rsi_batches/loro_seen_expansion_v1 \
+OUT_ROOT=data/experience/loro_seen_expansion_v1 \
+RUN_BASE=m4_w5_rsi_loro_seen_expansion_v1_27b \
+THROUGH_BATCH=none \
+MAX_ASSETS=6 REPS=2 SEEDS=11,22 \
+bash scripts/run_rsi_loro_all.sh
 ```
 
-After return, materialize `data/rsi_batches/loro_seen_expansion_v1/` with
-`scripts/prepare_seen_expansion_loro_folds.py`, then run
-`scripts/run_rsi_loro_all.sh` with
-`CONFIG=data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage_expansion_v1.json`
-and `THROUGH_BATCH=none`. Do not overwrite historical `a0_seen_expansion240_*`
-or legacy `loro`/`loro_v2` artifacts.
+`THROUGH_BATCH=none` is required because the new fold cards use the three
+seen-expansion sources rather than the old `batch3` manifest. Do not overwrite
+historical `a0_seen_expansion*` or legacy `loro`/`loro_v2` artifacts.

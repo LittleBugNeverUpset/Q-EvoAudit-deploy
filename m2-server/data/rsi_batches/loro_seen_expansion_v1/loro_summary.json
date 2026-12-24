@@ -1,0 +1,205 @@
+{
+  "version": "seen-expansion-loro-folds-v1",
+  "pool": {
+    "path": "data-module/expansion/seen_expansion_pool_v1/seen_expansion_pool_v1.jsonl",
+    "sha256": "7c97722d3e54c93235f8709f44e8d115967e15f3026bec6eb16c4fe06e420180"
+  },
+  "a0_inputs": {
+    "rep1": [
+      {
+        "path": "deploy/results/m4_w5_rsi_27b_a0_seen_expansion386_expv1/rep1/results.jsonl",
+        "sha256": "a73edd7e388fe506c2bf9a6e05979e520da5143ef461f79c24575a5a869a95d3"
+      }
+    ],
+    "rep2": [
+      {
+        "path": "deploy/results/m4_w5_rsi_27b_a0_seen_expansion386_expv1/rep2/results.jsonl",
+        "sha256": "a73edd7e388fe506c2bf9a6e05979e520da5143ef461f79c24575a5a869a95d3"
+      }
+    ]
+  },
+  "folds": [
+    {
+      "fold_id": "fold_01_exp_apache_commons_codec",
+      "heldout_repo": "exp_apache_commons_codec",
+      "heldout_tickets": 44,
+      "train_tickets": 342,
+      "train_failure_cards": 82,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_01_exp_apache_commons_codec/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_02_exp_apache_shiro",
+      "heldout_repo": "exp_apache_shiro",
+      "heldout_tickets": 26,
+      "train_tickets": 360,
+      "train_failure_cards": 82,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_02_exp_apache_shiro/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_03_exp_aws_encryption_sdk_java",
+      "heldout_repo": "exp_aws_encryption_sdk_java",
+      "heldout_tickets": 16,
+      "train_tickets": 370,
+      "train_failure_cards": 82,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_03_exp_aws_encryption_sdk_java/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_04_exp_aws_encryption_sdk_python",
+      "heldout_repo": "exp_aws_encryption_sdk_python",
+      "heldout_tickets": 24,
+      "train_tickets": 362,
+      "train_failure_cards": 81,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_04_exp_aws_encryption_sdk_python/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_05_exp_bc_java",
+      "heldout_repo": "exp_bc_java",
+      "heldout_tickets": 16,
+      "train_tickets": 370,
+      "train_failure_cards": 80,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_05_exp_bc_java/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_06_exp_django",
+      "heldout_repo": "exp_django",
+      "heldout_tickets": 24,
+      "train_tickets": 362,
+      "train_failure_cards": 74,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_06_exp_django/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_07_exp_netty",
+      "heldout_repo": "exp_netty",
+      "heldout_tickets": 12,
+      "train_tickets": 374,
+      "train_failure_cards": 84,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_07_exp_netty/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_08_exp_pyca_cryptography",
+      "heldout_repo": "exp_pyca_cryptography",
+      "heldout_tickets": 26,
+      "train_tickets": 360,
+      "train_failure_cards": 77,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_08_exp_pyca_cryptography/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_09_exp_tink_java",
+      "heldout_repo": "exp_tink_java",
+      "heldout_tickets": 16,
+      "train_tickets": 370,
+      "train_failure_cards": 82,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_09_exp_tink_java/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_10_exp_tink_py",
+      "heldout_repo": "exp_tink_py",
+      "heldout_tickets": 36,
+      "train_tickets": 350,
+      "train_failure_cards": 82,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_10_exp_tink_py/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_11_seed_pyjwt",
+      "heldout_repo": "seed_pyjwt",
+      "heldout_tickets": 31,
+      "train_tickets": 355,
+      "train_failure_cards": 87,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_11_seed_pyjwt/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_12_seed_python_ecdsa",
+      "heldout_repo": "seed_python_ecdsa",
+      "heldout_tickets": 30,
+      "train_tickets": 356,
+      "train_failure_cards": 85,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_12_seed_python_ecdsa/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_13_seed_python_rsa",
+      "heldout_repo": "seed_python_rsa",
+      "heldout_tickets": 11,
+      "train_tickets": 375,
+      "train_failure_cards": 87,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_13_seed_python_rsa/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_14_unseen_javacard_fido2",
+      "heldout_repo": "unseen_javacard_fido2",
+      "heldout_tickets": 13,
+      "train_tickets": 373,
+      "train_failure_cards": 84,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_14_unseen_javacard_fido2/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_15_unseen_jeap_crypto",
+      "heldout_repo": "unseen_jeap_crypto",
+      "heldout_tickets": 9,
+      "train_tickets": 377,
+      "train_failure_cards": 86,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_15_unseen_jeap_crypto/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_16_unseen_jwskate",
+      "heldout_repo": "unseen_jwskate",
+      "heldout_tickets": 19,
+      "train_tickets": 367,
+      "train_failure_cards": 86,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_16_unseen_jwskate/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_17_unseen_kafka_e2ee",
+      "heldout_repo": "unseen_kafka_e2ee",
+      "heldout_tickets": 4,
+      "train_tickets": 382,
+      "train_failure_cards": 87,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_17_unseen_kafka_e2ee/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_18_unseen_python_jose",
+      "heldout_repo": "unseen_python_jose",
+      "heldout_tickets": 25,
+      "train_tickets": 361,
+      "train_failure_cards": 74,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_18_unseen_python_jose/fold_manifest.json"
+    },
+    {
+      "fold_id": "fold_19_unseen_spring_ruoyi",
+      "heldout_repo": "unseen_spring_ruoyi",
+      "heldout_tickets": 4,
+      "train_tickets": 382,
+      "train_failure_cards": 84,
+      "manifest": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_v1/fold_19_unseen_spring_ruoyi/fold_manifest.json"
+    }
+  ],
+  "seen_repos": [
+    "exp_apache_commons_codec",
+    "exp_apache_shiro",
+    "exp_aws_encryption_sdk_java",
+    "exp_aws_encryption_sdk_python",
+    "exp_bc_java",
+    "exp_django",
+    "exp_netty",
+    "exp_pyca_cryptography",
+    "exp_tink_java",
+    "exp_tink_py",
+    "seed_pyjwt",
+    "seed_python_ecdsa",
+    "seed_python_rsa",
+    "unseen_javacard_fido2",
+    "unseen_jeap_crypto",
+    "unseen_jwskate",
+    "unseen_kafka_e2ee",
+    "unseen_python_jose",
+    "unseen_spring_ruoyi"
+  ],
+  "seen_tickets": 386,
+  "unseen_eval_touched": false,
+  "w4_heldout_included": false,
+  "test_v1_included": false,
+  "notes": [
+    "Each fold trains only on A0 failure cards from the other 18 seen repos.",
+    "The held-out repo is used only for transfer evaluation.",
+    "Asset triggers must remain repo/file/ticket agnostic."
+  ]
+}
