@@ -4,7 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from m2agent.experience import make_asset, validate_asset, write_assets
+from m2agent.experience import (
+    external_teacher_cards,
+    make_asset,
+    privacy_scan_failure_cards,
+    validate_asset,
+    write_assets,
+)
 from m2agent.experience_evolution import (
     analyze_learning_curve,
     build_failure_cards,
@@ -420,6 +426,42 @@ def test_privacy_scan_reports_invalid_assets_without_modifying_them():
     assert len(report["errors"]) == 1
 
 
+def test_failure_card_privacy_scan_rejects_private_fields_and_paths():
+    clean = _synthetic_failure_cards(1)
+    assert privacy_scan_failure_cards(clean)["valid"] is True
+
+    private = [dict(clean[0], repo_id="seed_alpha")]
+    report = privacy_scan_failure_cards(private)
+    assert report["valid"] is False
+    assert any("repo_id" in item for item in report["violations"][0]["errors"])
+
+    nested = [dict(clean[0])]
+    nested[0]["structural"] = dict(clean[0]["structural"],
+                                   file_path="src/private.py")
+    report = privacy_scan_failure_cards(nested)
+    assert report["valid"] is False
+
+    unsafe_text = [dict(clean[0])]
+    unsafe_text[0]["target"] = dict(clean[0]["target"],
+                                    usage_context="https://example.com/secret")
+    report = privacy_scan_failure_cards(unsafe_text)
+    assert report["valid"] is False
+
+
+def test_external_teacher_cards_are_minimized_and_require_privacy_scan():
+    clean = _synthetic_failure_cards(1)
+    projected = external_teacher_cards(clean)
+    assert projected[0]["card_id"] == clean[0]["card_id"]
+    assert set(projected[0]["structural"]).issubset({
+        "language", "difficulty", "l4", "l4_subtype", "source_rule_id",
+        "primitive_hint", "call_family", "api_tokens", "literal_params",
+        "literal_param_keys", "unresolved_slots", "evidence_signals",
+    })
+    dirty = [dict(clean[0], raw_code="secret source")]
+    with pytest.raises(ValueError, match="privacy scan"):
+        external_teacher_cards(dirty)
+
+
 def test_learning_curve_requires_each_fixed_seed_to_improve():
     tickets = [
         _ticket("T-2026-060001", "unseen_eval_a", primitive="RSA", call="rsa.newkeys"),
@@ -778,6 +820,122 @@ def test_proposer_cli_splits_chunk_after_invalid_json(tmp_path, monkeypatch):
         "chunk": 1, "cards": 2, "fallback": "split_single_card"}]
     assert result["context"]["parse_failures"][0]["meta"]["done_reason"] == "length"
     assert "truncated" in result["context"]["parse_failures"][0]["raw_preview"]
+
+
+def test_deepseek_proposer_refuses_private_cards_before_client_init(tmp_path, monkeypatch):
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "propose_experience_assets.py"
+    spec = importlib.util.spec_from_file_location(
+        "propose_experience_assets_deepseek_privacy_test", script_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+
+    cards = _synthetic_failure_cards(2)
+    cards[0]["repo_id"] = "seed_alpha"
+    cards_path = tmp_path / "cards.jsonl"
+    write_jsonl(cards_path, cards)
+    initialized = []
+
+    class FakeDeepSeek:
+        def __init__(self, **kwargs):
+            initialized.append(kwargs)
+
+    monkeypatch.setattr(module, "DeepSeekModel", FakeDeepSeek)
+    with pytest.raises(SystemExit, match="privacy scan failed"):
+        module.main([
+            "--cards", str(cards_path), "--mode", "deepseek",
+            "--out", str(tmp_path / "assets.jsonl"),
+            "--summary", str(tmp_path / "summary.json"),
+            "--num-ctx", "8192", "--max-tokens", "2048",
+        ])
+    assert initialized == []
+
+
+def test_deepseek_proposer_fake_client_checks_privacy_and_evidence_policy(tmp_path, monkeypatch):
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "propose_experience_assets.py"
+    spec = importlib.util.spec_from_file_location(
+        "propose_experience_assets_deepseek_fake_test", script_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+
+    cards_path = tmp_path / "cards.jsonl"
+    write_jsonl(cards_path, _synthetic_failure_cards(2))
+    memory_path = tmp_path / "memory.jsonl"
+    write_jsonl(memory_path, [{
+        "memory_id": "mem_private_marker",
+        "round": 0,
+        "batch": "all_seen",
+        "split": "seen:all_seen",
+        "asset_id": "exp_private_marker",
+        "status": "rejected",
+        "change": "reject",
+        "reason": "memory must not be sent externally",
+        "observed": {},
+    }])
+    captured = {}
+
+    class FakeDeepSeek:
+        def __init__(self, **kwargs):
+            captured["init"] = kwargs
+            self.last_meta = {}
+
+        def generate(self, messages):
+            captured["messages"] = messages
+            return json.dumps({"assets": [
+                {
+                    "asset_type": "evidence_hint",
+                    "title": "Inspect explicit JWT test algorithm",
+                    "when": {"language": "python", "call_family": "jwt.encode"},
+                    "action": {
+                        "guidance": "Inspect the explicit algorithm or fixture definition before resolving.",
+                    },
+                    "tags": ["hmac", "test_code"],
+                    "rationale": "Repeated under-resolution in seen test calls.",
+                },
+                {
+                    "asset_type": "evidence_hint",
+                    "title": "Use a guessed default",
+                    "when": {"language": "python", "call_family": "jwt.encode"},
+                    "action": {
+                        "guidance": "Assume the library default is HS256 and resolve it.",
+                    },
+                    "tags": ["hmac"],
+                    "rationale": "Policy-violating proposal for a negative test.",
+                },
+            ]})
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-secret-do-not-log")
+    monkeypatch.setattr(module, "DeepSeekModel", FakeDeepSeek)
+    out = tmp_path / "assets.jsonl"
+    rejected = tmp_path / "rejected.jsonl"
+    summary = tmp_path / "summary.json"
+    rc = module.main([
+        "--cards", str(cards_path), "--mode", "deepseek",
+        "--think", "true", "--max-assets", "2",
+        "--memory", str(memory_path),
+        "--rejected-out", str(rejected),
+        "--out", str(out), "--summary", str(summary),
+        "--num-ctx", "8192", "--max-tokens", "2048",
+    ])
+    assert rc == 0
+    assert captured["init"]["base_url"] == "https://api.deepseek.com"
+    assert captured["init"]["model"] == "deepseek-v4-pro"
+    assert captured["init"]["thinking"] == "enabled"
+    prompt_text = json.dumps(captured["messages"], ensure_ascii=False)
+    assert "test-secret-do-not-log" not in prompt_text
+    assert "memory must not be sent externally" not in prompt_text
+    result = json.loads(summary.read_text(encoding="utf-8"))
+    assert result["mode"] == "deepseek"
+    assert result["outputs"]["new_assets"] == 1
+    assert result["outputs"]["rejected"] == 1
+    assert result["context"]["external_privacy"]["valid"] is True
+    assert result["context"]["external_memory_omitted"] is True
+    rejected_rows = [json.loads(line) for line in rejected.read_text(encoding="utf-8").splitlines()
+                     if line.strip()]
+    assert any("evidence policy violation" in str(row.get("reason") or "")
+               for row in rejected_rows)
+    assert "test-secret-do-not-log" not in summary.read_text(encoding="utf-8")
 
 
 def test_trial_rejects_a_repo_material_regression_even_when_pooled_bs_rises():

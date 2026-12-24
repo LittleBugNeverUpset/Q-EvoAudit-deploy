@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -17,7 +18,9 @@ if str(SERVER_ROOT) not in sys.path:
 
 from m2agent.experience import (  # noqa: E402
     ASSET_PROPOSAL_SCHEMA,
+    external_teacher_cards,
     load_assets,
+    privacy_scan_failure_cards,
     write_assets,
 )
 from m2agent.experience_evolution import (  # noqa: E402
@@ -38,7 +41,7 @@ from m2agent.experience_evolution import (  # noqa: E402
     target_family_coverage,
     write_jsonl,
 )
-from m2agent.models import ModelError, OllamaModel  # noqa: E402
+from m2agent.models import DeepSeekModel, ModelError, OllamaModel  # noqa: E402
 
 
 def _safe_role(value: str) -> str:
@@ -60,10 +63,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--summary", default=None)
     ap.add_argument("--rejected-out", default=None)
-    ap.add_argument("--mode", choices=["deterministic", "ollama"], default="deterministic")
-    ap.add_argument("--model", default="modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest")
-    ap.add_argument("--base-url", default="http://localhost:11434")
-    ap.add_argument("--think", choices=["auto", "true", "false"], default="false")
+    ap.add_argument("--mode", choices=["deterministic", "ollama", "deepseek"],
+                    default="deterministic")
+    ap.add_argument("--model", default=None)
+    ap.add_argument("--base-url", default=None)
+    ap.add_argument("--think", choices=["auto", "true", "false"], default=None,
+                    help="Ollama thinking (default false); DeepSeek maps true/false to enabled/disabled")
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--num-ctx", type=int, default=8192,
                     help="Ollama context window for the proposer")
@@ -96,6 +101,15 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("--max-tokens must be >= 256 and smaller than --num-ctx")
 
     cards = read_jsonl(args.cards)
+    external_privacy = None
+    if args.mode == "deepseek":
+        external_privacy = privacy_scan_failure_cards(cards)
+        if not external_privacy["valid"]:
+            preview = external_privacy["violations"][:3]
+            raise SystemExit(
+                "refusing external teacher: failure-card privacy scan failed "
+                f"({len(external_privacy['violations'])} cards): {preview}")
+        cards = external_teacher_cards(cards)
     if args.through_batch:
         manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
         batch_names, _ = select_scan_batches(manifest, args.through_batch)
@@ -105,8 +119,14 @@ def main(argv: list[str] | None = None) -> int:
 
     existing = load_assets(args.existing_assets) if args.existing_assets else []
     memory = load_memory(args.memory)
+    model_name = args.model or (
+        "deepseek-v4-pro" if args.mode == "deepseek"
+        else "modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest"
+    )
     role = args.proposer_role or (
-        "deterministic_v1" if args.mode == "deterministic" else _safe_role(args.model))
+        "deterministic_v1" if args.mode == "deterministic"
+        else _safe_role(model_name)
+    )
 
     rejected: list[dict] = []
     context_audit: dict = {
@@ -120,19 +140,45 @@ def main(argv: list[str] | None = None) -> int:
         "prompt_chars": [],
         "max_prompt_chars": 0,
     }
+    if external_privacy is not None:
+        context_audit["external_privacy"] = {
+            "cards": external_privacy["cards"],
+            "valid": external_privacy["valid"],
+            "strings_checked": external_privacy["strings_checked"],
+            "violations": len(external_privacy["violations"]),
+        }
+        context_audit["external_memory_omitted"] = True
     if args.mode == "deterministic":
         proposed = propose_deterministic(
             cards, max_assets=args.max_assets, min_support=args.min_support,
             round_number=args.round, generation=args.generation,
             coverage_aware=args.coverage_aware)
     else:
-        think = None if args.think == "auto" else (args.think == "true")
-        model = OllamaModel(
-            base_url=args.base_url, model=args.model,
-            format_schema=ASSET_PROPOSAL_SCHEMA, think=think,
-            seed=args.seed, num_ctx=args.num_ctx, max_tokens=args.max_tokens,
-            timeout=600,
-        )
+        prompt_memory = [] if args.mode == "deepseek" else memory
+        if args.mode == "deepseek":
+            deepseek_thinking = None
+            if args.think in {"true", "false"}:
+                deepseek_thinking = "enabled" if args.think == "true" else "disabled"
+            try:
+                model = DeepSeekModel(
+                    base_url=args.base_url or "https://api.deepseek.com",
+                    model=model_name,
+                    max_tokens=args.max_tokens,
+                    timeout=int(os.environ.get("DEEPSEEK_TIMEOUT", "180")),
+                    thinking=deepseek_thinking,
+                )
+            except ModelError as exc:
+                raise SystemExit(f"deepseek proposer unavailable: {exc}")
+        else:
+            think = False if args.think is None else (
+                None if args.think == "auto" else (args.think == "true"))
+            model = OllamaModel(
+                base_url=args.base_url or "http://localhost:11434",
+                model=model_name,
+                format_schema=ASSET_PROPOSAL_SCHEMA, think=think,
+                seed=args.seed, num_ctx=args.num_ctx, max_tokens=args.max_tokens,
+                timeout=600,
+            )
         max_prompt_chars = args.max_prompt_chars or max(
             4000, int((args.num_ctx - args.max_tokens - 384) * 3))
         context_audit["max_prompt_chars"] = max_prompt_chars
@@ -151,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
             for members in remaining_groups:
                 candidate = current + members
                 candidate_messages = build_proposer_messages(
-                    candidate, existing_assets=existing, memory=memory,
+                    candidate, existing_assets=existing, memory=prompt_memory,
                     max_assets=args.max_assets, compact=True,
                     max_clusters=args.max_clusters,
                     coverage_aware=args.coverage_aware)
@@ -180,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
                                   chunk_index: int,
                                   sub_index: int | None = None) -> tuple[list[dict], int]:
             messages = build_proposer_messages(
-                chunk_cards, existing_assets=existing, memory=memory,
+                chunk_cards, existing_assets=existing, memory=prompt_memory,
                 max_assets=chunk_max_assets, compact=args.compact_cards,
                 max_clusters=args.max_clusters,
                 coverage_aware=args.coverage_aware)
