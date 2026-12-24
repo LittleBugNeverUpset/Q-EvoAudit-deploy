@@ -1,0 +1,1 @@
+proposer model failed at chunk 1/4: empty content from https://api.deepseek.com/chat/completions: finish_reason='length', reasoning_chars=9476, message_keys=['content', 'reasoning_content', 'role']; meta={}. Try --num-ctx 16384 or a smaller --max-clusters.

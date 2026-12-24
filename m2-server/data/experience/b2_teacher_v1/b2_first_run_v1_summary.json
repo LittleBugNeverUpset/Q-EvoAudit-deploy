@@ -1,0 +1,58 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "deepseek",
+  "coverage_aware": true,
+  "proposer_role": "b2_deepseek_r1",
+  "through_batch": null,
+  "inputs": {
+    "cards": {
+      "path": "data/experience/b2_teacher_v1/b2_first_run_v1_cards.jsonl",
+      "sha256": "ef8ad8e716ead40f6f8f01d5ad8752d677a57febd2dcb883525317a8242aeb6d",
+      "count": 23
+    },
+    "existing_assets": "data/experience/w5_experience_assets_a5_batch3_27b.jsonl"
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/b2_teacher_v1/b2_first_run_v1_assets.jsonl",
+      "sha256": "6b3816268314dd95d51e15100dbad8cb720d9af1aaab9ee2651852e3f646677a",
+      "count": 11
+    },
+    "new_assets": 8,
+    "rejected": 0
+  },
+  "new_asset_ids": [
+    "exp_de24e2e4d195",
+    "exp_6abbae5cadaf",
+    "exp_fe0c9b438248",
+    "exp_a7174451dd44",
+    "exp_6ea6502ec395",
+    "exp_3162c2a8ff80",
+    "exp_c601c00e8443",
+    "exp_0ab72d829d92"
+  ],
+  "context": {
+    "num_ctx": 32768,
+    "max_tokens": 16384,
+    "compact_cards": true,
+    "failure_clusters": 19,
+    "coverage_aware": true,
+    "target_families": 6,
+    "chunks": 2,
+    "prompt_chars": [
+      28415,
+      19670
+    ],
+    "max_prompt_chars": 48000,
+    "external_privacy": {
+      "cards": 23,
+      "valid": true,
+      "strings_checked": 612,
+      "violations": 0
+    },
+    "external_memory_omitted": true,
+    "model_calls": 2,
+    "fallback_splits": [],
+    "parse_failures": []
+  }
+}
