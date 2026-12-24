@@ -1,0 +1,2 @@
+{"chunk": 4, "index": 0, "reason": "rationale must be a safe string"}
+{"chunk": 4, "index": 1, "reason": "title must be a safe non-empty string; rationale must be a safe string"}
