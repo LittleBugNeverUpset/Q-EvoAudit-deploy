@@ -1,0 +1,86 @@
+{
+  "tickets": 31,
+  "outcomes": {
+    "accepted": 30,
+    "abstain": 1
+  },
+  "usage_resolution": {
+    "test_rule": 29,
+    "evidence_v2_direct": 1,
+    "none": 1
+  },
+  "resolution_status": {
+    "resolved": 30,
+    "abstain": 1
+  },
+  "knowledge_counts": {
+    "0": 31
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_crypto_fix_v3_two_stage_expansion_v1.json",
+  "schema_profile": "expansion-v1",
+  "s0_agent_version": "w5.s0.v4+expansion-v1",
+  "s0_system_prompt_sha256": "7d56be3473663e11c91cbaff91295ba77a528bb1149c972aef9f83f2c495e9a9",
+  "experience_hint_delivery": "system_checklist",
+  "usage_evidence_rules_version": "w5-usage-evidence-v3",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 22,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-crypto-fix-v3",
+    "schema_profile": "expansion-v1"
+  },
+  "knowledge_enabled": false,
+  "experience_assets": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/m2-server/data/experience/loro_seen_expansion_v1/fold_11_seed_pyjwt/candidates.jsonl",
+  "experience_assets_sha256": "bfb5b335144816fcf64e87ac0eec82d2ae424bad4a9f11bafae24a106ed5270e",
+  "experience_assets_count": 6,
+  "experience_top_k": 3,
+  "experience_retrieval_mode": "two_stage",
+  "experience_include_candidates": true,
+  "experience_asset_statuses": [
+    "kept",
+    "passed",
+    "candidate"
+  ],
+  "experience_counts": {
+    "0": 1,
+    "1": 30
+  },
+  "experience_injected_counts": {
+    "1": 30
+  },
+  "experience_delivery_counts": {
+    "system_checklist": 30
+  },
+  "experience_routes_applied": {
+    "inspect_code_window": 1
+  },
+  "forced_diagnostic_tool": null,
+  "errors": [],
+  "elapsed_s": 175.87,
+  "out": "../results/m4_w5_rsi_loro_seen_expansion_v1_27b/fold_11_seed_pyjwt/rep2/results.jsonl",
+  "usage_audit_status": {
+    "resolved": 30,
+    "unknown": 1
+  }
+}

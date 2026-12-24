@@ -1,0 +1,3 @@
+{"chunk": 5, "index": 0, "reason": "title must be a safe non-empty string"}
+{"chunk": 7, "index": 0, "reason": "trigger does not match any source failure card"}
+{"chunk": 8, "index": 0, "reason": "unsupported trigger keys:['gap_types']"}

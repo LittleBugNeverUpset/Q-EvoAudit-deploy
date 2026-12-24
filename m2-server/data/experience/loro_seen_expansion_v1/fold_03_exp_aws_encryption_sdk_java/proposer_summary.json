@@ -1,0 +1,53 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "ollama",
+  "proposer_role": "main_policy_27b",
+  "through_batch": null,
+  "inputs": {
+    "cards": {
+      "path": "data/rsi_batches/loro_seen_expansion_v1/fold_03_exp_aws_encryption_sdk_java/train_failure_cards.jsonl",
+      "sha256": "be80e1b6c91ce5b6b453c869a42c6c73738a253200cf46104daa3602be661d1e",
+      "count": 82
+    },
+    "existing_assets": null
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/loro_seen_expansion_v1/fold_03_exp_aws_encryption_sdk_java/candidates.jsonl",
+      "sha256": "085f8d5fc40c48245fb50cab447337fa110f8a56f7f48b1b274f3cd2cffbd9cb",
+      "count": 6
+    },
+    "new_assets": 6,
+    "rejected": 3
+  },
+  "new_asset_ids": [
+    "exp_5fc15a98d3c8",
+    "exp_0ba5347c246a",
+    "exp_e054873fbcb1",
+    "exp_38e2c355db35",
+    "exp_7d922bb41141",
+    "exp_bb87c63bbc42"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 67,
+    "chunks": 9,
+    "prompt_chars": [
+      17004,
+      17271,
+      17109,
+      16712,
+      16013,
+      16938,
+      16809,
+      16228,
+      16205
+    ],
+    "max_prompt_chars": 17280,
+    "model_calls": 9,
+    "fallback_splits": [],
+    "parse_failures": []
+  }
+}

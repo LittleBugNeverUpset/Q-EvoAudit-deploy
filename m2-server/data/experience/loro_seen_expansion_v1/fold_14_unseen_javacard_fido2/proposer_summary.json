@@ -1,0 +1,52 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "ollama",
+  "proposer_role": "main_policy_27b",
+  "through_batch": null,
+  "inputs": {
+    "cards": {
+      "path": "data/rsi_batches/loro_seen_expansion_v1/fold_14_unseen_javacard_fido2/train_failure_cards.jsonl",
+      "sha256": "afef3855d94cd9296fb214e649d2486743a4963bc018edc504898beec0c46ec4",
+      "count": 84
+    },
+    "existing_assets": null
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/loro_seen_expansion_v1/fold_14_unseen_javacard_fido2/candidates.jsonl",
+      "sha256": "f46366087e1f3fbc7c932b1f611ba3ddca59547144e38c96147b7edbad98b94b",
+      "count": 5
+    },
+    "new_assets": 5,
+    "rejected": 4
+  },
+  "new_asset_ids": [
+    "exp_bd46d1a91ee2",
+    "exp_c4916ae538a1",
+    "exp_927debc734f7",
+    "exp_96869a8368e3",
+    "exp_da6b86b67de8"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 67,
+    "chunks": 9,
+    "prompt_chars": [
+      16474,
+      16900,
+      17133,
+      16822,
+      17210,
+      16793,
+      17185,
+      16246,
+      16175
+    ],
+    "max_prompt_chars": 17280,
+    "model_calls": 9,
+    "fallback_splits": [],
+    "parse_failures": []
+  }
+}
