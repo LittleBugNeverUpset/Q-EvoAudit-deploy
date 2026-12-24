@@ -14,6 +14,7 @@ matching logic.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -274,6 +275,144 @@ def ticket_features(ticket: dict[str, Any]) -> dict[str, Any]:
         "api_tokens": api_tokens,
         "evidence_signals": [],
     }
+
+
+_FAILURE_CARD_TOP_KEYS = {
+    "card_id", "batch", "source_model_role", "structural",
+    "predicted", "target", "feedback",
+}
+_FAILURE_CARD_STRUCTURAL_KEYS = {
+    "language", "difficulty", "l4", "l4_subtype", "source_rule_id",
+    "primitive_hint", "call_family", "api_tokens", "literal_params",
+    "literal_param_keys", "unresolved_slots", "evidence_signals",
+}
+_FAILURE_CARD_PREDICTED_KEYS = {
+    "primitive", "mode", "curve", "key_size", "usage",
+}
+_FAILURE_CARD_TARGET_KEYS = {
+    "fact_status", "primitive", "mode_or_curve", "key_size", "usage_context",
+}
+_FAILURE_CARD_FEEDBACK_KEYS = {
+    "failure_kinds", "failure_keys", "crypto_mismatch_fields",
+    "gap_fields", "gap_types", "resolution_status",
+    "usage_resolution_method", "rounds", "tool_calls", "tools_used",
+    "crypto_fix_rules",
+}
+_FAILURE_CARD_PRIVATE_KEYS = {
+    "repo", "repo_id", "repo_ids", "repository", "repositories",
+    "file", "file_path", "filename", "path", "ticket_id", "ticket_ids",
+    "evidence", "raw_code", "source_code", "source_text", "quote",
+    "commit", "url", "uri", "code", "domain", "domain_whitelist",
+}
+
+
+def privacy_scan_failure_cards(cards: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Validate that failure cards are safe to send to an external teacher.
+
+    The scan is deliberately stricter than the local failure-card builder: it
+    whitelists the known de-identified card schema and rejects private keys,
+    paths, URLs, ticket/repository identifiers, and unsafe source text.
+    """
+    rows = list(cards)
+    violations: list[dict[str, Any]] = []
+    strings_checked = 0
+    for index, card in enumerate(rows):
+        card_errors: list[str] = []
+        cid = str(card.get("card_id") or f"row_{index}") if isinstance(card, dict) else f"row_{index}"
+        if not isinstance(card, dict):
+            violations.append({"card_id": cid, "row": index,
+                               "errors": ["card must be an object"]})
+            continue
+        unknown_top = sorted(set(card) - _FAILURE_CARD_TOP_KEYS)
+        if unknown_top:
+            card_errors.append(f"unexpected top-level keys: {unknown_top}")
+        for key in sorted(set(card) & _FAILURE_CARD_PRIVATE_KEYS):
+            card_errors.append(f"private top-level key: {key}")
+
+        nested_specs = (
+            ("structural", _FAILURE_CARD_STRUCTURAL_KEYS),
+            ("predicted", _FAILURE_CARD_PREDICTED_KEYS),
+            ("target", _FAILURE_CARD_TARGET_KEYS),
+            ("feedback", _FAILURE_CARD_FEEDBACK_KEYS),
+        )
+        for field_name, allowed in nested_specs:
+            if field_name not in card:
+                continue
+            value = card.get(field_name)
+            if not isinstance(value, dict):
+                card_errors.append(f"{field_name} must be an object")
+                continue
+            unknown = sorted(set(value) - allowed)
+            if unknown:
+                card_errors.append(f"unexpected {field_name} keys: {unknown}")
+            for key in sorted(set(value) & _FAILURE_CARD_PRIVATE_KEYS):
+                card_errors.append(f"private {field_name} key: {key}")
+
+        structural = card.get("structural") or {}
+        if isinstance(structural, dict):
+            literal_params = structural.get("literal_params") or {}
+            if not isinstance(literal_params, dict):
+                card_errors.append("structural.literal_params must be an object")
+            else:
+                for key in sorted(set(literal_params) & _FAILURE_CARD_PRIVATE_KEYS):
+                    card_errors.append(f"private literal_params key: {key}")
+
+        feedback = card.get("feedback") or {}
+        if isinstance(feedback, dict):
+            gap_types = feedback.get("gap_types") or {}
+            if not isinstance(gap_types, dict):
+                card_errors.append("feedback.gap_types must be an object")
+            else:
+                unknown_gaps = sorted(set(gap_types) - ALLOWED_GAP_FIELDS)
+                if unknown_gaps:
+                    card_errors.append(f"unexpected gap_types fields: {unknown_gaps}")
+
+        for path, text in _walk_strings(card):
+            strings_checked += 1
+            if not _safe_text(text, max_len=800, strict_slash=False):
+                card_errors.append(f"unsafe string: {path}")
+        if card_errors:
+            violations.append({"card_id": cid, "row": index,
+                               "errors": sorted(set(card_errors))})
+    return {
+        "cards": len(rows),
+        "valid": not violations,
+        "strings_checked": strings_checked,
+        "violations": violations,
+    }
+
+
+def external_teacher_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return a minimized, de-identified projection safe for external prompts."""
+    rows = list(cards)
+    scan = privacy_scan_failure_cards(rows)
+    if not scan["valid"]:
+        raise ValueError(
+            f"failure cards failed privacy scan: {len(scan['violations'])} violations")
+
+    def pick(source: Any, allowed: set[str]) -> dict[str, Any]:
+        if not isinstance(source, dict):
+            return {}
+        return {key: copy.deepcopy(source[key]) for key in sorted(allowed)
+                if key in source}
+
+    out: list[dict[str, Any]] = []
+    for card in rows:
+        structural = pick(card.get("structural"), _FAILURE_CARD_STRUCTURAL_KEYS)
+        literal_params = dict(structural.get("literal_params") or {})
+        safe_values, safe_keys = safe_literal_summary(literal_params)
+        structural["literal_params"] = safe_values
+        structural["literal_param_keys"] = safe_keys
+        out.append({
+            "card_id": str(card.get("card_id") or ""),
+            "batch": str(card.get("batch") or ""),
+            "source_model_role": str(card.get("source_model_role") or ""),
+            "structural": structural,
+            "predicted": pick(card.get("predicted"), _FAILURE_CARD_PREDICTED_KEYS),
+            "target": pick(card.get("target"), _FAILURE_CARD_TARGET_KEYS),
+            "feedback": pick(card.get("feedback"), _FAILURE_CARD_FEEDBACK_KEYS),
+        })
+    return out
 
 
 def asset_digest(asset: dict[str, Any]) -> str:

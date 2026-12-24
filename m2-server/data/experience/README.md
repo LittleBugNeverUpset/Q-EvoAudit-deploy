@@ -859,3 +859,45 @@ REPS=2 SEEDS=11,22 bash scripts/run_rsi_loro_all.sh
 If LORO v2 still has no asset-attributable gain, move to one B2 external-teacher
 distillation trial on privacy-scanned de-identified failure cards or targeted
 expansion for the six recurring cross-repo error families.
+
+## B2 external-teacher interface and LORO diagnostics
+
+The offline B2 interface is implemented but no hosted API call is made by the
+test suite:
+
+```bash
+python scripts/propose_experience_assets.py \
+  --cards <de-identified-cards.jsonl> \
+  --mode deepseek \
+  --model deepseek-v4-pro \
+  --think true \
+  --num-ctx 32768 \
+  --max-tokens 4096 \
+  --max-assets 12 \
+  --coverage-aware \
+  --out <candidates.jsonl> \
+  --rejected-out <rejected.jsonl> \
+  --summary <summary.json>
+```
+
+DeepSeek mode refuses cards that fail `privacy_scan_failure_cards()` before
+constructing a client, sends a minimized card projection, omits memory, and
+still applies the same evidence-policy and grounding checks. The API key is
+read from `DEEPSEEK_API_KEY` and is never written to summaries.
+
+For post-run LORO analysis use:
+
+```bash
+python scripts/diagnose_rsi_loro.py \
+  --folds-dir data/rsi_batches/loro_seen_expansion_v1 \
+  --candidates-root data/experience/loro_seen_expansion_v2 \
+  --results-root ../results/m4_w5_rsi_loro_seen_expansion_v2_27b \
+  --tickets ../../data-module/expansion/seen_expansion_pool_v1/seen_expansion_386_tickets.jsonl \
+  --labels ../../data-module/expansion/seen_expansion_pool_v1/seen_expansion_386_labels.jsonl \
+  --out-json ../results/w5_rsi_loro_seen_expansion_v2_diagnostics.json \
+  --out-md ../results/w5_rsi_loro_seen_expansion_v2_diagnostics.md
+```
+
+It reports per-fold same-session control completeness, asset-triggered counts,
+target-family availability/recall, route execution rates, asset-attributable
+joint gain/loss, and untouched outcome drift.
