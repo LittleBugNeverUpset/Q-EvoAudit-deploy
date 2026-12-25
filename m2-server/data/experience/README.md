@@ -923,3 +923,61 @@ It reports per-fold same-session control completeness, asset-triggered counts,
 target-family availability/recall, route execution rates, asset-attributable
 label-aware correct gain/loss (plus legacy joint diagnostics), and untouched
 outcome drift.
+
+## Statistical protocol upgrade (2026-12-25, evaluator v4)
+
+The legacy `SEEDS=11,22` / `temperature=0.0` protocol produced byte-identical
+repeats, so `all_repeats_identical` only measured deterministic execution, not
+statistical power. Evaluator v4 (`scripts/evaluate_rsi_loro.py`, report version
+`w5-rsi-loro-eval-v4`) keeps deterministic identity gates for temperature=0
+runs and switches to paired stochastic gates when temperature>0:
+
+- requires >=3 independent seeds, same seed list in control and trial;
+- requires `stat_protocol.json` + `stat_schedule.jsonl` proving back-to-back
+  paired control/trial runs with alternating order;
+- replaces `all_repeats_identical` / `untouched_tickets_unchanged` with
+  `statistical_protocol_valid`, `stochastic_temperature_positive`,
+  `independent_seeds`, `min_reps`, `paired_seed_controls`,
+  `interleaved_control_trial`, and `untouched_not_materially_worse`;
+- reports per-seed paired statistics and bootstrap 95% CI over seed resamples.
+
+Temperature plumbing is implemented in `m2agent/s0_cli.py` (`--temperature`),
+`scripts/run_s0_smoke.sh` (`TEMPERATURE`), and all candidate runners; `meta.txt`
+and `summary.json` record temperature and seed. `scripts/validate_run_artifacts.py`
+accepts `--stochastic` to validate completeness/metadata without requiring
+row-identical repeats.
+
+Run the interleaved stochastic protocol on new-baseline folds only:
+
+```bash
+python scripts/prepare_seen_expansion_loro_folds.py \
+  --pool ../../data-module/expansion/seen_expansion_pool_v1/seen_expansion_pool_v1.jsonl \
+  --a0-rep1 ../results/m4_w5_rsi_27b_a0_seen_expansion386_pqc_name_v1/rep1/results.jsonl \
+  --a0-rep2 ../results/m4_w5_rsi_27b_a0_seen_expansion386_pqc_name_v1/rep2/results.jsonl \
+  --out-dir data/rsi_batches/loro_seen_expansion_pqc_name_v1 \
+  --combined-tickets ../../data-module/expansion/seen_expansion_pool_v1/seen_expansion_386_tickets.jsonl \
+  --combined-labels ../../data-module/expansion/seen_expansion_pool_v1/seen_expansion_386_labels.jsonl
+
+CONFIG=data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json \
+MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
+FOLDS_DIR=data/rsi_batches/loro_seen_expansion_pqc_name_v1 \
+OUT_ROOT=data/experience/loro_stat_v1 \
+RUN_BASE=m4_w5_rsi_stat_protocol_27b_v1 \
+THROUGH_BATCH=none COVERAGE_AWARE=1 MAX_ASSETS=12 \
+SEEDS=101,102,103,104,105 TEMPERATURE=0.3 \
+bash scripts/run_rsi_stat_protocol.sh
+
+python scripts/evaluate_rsi_loro.py \
+  --folds-dir data/rsi_batches/loro_seen_expansion_pqc_name_v1 \
+  --candidates-root data/experience/loro_stat_v1 \
+  --results-root ../results/m4_w5_rsi_stat_protocol_27b_v1 \
+  --tickets ../../data-module/expansion/seen_expansion_pool_v1/seen_expansion_386_tickets.jsonl \
+  --labels ../../data-module/expansion/seen_expansion_pool_v1/seen_expansion_386_labels.jsonl \
+  --out-json ../results/w5_rsi_stat_protocol_27b_v1_eval.json \
+  --out-md ../results/w5_rsi_stat_protocol_27b_v1_eval.md
+```
+
+Do not reuse old v3-derived folds for this run, and do not run the full 5-seed
+matrix before deterministic shape/inert gates show a candidate library that can
+actually execute on target tickets. See
+`docs/analysis/statistical-protocol-v4-2026-12-25.md`.

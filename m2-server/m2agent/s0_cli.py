@@ -79,6 +79,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="Ollama thinking mode; false for strict JSON")
     ap.add_argument("--seed", type=int, default=None,
                     help="optional fixed Ollama inference seed for reproducible repeats")
+    ap.add_argument("--temperature", type=float, default=None,
+                    help="inference temperature; 0.0 is the deterministic W5 default")
     ap.add_argument("--experience-assets", default=None,
                     help="optional JSONL experience-asset store for structural hints")
     ap.add_argument("--experience-top-k", type=int, default=3,
@@ -225,6 +227,10 @@ def main(argv: list[str] | None = None) -> int:
         tickets = tickets[: args.limit]
 
     think_value = None if args.think == "auto" else (args.think == "true")
+    temperature = (args.temperature if args.temperature is not None
+                   else float(s0_cfg.get("temperature", 0.0)))
+    if temperature < 0.0:
+        raise SystemExit(f"temperature must be >= 0, got {temperature}")
     model_name = args.model or (
         "deepseek-v4-pro" if args.backend == "deepseek" else "qwen2.5-coder:14b"
     )
@@ -233,17 +239,19 @@ def main(argv: list[str] | None = None) -> int:
                             model=model_name, num_ctx=args.num_ctx,
                             max_tokens=args.max_tokens,
                             format_schema=S0_OUTPUT_SCHEMA, think=think_value,
-                            seed=args.seed)
+                            seed=args.seed, temperature=temperature)
         constructor = (OllamaModel(base_url=args.base_url or "http://localhost:11434",
                                    model=args.constructor_model, num_ctx=args.num_ctx,
-                                   seed=args.seed)
+                                   seed=args.seed, temperature=temperature)
                        if args.constructor_model else None)
     elif args.backend == "openai":
         model = OpenAICompatModel(base_url=args.base_url or "http://localhost:8000/v1",
                                   model=model_name, max_tokens=args.max_tokens,
-                                  format_schema=S0_OUTPUT_SCHEMA)
+                                  format_schema=S0_OUTPUT_SCHEMA,
+                                  temperature=temperature)
         constructor = (OpenAICompatModel(base_url=args.base_url or "http://localhost:8000/v1",
-                                         model=args.constructor_model)
+                                         model=args.constructor_model,
+                                         temperature=temperature)
                        if args.constructor_model else None)
     else:
         model = DeepSeekModel(
@@ -251,6 +259,7 @@ def main(argv: list[str] | None = None) -> int:
             model=model_name,
             max_tokens=args.max_tokens,
             timeout=int(os.environ.get("DEEPSEEK_TIMEOUT", "180")),
+            temperature=temperature,
         )
         constructor = (
             DeepSeekModel(
@@ -258,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
                 model=args.constructor_model,
                 max_tokens=args.max_tokens,
                 timeout=int(os.environ.get("DEEPSEEK_TIMEOUT", "180")),
+                temperature=temperature,
             )
             if args.constructor_model else None
         )
@@ -390,6 +400,7 @@ def main(argv: list[str] | None = None) -> int:
                "num_ctx": args.num_ctx,
                "max_tokens": args.max_tokens,
                "seed": args.seed,
+               "temperature": temperature,
                "think": (os.environ.get("DEEPSEEK_THINKING", "enabled")
                          if args.backend == "deepseek" else args.think),
                "loop_config": {"max_rounds": max_rounds,

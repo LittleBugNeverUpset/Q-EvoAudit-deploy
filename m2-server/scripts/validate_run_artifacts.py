@@ -9,7 +9,10 @@ A normal run directory has:
 This script detects the common power-loss / interruption states:
 missing reps, truncated or invalid JSONL lines, missing tickets, missing or
 invalid summary.json, nonzero summary errors, wrong config/seed, and
-non-identical deterministic repeats. It never modifies artifacts.
+non-identical deterministic repeats. In stochastic protocol runs (temperature >
+0, independent seeds) use --stochastic: completeness and seed/temperature
+metadata are checked, while row-level repeat identity is reported but not
+required. It never modifies artifacts.
 
 Exit codes:
     0  complete and consistent
@@ -383,6 +386,7 @@ def _strip_large_fields(report: dict[str, Any]) -> dict[str, Any]:
                 "resolution_status",
                 "errors",
                 "seed",
+                "temperature",
                 "scaffold_config",
                 "elapsed_s",
             )
@@ -439,6 +443,7 @@ def _print_human(summary: dict[str, Any]) -> None:
         print()
 
     print(f"Overall: {summary['status']}")
+    print(f"Protocol mode: {summary.get('protocol_mode', 'deterministic_identity')}")
     if summary.get("reps_identical") is not None:
         print(f"Repeats byte/row identical: {summary['reps_identical']}")
     if summary.get("error"):
@@ -458,10 +463,12 @@ def validate_run(
     expected_reps: int = DEFAULT_REPS,
     expected_seeds: list[str] | None = None,
     expected_count: int | None = None,
+    stochastic: bool = False,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "run_dir": str(run_dir),
         "expected_reps": expected_reps,
+        "protocol_mode": "stochastic" if stochastic else "deterministic_identity",
         "tickets_path": None,
         "expected_tickets": expected_count,
         "config_path": None,
@@ -573,11 +580,35 @@ def validate_run(
                     ) or f"row_{idx + 1}"
                     diff_tickets.append(str(tid))
             result["rep_diff_ticket_ids"] = diff_tickets[:50]
-            errors.append(
-                f"repeats are not row-identical; differing tickets: {diff_tickets[:10]}"
-            )
+            if not stochastic:
+                errors.append(
+                    f"repeats are not row-identical; differing tickets: {diff_tickets[:10]}"
+                )
     else:
         result["reps_identical"] = None
+
+    if stochastic:
+        if len(rep_reports) < 3:
+            errors.append("stochastic protocol requires at least 3 repeats")
+        temperatures: list[float] = []
+        for rep_report in rep_reports:
+            raw_temp = (rep_report.get("meta") or {}).get("temperature")
+            if raw_temp in (None, "", "none"):
+                raw_temp = (rep_report.get("summary") or {}).get("temperature")
+            try:
+                temperatures.append(float(raw_temp))
+            except (TypeError, ValueError):
+                errors.append(
+                    f"{rep_report.get('rep')} missing stochastic temperature metadata"
+                )
+        if temperatures and any(t <= 0.0 for t in temperatures):
+            errors.append(
+                f"stochastic protocol requires temperature > 0; got {temperatures}"
+            )
+        if temperatures and len({round(t, 9) for t in temperatures}) > 1:
+            errors.append(f"temperature differs across repeats: {temperatures}")
+        if len(actual_seeds) != len(rep_reports):
+            errors.append("stochastic protocol requires a seed in every repeat")
 
     result["status"] = "COMPLETE" if not errors and all(r["complete"] for r in rep_reports) else "INCOMPLETE"
     # Remove large row payloads after comparison.
@@ -607,6 +638,8 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="expected ticket count if tickets file is unavailable",
     )
+    parser.add_argument("--stochastic", action="store_true",
+                        help="stochastic paired protocol: allow differing rows across seeds")
     parser.add_argument("--json", action="store_true", help="emit JSON instead of text")
     args = parser.parse_args(argv)
 
@@ -649,6 +682,7 @@ def main(argv: list[str] | None = None) -> int:
         expected_reps=args.reps,
         expected_seeds=expected_seeds,
         expected_count=args.expected_count,
+        stochastic=args.stochastic,
     )
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))

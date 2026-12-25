@@ -609,3 +609,43 @@ def test_s0_cli_requires_explicit_flag_for_candidate_assets(tmp_path, monkeypatc
     capsys.readouterr()
     row = json.loads(out.read_text(encoding="utf-8"))
     assert row["experience_audit"]["retrieved_count"] == 1
+
+
+def test_s0_cli_passes_temperature_and_records_summary(tmp_path, monkeypatch, capsys):
+    from m2agent import s0_cli
+
+    repo = tmp_path / "repos" / "demo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "a.py").write_text("def test_case(key):\n    pass\n", encoding="utf-8")
+    ticket = _ticket()
+    ticket.update({"repo_id": "demo", "file": "src/a.py", "line": 2})
+    tickets_path = tmp_path / "tickets.jsonl"
+    tickets_path.write_text(json.dumps(ticket) + "\n", encoding="utf-8")
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({
+        "S0": {"max_rounds": 1, "max_tool_calls": 0, "max_tasks_per_round": 0},
+        "S2": {}, "S3": {"usage_resolver": "evidence_v2"},
+    }), encoding="utf-8")
+    captured_kwargs = {}
+
+    class FakeOllama:
+        def __init__(self, **kwargs):
+            captured_kwargs.update(kwargs)
+
+        def generate(self, messages):
+            return "not json"
+
+    monkeypatch.setattr(s0_cli, "OllamaModel", FakeOllama)
+    out = tmp_path / "results.jsonl"
+    rc = s0_cli.main([
+        "--tickets", str(tickets_path), "--repo-root", str(tmp_path / "repos"),
+        "--out", str(out), "--backend", "ollama", "--model", "fake",
+        "--scaffold-config", str(config_path), "--limit", "0",
+        "--seed", "101", "--temperature", "0.3",
+    ])
+    assert rc == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert captured_kwargs["temperature"] == 0.3
+    assert captured_kwargs["seed"] == 101
+    assert summary["temperature"] == 0.3
+    assert summary["seed"] == 101

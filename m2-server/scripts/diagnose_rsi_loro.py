@@ -115,6 +115,14 @@ def _load_seed_rows(results_root: Path, fold_id: str, subdir: str | None = None)
     base = results_root / fold_id
     if subdir:
         base = base / subdir
+    rep_dirs = sorted(
+        item.name for item in base.glob("rep*")
+        if item.is_dir() and item.name[3:].isdigit()) if base.is_dir() else []
+    if len(rep_dirs) > 2:
+        raise SystemExit(
+            f"{base} has {len(rep_dirs)} repeats; this deterministic 2-repeat "
+            "diagnostic cannot summarize a stochastic protocol run. Use "
+            "evaluate_rsi_loro.py v4 for stochastic paired statistics.")
     paths = [base / "rep1" / "results.jsonl", base / "rep2" / "results.jsonl"]
     if not paths[0].is_file() or not paths[1].is_file():
         return [], False

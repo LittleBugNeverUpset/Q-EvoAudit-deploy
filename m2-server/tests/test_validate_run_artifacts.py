@@ -156,3 +156,38 @@ def test_validate_run_artifacts_detects_rules_version_and_rep_mismatch(tmp_path)
     assert report2["status"] == "INCOMPLETE"
     assert report2["reps_identical"] is False
     assert report2["rep_diff_ticket_ids"] == ["T-1"]
+
+
+def test_validate_run_artifacts_stochastic_mode_allows_differing_rows(tmp_path):
+    fixture = _make_run(tmp_path, reps=3)
+    # Change one row in each repeat and record stochastic metadata.
+    for idx in range(1, 4):
+        rep_dir = fixture["run_dir"] / f"rep{idx}"
+        meta = (rep_dir / "meta.txt").read_text(encoding="utf-8")
+        (rep_dir / "meta.txt").write_text(
+            meta.replace("think: false", "think: false\ntemperature: 0.3"),
+            encoding="utf-8")
+        _write_jsonl(rep_dir / "results.jsonl", [
+            _row("T-1", primitive="HMAC" if idx == 2 else "AES"),
+            _row("T-2"),
+        ])
+        summary = json.loads((rep_dir / "summary.json").read_text(encoding="utf-8"))
+        summary["temperature"] = 0.3
+        (rep_dir / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+
+    deterministic = validate_run(
+        fixture["run_dir"], tickets_path=fixture["tickets"],
+        config_path=fixture["config"], expected_reps=3,
+        expected_seeds=["11", "12", "13"],
+    )
+    assert deterministic["status"] == "INCOMPLETE"
+    assert deterministic["reps_identical"] is False
+
+    stochastic = validate_run(
+        fixture["run_dir"], tickets_path=fixture["tickets"],
+        config_path=fixture["config"], expected_reps=3,
+        expected_seeds=["11", "12", "13"], stochastic=True,
+    )
+    assert stochastic["status"] == "COMPLETE"
+    assert stochastic["protocol_mode"] == "stochastic"
+    assert stochastic["reps_identical"] is False

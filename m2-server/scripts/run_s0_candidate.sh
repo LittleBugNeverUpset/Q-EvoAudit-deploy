@@ -10,6 +10,8 @@ CONFIG=${CONFIG:?set CONFIG to a resolved scaffold JSON}
 TICKETS=${TICKETS:?set TICKETS to a domain ticket JSONL}
 RUN_BASE=${RUN_BASE:-m4_w4_d65_candidate}
 REPS=${REPS:-2}
+REP_INDEX=${REP_INDEX:-}
+TEMPERATURE=${TEMPERATURE:-0.0}
 LIMIT=${LIMIT:-0}
 SEEDS=${SEEDS:-}
 EXPERIENCE_ASSETS=${EXPERIENCE_ASSETS:-}
@@ -33,11 +35,22 @@ if [ -n "$SEEDS" ]; then
   done
 fi
 
-for rep in $(seq 1 "$REPS"); do
+if [ -n "$REP_INDEX" ]; then
+  if ! [[ "$REP_INDEX" =~ ^[0-9]+$ ]] || [ "$REP_INDEX" -lt 1 ] || [ "$REP_INDEX" -gt "$REPS" ]; then
+    echo "ERROR: REP_INDEX must be in 1..$REPS (got $REP_INDEX)" >&2
+    exit 1
+  fi
+  REP_INDICES=("$REP_INDEX")
+else
+  REP_INDICES=()
+  for rep in $(seq 1 "$REPS"); do REP_INDICES+=("$rep"); done
+fi
+
+for rep in "${REP_INDICES[@]}"; do
   seed="${SEED_VALUES[$((rep - 1))]:-}"
-  echo "== $RUN_BASE rep$rep config=$CONFIG tickets=$TICKETS seed=${seed:-none}"
+  echo "== $RUN_BASE rep$rep config=$CONFIG tickets=$TICKETS seed=${seed:-none} temperature=$TEMPERATURE"
   RUN="$RUN_BASE/rep$rep" SCAFFOLD_CONFIG="$CONFIG" TICKETS="$TICKETS" LIMIT="$LIMIT" \
-    SEED="$seed" \
+    SEED="$seed" TEMPERATURE="$TEMPERATURE" \
     EXPERIENCE_ASSETS="$EXPERIENCE_ASSETS" EXPERIENCE_TOP_K="$EXPERIENCE_TOP_K" \
     EXPERIENCE_INCLUDE_CANDIDATES="$EXPERIENCE_INCLUDE_CANDIDATES" \
     EXPERIENCE_RETRIEVAL_MODE="$EXPERIENCE_RETRIEVAL_MODE" \
