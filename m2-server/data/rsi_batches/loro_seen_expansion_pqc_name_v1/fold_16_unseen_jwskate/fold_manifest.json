@@ -1,0 +1,72 @@
+{
+  "version": "seen-expansion-loro-fold-v1",
+  "fold_id": "fold_16_unseen_jwskate",
+  "heldout_repo": "unseen_jwskate",
+  "heldout_tickets": 19,
+  "train_tickets": 367,
+  "train_repos": [
+    "exp_apache_commons_codec",
+    "exp_apache_shiro",
+    "exp_aws_encryption_sdk_java",
+    "exp_aws_encryption_sdk_python",
+    "exp_bc_java",
+    "exp_django",
+    "exp_netty",
+    "exp_pyca_cryptography",
+    "exp_tink_java",
+    "exp_tink_py",
+    "seed_pyjwt",
+    "seed_python_ecdsa",
+    "seed_python_rsa",
+    "unseen_javacard_fido2",
+    "unseen_jeap_crypto",
+    "unseen_kafka_e2ee",
+    "unseen_python_jose",
+    "unseen_spring_ruoyi"
+  ],
+  "train_failure_cards": 84,
+  "failure_counts": {
+    "crypto_error:key_size": 6,
+    "crypto_error:mode_or_curve": 20,
+    "crypto_error:primitive": 3,
+    "over_resolution": 20,
+    "under_resolution:curve": 4,
+    "under_resolution:key_size": 4,
+    "under_resolution:mode": 6,
+    "under_resolution:primitive": 4,
+    "under_resolution:unspecified": 17,
+    "under_resolution:usage": 17,
+    "usage_error:usage": 1
+  },
+  "files": {
+    "train": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_16_unseen_jwskate/train.jsonl",
+      "sha256": "9045cbb63fa44014fa64dc87c12f2e4bca46712d7f1b21e3bd31e5010a1a116d"
+    },
+    "eval_repo": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_16_unseen_jwskate/eval_repo.jsonl",
+      "sha256": "9728046eeff6e00e55c671d02e1f58cfedaa950adabbf687e82804bd633f45f3"
+    },
+    "train_failure_cards": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_16_unseen_jwskate/train_failure_cards.jsonl",
+      "sha256": "8bc8c1582b8612254bb71248be431bd9255f414663af4a6e1a00d4f1fd2fe997"
+    },
+    "baseline_A0_rep1": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_16_unseen_jwskate/baseline_A0_rep1.jsonl",
+      "sha256": "41cba1fc3a79f03aee0a0aa742ed66950b53e851e5443168707e4264d091bd3d"
+    },
+    "baseline_A0_rep2": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_16_unseen_jwskate/baseline_A0_rep2.jsonl",
+      "sha256": "41cba1fc3a79f03aee0a0aa742ed66950b53e851e5443168707e4264d091bd3d"
+    }
+  },
+  "protocol": {
+    "schema_profile": "expansion-v1",
+    "training_baseline": "A0 (no experience assets)",
+    "training_source": "A0 failure cards on the other 18 seen repos only",
+    "heldout_repo_excluded_from_training": true,
+    "unseen_eval_included": false,
+    "w4_heldout_included": false,
+    "test_v1_included": false
+  }
+}

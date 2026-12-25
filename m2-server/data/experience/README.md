@@ -947,26 +947,37 @@ and `summary.json` record temperature and seed. `scripts/validate_run_artifacts.
 accepts `--stochastic` to validate completeness/metadata without requiring
 row-identical repeats.
 
-Run the interleaved stochastic protocol on new-baseline folds only:
+The versioned new-baseline folds are tracked at
+`data/rsi_batches/loro_seen_expansion_pqc_name_v1/` (19 folds built from the
+adopted `m4_w5_rsi_27b_a0_seen_expansion386_pqc_name_v1` baseline; old v3-derived
+folds remain untouched). The runner has two phases: it first proposes/checks all
+fold candidate stores and aborts before GPU trials if any fold is empty, then
+runs interleaved pairs. Completed folds get `fold_complete.json` markers so an
+interrupted run resumes with `RESUME=1` without mixing candidate stores.
+
+One-command server run (3-seed first pass, validation included):
 
 ```bash
-python scripts/prepare_seen_expansion_loro_folds.py \
-  --pool ../../data-module/expansion/seen_expansion_pool_v1/seen_expansion_pool_v1.jsonl \
-  --a0-rep1 ../results/m4_w5_rsi_27b_a0_seen_expansion386_pqc_name_v1/rep1/results.jsonl \
-  --a0-rep2 ../results/m4_w5_rsi_27b_a0_seen_expansion386_pqc_name_v1/rep2/results.jsonl \
-  --out-dir data/rsi_batches/loro_seen_expansion_pqc_name_v1 \
-  --combined-tickets ../../data-module/expansion/seen_expansion_pool_v1/seen_expansion_386_tickets.jsonl \
-  --combined-labels ../../data-module/expansion/seen_expansion_pool_v1/seen_expansion_386_labels.jsonl
+bash scripts/run_server_rsi_stat_v1.sh
+```
 
+Equivalent explicit form (all variables are overridable):
+
+```bash
 CONFIG=data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json \
 MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
 FOLDS_DIR=data/rsi_batches/loro_seen_expansion_pqc_name_v1 \
 OUT_ROOT=data/experience/loro_stat_v1 \
+RESULTS_ROOT=../results \
 RUN_BASE=m4_w5_rsi_stat_protocol_27b_v1 \
 THROUGH_BATCH=none COVERAGE_AWARE=1 MAX_ASSETS=12 \
-SEEDS=101,102,103,104,105 TEMPERATURE=0.3 \
+SEEDS=101,102,103 TEMPERATURE=0.3 RESUME=1 \
 bash scripts/run_rsi_stat_protocol.sh
+```
 
+After results return (labels are local), evaluate with evaluator v4:
+
+```bash
 python scripts/evaluate_rsi_loro.py \
   --folds-dir data/rsi_batches/loro_seen_expansion_pqc_name_v1 \
   --candidates-root data/experience/loro_stat_v1 \
@@ -977,7 +988,7 @@ python scripts/evaluate_rsi_loro.py \
   --out-md ../results/w5_rsi_stat_protocol_27b_v1_eval.md
 ```
 
-Do not reuse old v3-derived folds for this run, and do not run the full 5-seed
-matrix before deterministic shape/inert gates show a candidate library that can
-actually execute on target tickets. See
+Do not reuse old v3-derived folds for this run. Start with 3 seeds; expand to 5
+seeds only after reviewing the 3-seed result and only if the candidate libraries
+show directional/exercisable effects. See
 `docs/analysis/statistical-protocol-v4-2026-12-25.md`.

@@ -1,0 +1,72 @@
+{
+  "version": "seen-expansion-loro-fold-v1",
+  "fold_id": "fold_15_unseen_jeap_crypto",
+  "heldout_repo": "unseen_jeap_crypto",
+  "heldout_tickets": 9,
+  "train_tickets": 377,
+  "train_repos": [
+    "exp_apache_commons_codec",
+    "exp_apache_shiro",
+    "exp_aws_encryption_sdk_java",
+    "exp_aws_encryption_sdk_python",
+    "exp_bc_java",
+    "exp_django",
+    "exp_netty",
+    "exp_pyca_cryptography",
+    "exp_tink_java",
+    "exp_tink_py",
+    "seed_pyjwt",
+    "seed_python_ecdsa",
+    "seed_python_rsa",
+    "unseen_javacard_fido2",
+    "unseen_jwskate",
+    "unseen_kafka_e2ee",
+    "unseen_python_jose",
+    "unseen_spring_ruoyi"
+  ],
+  "train_failure_cards": 84,
+  "failure_counts": {
+    "crypto_error:key_size": 6,
+    "crypto_error:mode_or_curve": 21,
+    "crypto_error:primitive": 4,
+    "over_resolution": 21,
+    "under_resolution:curve": 4,
+    "under_resolution:key_size": 4,
+    "under_resolution:mode": 6,
+    "under_resolution:primitive": 4,
+    "under_resolution:unspecified": 17,
+    "under_resolution:usage": 16,
+    "usage_error:usage": 1
+  },
+  "files": {
+    "train": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_15_unseen_jeap_crypto/train.jsonl",
+      "sha256": "4226bd9caa41a3011916ad019307741551350703d9a2eb42dd611771416e636c"
+    },
+    "eval_repo": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_15_unseen_jeap_crypto/eval_repo.jsonl",
+      "sha256": "6bb802d13d8e0fa6a94f2ebd3a91b3f9a4872694753416e3936be829ec8d2dec"
+    },
+    "train_failure_cards": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_15_unseen_jeap_crypto/train_failure_cards.jsonl",
+      "sha256": "3c65098beedb5e91f46ea1624c68e8715637c070bd20c16321ae594936fd5267"
+    },
+    "baseline_A0_rep1": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_15_unseen_jeap_crypto/baseline_A0_rep1.jsonl",
+      "sha256": "437399afd1484f679953e5c465896c4c666109242c820b29b78520051f709f1c"
+    },
+    "baseline_A0_rep2": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_15_unseen_jeap_crypto/baseline_A0_rep2.jsonl",
+      "sha256": "437399afd1484f679953e5c465896c4c666109242c820b29b78520051f709f1c"
+    }
+  },
+  "protocol": {
+    "schema_profile": "expansion-v1",
+    "training_baseline": "A0 (no experience assets)",
+    "training_source": "A0 failure cards on the other 18 seen repos only",
+    "heldout_repo_excluded_from_training": true,
+    "unseen_eval_included": false,
+    "w4_heldout_included": false,
+    "test_v1_included": false
+  }
+}
