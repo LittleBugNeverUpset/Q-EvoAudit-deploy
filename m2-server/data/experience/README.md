@@ -825,24 +825,20 @@ The unified 386-ticket batch completed in
 joint 131, under 54, over 21, usage 1.0000, L4 FP 0; both seeds are identical.
 The 19 repo-level folds are in `data/rsi_batches/loro_seen_expansion_v1/`.
 
-Combined engineering rerun (planned, one GPU pass): `w5-pqc-name-fix-v1`
-inherits `w5-crypto-fix-v3.1` (Python EC curve binding) and adds strict
-PQC/Hybrid name rules. Run it once on all 386 tickets with two seeds instead of
-running v3.1 and PQC-name separately:
-
-```bash
-CONFIG=data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json \
-MODEL=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest \
-RUN_BASE=m4_w5_rsi_27b_a0_seen_expansion386_pqc_name_v1 \
-TICKETS=data/rsi_batches/seen_expansion_386.jsonl \
-REPS=2 SEEDS=11,22 \
-bash scripts/run_w5_phase1_candidate.sh
-```
-
-Offline projection over frozen v3 rows: resolved 159→161, joint 131→133,
-BS .8053→.8105, crypto .8239→.8323, usage 1.0000→.9938, over 21 unchanged,
-0 regressions. Gains are engineering fixes (v3.1 EC +1, PQC name +1) and are
-not RSI gains. Do not overwrite `m4_w5_rsi_27b_a0_seen_expansion386_expv1/`.
+Combined engineering rerun (completed 2026-12-25):
+`results/m4_w5_rsi_27b_a0_seen_expansion386_pqc_name_v1/` uses
+`u2_2_pqc_name_fix_v1_expansion_v1.json` (`w5-pqc-name-fix-v1` inherits
+`w5-crypto-fix-v3.1` Python EC curve binding plus strict PQC/Hybrid name
+rules). Both seeds (11,22) are byte-identical, 0 errors, 0 invalid JSON lines,
+and all rows have `rules_version=w5-pqc-name-fix-v1`. Result: resolved
+159→161, joint 131→133, BS .8053→.8105, crypto .8239→.8323, usage
+1.0000→.9938, under 54→52, over 21 unchanged, L4 FP 0. This is the adopted
+current 386-pool A0 engineering baseline; gains (`T-2027-100012` v3.1 EC and
+`T-2027-200002` PQC name) are engineering fixes and never RSI gains. The old
+`m4_w5_rsi_27b_a0_seen_expansion386_expv1/` and old LORO folds remain frozen;
+rebuild versioned failure cards/folds from this baseline before a new LORO/B2
+round. Validate any interrupted run with
+`python scripts/validate_run_artifacts.py ../results/<run-dir> --config ... --tickets ... --reps 2 --seeds 11,22`.
 
 The 19-repo 27B LORO v1 completed in
 `results/m4_w5_rsi_loro_seen_expansion_v1_27b/` and is a **negative result**:
