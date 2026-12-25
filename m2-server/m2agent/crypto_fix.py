@@ -31,12 +31,14 @@ CRYPTO_FIX_RULES_VERSION_V1 = "w5-crypto-fix-v1"
 CRYPTO_FIX_RULES_VERSION_V2 = "w5-crypto-fix-v2"
 CRYPTO_FIX_RULES_VERSION_V3 = "w5-crypto-fix-v3"
 CRYPTO_FIX_RULES_VERSION_V3_1 = "w5-crypto-fix-v3.1"
+CRYPTO_FIX_RULES_VERSION_PQC_NAME_V1 = "w5-pqc-name-fix-v1"
 CRYPTO_FIX_RULES_VERSION = CRYPTO_FIX_RULES_VERSION_V1
 SUPPORTED_CRYPTO_FIX_RULES_VERSIONS = {
     CRYPTO_FIX_RULES_VERSION_V1,
     CRYPTO_FIX_RULES_VERSION_V2,
     CRYPTO_FIX_RULES_VERSION_V3,
     CRYPTO_FIX_RULES_VERSION_V3_1,
+    CRYPTO_FIX_RULES_VERSION_PQC_NAME_V1,
 }
 CRYPTO_FIELDS = ("primitive", "mode", "curve", "key_size")
 
@@ -681,6 +683,141 @@ def _local_pqc_modes_v2(
 def _single_canonical_pqc_mode(primitive: str, value: Any) -> str:
     matches = _canonical_pqc_modes(primitive, str(value or ""))
     return matches[0] if len(matches) == 1 else str(value or "")
+
+
+_HYBRID_COMPOSITE_RE = re.compile(
+    r"^\s*ML[-_ ]?DSA[-_ ]?(44|65|87)[-_ ]*(Ed25519|Ed448)"
+    r"(?:[-_ ]*(SHA[-_ ]?(?:512|384|256)|SHAKE[-_ ]?(?:128|256)))?\s*$",
+    re.I,
+)
+_SLH_DSA_PARAM_RE = re.compile(
+    r"SLH[-_ ]?DSA[-_ ]?(SHA2|SHAKE)[-_ ]?(128|192|256)[-_ ]?([sSfF])"
+    r"(?![A-Za-z0-9])",
+    re.I,
+)
+_XWING_MLKEM_REF_RE = re.compile(
+    r"\bMLKEMParameters\s*\.\s*ml_kem_(512|768|1024)\b")
+_STRING_LITERAL_RE = re.compile(
+    r'"([^"\\]*(?:\\.[^"\\]*)*)"|\'([^\'\\]*(?:\\.[^\'\\]*)*)\'')
+_IDENTIFIER_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\b")
+
+
+def _hybrid_composite_canonical(text: Any) -> str | None:
+    match = _HYBRID_COMPOSITE_RE.fullmatch(str(text or ""))
+    if match is None:
+        return None
+    size = match.group(1)
+    signature = "Ed25519" if match.group(2).lower() == "ed25519" else "Ed448"
+    tail = match.group(3)
+    if tail:
+        suffix = re.sub(r"[-_ ]+", "", tail.upper())
+        return f"MLDSA{size}-{signature}-{suffix}"
+    return f"MLDSA{size}-{signature}"
+
+
+def _slh_dsa_canonical_modes(text: Any) -> list[str]:
+    modes: list[str] = []
+    for match in _SLH_DSA_PARAM_RE.finditer(str(text or "")):
+        mode = (f"SLH-DSA-{match.group(1).upper()}-"
+                f"{match.group(2)}{match.group(3).lower()}")
+        if mode not in modes:
+            modes.append(mode)
+    return modes
+
+
+def _line_string_literals(text: str) -> list[str]:
+    return [
+        (match.group(1) if match.group(1) is not None else match.group(2))
+        for match in _STRING_LITERAL_RE.finditer(text or "")
+    ]
+
+
+def _resolved_constant_candidates(
+    source_at_line: str, class_sources: Iterable[tuple[str, list[str]]],
+) -> list[tuple[str, str, int, str]]:
+    found: list[tuple[str, str, int, str]] = []
+    seen: set[str] = set()
+    for identifier in _IDENTIFIER_RE.findall(source_at_line or ""):
+        if identifier in seen:
+            continue
+        seen.add(identifier)
+        resolved = _resolve_string_constant(class_sources, identifier)
+        if resolved is not None:
+            found.append(resolved)
+    return found
+
+
+def _hybrid_composite_source_mode(
+    source_at_line: str, class_sources: Iterable[tuple[str, list[str]]],
+    file_rel: str, ticket_line: int,
+) -> tuple[str, str, int, str] | None:
+    candidates: dict[str, tuple[str, int, str]] = {}
+    for literal in _line_string_literals(source_at_line):
+        mode = _hybrid_composite_canonical(literal)
+        if mode:
+            candidates.setdefault(mode, (file_rel, ticket_line, source_at_line))
+    for value, path, line_no, raw in _resolved_constant_candidates(
+            source_at_line, class_sources):
+        mode = _hybrid_composite_canonical(value)
+        if mode:
+            candidates.setdefault(mode, (path, line_no, raw))
+    if len(candidates) != 1:
+        return None
+    mode, (path, line_no, raw) = next(iter(candidates.items()))
+    return mode, path, line_no, raw
+
+
+def _slh_dsa_source_mode(
+    source_at_line: str, class_sources: Iterable[tuple[str, list[str]]],
+    file_rel: str, ticket_line: int,
+) -> tuple[str, str, int, str] | None:
+    candidates: dict[str, tuple[str, int, str]] = {}
+    for literal in _line_string_literals(source_at_line):
+        for mode in _slh_dsa_canonical_modes(literal):
+            candidates.setdefault(mode, (file_rel, ticket_line, source_at_line))
+    for value, path, line_no, raw in _resolved_constant_candidates(
+            source_at_line, class_sources):
+        for mode in _slh_dsa_canonical_modes(value):
+            candidates.setdefault(mode, (path, line_no, raw))
+    if len(candidates) != 1:
+        return None
+    mode, (path, line_no, raw) = next(iter(candidates.items()))
+    return mode, path, line_no, raw
+
+
+def _xwing_mlkem_source_mode(
+    repo_root: str | Path | None, file_rel: str, source_at_line: str,
+) -> tuple[str, str, int, str] | None:
+    if repo_root is None or not file_rel:
+        return None
+    if not re.search(r"\bMLKEM(?:Generator|Extractor)\b", source_at_line or ""):
+        return None
+    root = Path(repo_root).resolve()
+    path = (root / file_rel).resolve()
+    try:
+        path.relative_to(root)
+    except ValueError:
+        return None
+    if not path.is_file() or not path.stem.startswith("XWing"):
+        return None
+    candidates: dict[str, tuple[str, int, str]] = {}
+    for sibling in sorted(path.parent.glob("XWing*.java")):
+        try:
+            rel = sibling.resolve().relative_to(root).as_posix()
+        except ValueError:
+            continue
+        lines = sibling.read_text(encoding="utf-8", errors="replace").splitlines()
+        for line_no, text in enumerate(lines, start=1):
+            stripped = text.lstrip()
+            if stripped.startswith(("//", "*", "/*")):
+                continue
+            for match in _XWING_MLKEM_REF_RE.finditer(text):
+                mode = f"ML-KEM-{match.group(1)}"
+                candidates.setdefault(mode, (rel, line_no, text))
+    if len(candidates) != 1:
+        return None
+    mode, (rel, line_no, raw) = next(iter(candidates.items()))
+    return mode, rel, line_no, raw
 
 
 _EC_CURVE_ALIASES = {
@@ -1552,7 +1689,8 @@ def apply_crypto_fix(
     # both null and mis-counted values (for example, counting quote
     # delimiters) while leaving dynamic and cross-file bindings untouched.
     if (rules_version in {CRYPTO_FIX_RULES_VERSION_V3,
-                          CRYPTO_FIX_RULES_VERSION_V3_1}
+                          CRYPTO_FIX_RULES_VERSION_V3_1,
+                          CRYPTO_FIX_RULES_VERSION_PQC_NAME_V1}
             and primitive == "HMAC" and source and file_rel.endswith(".py")):
         ticket_call = str((ticket.get("candidate") or {}).get("call") or "")
         resolved_key = _hmac_literal_key_size(source, ticket_line, ticket_call)
@@ -1574,13 +1712,110 @@ def apply_crypto_fix(
                 resolved_key.reason,
             )
 
+    # 4c. w5-pqc-name-fix-v1: strict source-name rules for PQC/Hybrid
+    # primitives.  The earlier PQC parser matches generic parameter substrings
+    # and can mis-read identifiers such as SLH_DSA_128_PRIVATE_KEY_SIZE_BYTES.
+    # This version resolves exact same-file/class string constants and literals
+    # at the ticket callsite (composite ML-DSA+Ed25519/Ed448 names, strict
+    # SLH-DSA SHA2/SHAKE parameter sets) and the sibling XWing MLKEMParameters
+    # parameter for X-Wing KEM wrappers.  Dynamic, missing or ambiguous names
+    # stay untouched.
+    pqc_name_resolved = False
+    if rules_version == CRYPTO_FIX_RULES_VERSION_PQC_NAME_V1:
+        if primitive in {"ML-DSA", "ML-KEM", "Hybrid", "UNKNOWN", ""}:
+            composite = _hybrid_composite_source_mode(
+                source_at_line, class_sources, file_rel, ticket_line)
+            if composite is not None:
+                canonical, cpath, cline, craw = composite
+                needs_primitive = fact.get("primitive") != "Hybrid"
+                needs_mode = fact.get("mode") != canonical
+                if needs_primitive or needs_mode:
+                    supports = [name for name, needed in (
+                        ("primitive", needs_primitive), ("mode", needs_mode))
+                        if needed]
+                    eid = _add_evidence(
+                        fixed, file_path=cpath, line=cline, raw_code=craw,
+                        supports=supports,
+                        summary=f"explicit composite signature name {canonical}",
+                    )
+                    if needs_primitive:
+                        _set_field(
+                            fact, field_evidence, corrections, "primitive",
+                            "Hybrid", "hybrid_composite_algorithm_name", [eid],
+                            f"source algorithm name {canonical} is an "
+                            "ML-DSA + classical composite signature",
+                        )
+                    if needs_mode:
+                        _set_field(
+                            fact, field_evidence, corrections, "mode",
+                            canonical, "hybrid_composite_algorithm_name", [eid],
+                            f"source algorithm constant/literal fixes composite "
+                            f"name {canonical}",
+                        )
+                primitive = "Hybrid"
+                pqc_name_resolved = True
+        if primitive == "SLH-DSA" and not pqc_name_resolved:
+            slh_mode = _slh_dsa_source_mode(
+                source_at_line, class_sources, file_rel, ticket_line)
+            if slh_mode is not None:
+                canonical, cpath, cline, craw = slh_mode
+                if fact.get("mode") != canonical:
+                    eid = _add_evidence(
+                        fixed, file_path=cpath, line=cline, raw_code=craw,
+                        supports=["mode"],
+                        summary=f"explicit SLH-DSA parameter set {canonical}",
+                    )
+                    _set_field(
+                        fact, field_evidence, corrections, "mode", canonical,
+                        "slh_dsa_parameter_set_name", [eid],
+                        f"source constant/literal fixes SLH-DSA parameter set "
+                        f"{canonical}",
+                    )
+                pqc_name_resolved = True
+        if (primitive in {"Hybrid", "ML-KEM", "ML-DSA", "UNKNOWN", ""}
+                and not pqc_name_resolved):
+            xwing_mode = _xwing_mlkem_source_mode(
+                repo_root, file_rel, source_at_line)
+            if xwing_mode is not None:
+                canonical, cpath, cline, craw = xwing_mode
+                needs_primitive = fact.get("primitive") != "ML-KEM"
+                needs_mode = fact.get("mode") != canonical
+                if needs_primitive or needs_mode:
+                    supports = [name for name, needed in (
+                        ("primitive", needs_primitive), ("mode", needs_mode))
+                        if needed]
+                    eid = _add_evidence(
+                        fixed, file_path=cpath, line=cline, raw_code=craw,
+                        supports=supports,
+                        summary=f"X-Wing sibling ML-KEM parameter {canonical}",
+                    )
+                    if needs_primitive:
+                        _set_field(
+                            fact, field_evidence, corrections, "primitive",
+                            "ML-KEM", "xwing_sibling_mlkem_parameter", [eid],
+                            f"X-Wing wrapper consumes the ML-KEM share ({canonical})",
+                        )
+                    if needs_mode:
+                        _set_field(
+                            fact, field_evidence, corrections, "mode",
+                            canonical, "xwing_sibling_mlkem_parameter", [eid],
+                            f"same-directory X-Wing siblings fix ML-KEM "
+                            f"parameter {canonical}",
+                        )
+                primitive = "ML-KEM"
+                pqc_name_resolved = True
+
     # 5. PQC parameter sets are accepted only when the ticket-local preview
     # or inspect window explicitly exposes exactly one parameter set for the
     # same primitive.  Repository-wide or knowledge tokens are never used.
-    if primitive in _PQC_MODES:
+    skip_generic_pqc = (
+        rules_version == CRYPTO_FIX_RULES_VERSION_PQC_NAME_V1
+        and (pqc_name_resolved or primitive == "SLH-DSA"))
+    if primitive in _PQC_MODES and not skip_generic_pqc:
         if rules_version in {CRYPTO_FIX_RULES_VERSION_V2,
                              CRYPTO_FIX_RULES_VERSION_V3,
-                             CRYPTO_FIX_RULES_VERSION_V3_1}:
+                             CRYPTO_FIX_RULES_VERSION_V3_1,
+                             CRYPTO_FIX_RULES_VERSION_PQC_NAME_V1}:
             valid_modes, excluded_modes, ids = _local_pqc_modes_v2(
                 evidence, source, file_rel, ticket_line, primitive)
             if len(valid_modes) == 1:
@@ -1616,7 +1851,8 @@ def apply_crypto_fix(
     # a sibling method or a whole-file constant.
     if (rules_version in {CRYPTO_FIX_RULES_VERSION_V2,
                           CRYPTO_FIX_RULES_VERSION_V3,
-                          CRYPTO_FIX_RULES_VERSION_V3_1}
+                          CRYPTO_FIX_RULES_VERSION_V3_1,
+                          CRYPTO_FIX_RULES_VERSION_PQC_NAME_V1}
             and source_at_line):
         ec_callsite = _ec_callsite(source_at_line)
         if ec_callsite is not None:
@@ -1677,7 +1913,8 @@ def apply_crypto_fix(
     # module-level assignment).  This is the EC analogue of the HMAC v3 literal
     # rules and only fires for EC primitives with a missing or mismatched
     # curve; dynamic, parameter-fed, and ambiguous bindings stay untouched.
-    if (rules_version == CRYPTO_FIX_RULES_VERSION_V3_1
+    if (rules_version in {CRYPTO_FIX_RULES_VERSION_V3_1,
+                          CRYPTO_FIX_RULES_VERSION_PQC_NAME_V1}
             and primitive in {"ECDSA", "ECDH"}
             and source and file_rel.endswith(".py")):
         ticket_call = str((ticket.get("candidate") or {}).get("call") or "")

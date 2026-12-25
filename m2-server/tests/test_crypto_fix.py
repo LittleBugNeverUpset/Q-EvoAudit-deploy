@@ -1148,6 +1148,177 @@ def test_v3_hmac_post_verifier_repairs_and_recomputes(tmp_path):
     assert out["crypto_fix_audit"]["corrections"][0]["new"] == 48
 
 
+def test_pqc_name_fix_v1_hybrid_composite_constant_and_frozen_old_versions(tmp_path):
+    _write(
+        tmp_path, "src/A.java",
+        "class A {\n"
+        "  private static final String MLDSA44_ED25519_SHA512_ALGORITHM = "
+        "\"MLDSA44-Ed25519-SHA512\";\n"
+        "  boolean f(Object p) throws Exception {\n"
+        "    return KeyFactory.getInstance(MLDSA44_ED25519_SHA512_ALGORITHM, p);\n"
+        "  }\n"
+        "}\n",
+    )
+    ticket = _ticket("src/A.java", 4, "ML-DSA", "getInstance")
+    row = _row(
+        "src/A.java",
+        {"primitive": "ML-DSA", "mode": "ML-DSA-44", "curve": None,
+         "key_size": None},
+        raw="return KeyFactory.getInstance(MLDSA44_ED25519_SHA512_ALGORITHM, p);",
+    )
+    fixed = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-pqc-name-fix-v1")
+    assert fixed["fact"]["primitive"] == "Hybrid"
+    assert fixed["fact"]["mode"] == "MLDSA44-Ed25519-SHA512"
+    rules = [c["rule"] for c in fixed["crypto_fix_audit"]["corrections"]]
+    assert rules == ["hybrid_composite_algorithm_name",
+                     "hybrid_composite_algorithm_name"]
+    old = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-crypto-fix-v3.1")
+    assert old["fact"]["primitive"] == "ML-DSA"
+    assert old["fact"]["mode"] == "ML-DSA-44"
+    assert old["crypto_fix_audit"]["corrections"] == []
+
+
+def test_pqc_name_fix_v1_slh_dsa_strict_parameter_set_not_size_identifier(tmp_path):
+    _write(
+        tmp_path, "src/Slh.java",
+        "class Slh {\n"
+        "  private static final String SLH_DSA_SHA2_128S_ALGORITHM = "
+        "\"SLH-DSA-SHA2-128S\";\n"
+        "  boolean sizeOk(SlhDsaParameters p) {\n"
+        "    return p.getPrivateKeySize() != "
+        "SlhDsaParameters.SLH_DSA_128_PRIVATE_KEY_SIZE_BYTES;\n"
+        "  }\n"
+        "  KeyPairGenerator g(Object p) throws Exception {\n"
+        "    return KeyPairGenerator.getInstance("
+        "SLH_DSA_SHA2_128S_ALGORITHM, p);\n"
+        "  }\n"
+        "}\n",
+    )
+    ticket = _ticket("src/Slh.java", 7, "SLH-DSA", "getInstance")
+    row = _row(
+        "src/Slh.java",
+        {"primitive": "SLH-DSA", "mode": None, "curve": None, "key_size": None},
+        raw="return KeyPairGenerator.getInstance(SLH_DSA_SHA2_128S_ALGORITHM, p);",
+    )
+    fixed = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-pqc-name-fix-v1")
+    assert fixed["fact"]["mode"] == "SLH-DSA-SHA2-128s"
+    assert [c["rule"] for c in fixed["crypto_fix_audit"]["corrections"]] == [
+        "slh_dsa_parameter_set_name"]
+    old = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-crypto-fix-v3.1")
+    assert old["fact"]["mode"] == "SLH-DSA-128"
+    _write(
+        tmp_path, "src/SizeOnly.java",
+        "class SizeOnly {\n"
+        "  boolean f(SlhDsaParameters p) {\n"
+        "    return p.getPrivateKeySize() != "
+        "SlhDsaParameters.SLH_DSA_128_PRIVATE_KEY_SIZE_BYTES;\n"
+        "  }\n"
+        "}\n",
+    )
+    size_ticket = _ticket("src/SizeOnly.java", 3, "SLH-DSA", "getPrivateKeySize")
+    size_row = _row(
+        "src/SizeOnly.java",
+        {"primitive": "SLH-DSA", "mode": None, "curve": None, "key_size": None},
+        raw="return p.getPrivateKeySize() != "
+            "SlhDsaParameters.SLH_DSA_128_PRIVATE_KEY_SIZE_BYTES;",
+    )
+    untouched = apply_crypto_fix(
+        size_row, size_ticket, tmp_path, rules_version="w5-pqc-name-fix-v1")
+    assert untouched["fact"]["mode"] is None
+    assert untouched["crypto_fix_audit"]["corrections"] == []
+
+
+def test_pqc_name_fix_v1_xwing_sibling_mlkem_and_ambiguity(tmp_path):
+    _write(
+        tmp_path, "src/xwing/XWingPublicKeyParameters.java",
+        "class XWingPublicKeyParameters {\n"
+        "  void f() {\n"
+        "    init(MLKEMParameters.ml_kem_768);\n"
+        "  }\n"
+        "}\n",
+    )
+    _write(
+        tmp_path, "src/xwing/XWingKEMGenerator.java",
+        "class XWingKEMGenerator {\n"
+        "  void f() {\n"
+        "    Object g = new MLKEMGenerator(random);\n"
+        "  }\n"
+        "}\n",
+    )
+    ticket = _ticket("src/xwing/XWingKEMGenerator.java", 3, "Hybrid",
+                     "MLKEMGenerator")
+    row = _row(
+        "src/xwing/XWingKEMGenerator.java",
+        {"primitive": "Hybrid", "mode": None, "curve": None, "key_size": None},
+        raw="Object g = new MLKEMGenerator(random);",
+    )
+    fixed = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-pqc-name-fix-v1")
+    assert fixed["fact"]["primitive"] == "ML-KEM"
+    assert fixed["fact"]["mode"] == "ML-KEM-768"
+    assert {c["rule"] for c in fixed["crypto_fix_audit"]["corrections"]} == {
+        "xwing_sibling_mlkem_parameter"}
+    old = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-crypto-fix-v3.1")
+    assert old["fact"]["primitive"] == "Hybrid"
+    assert old["fact"]["mode"] is None
+
+    _write(
+        tmp_path, "src/amb/XWingPublicKeyParameters.java",
+        "class XWingPublicKeyParameters {\n"
+        "  void f() {\n"
+        "    init(MLKEMParameters.ml_kem_768);\n"
+        "    init(MLKEMParameters.ml_kem_1024);\n"
+        "  }\n"
+        "}\n",
+    )
+    _write(
+        tmp_path, "src/amb/XWingKEMGenerator.java",
+        "class XWingKEMGenerator {\n"
+        "  void f() {\n"
+        "    Object g = new MLKEMGenerator(random);\n"
+        "  }\n"
+        "}\n",
+    )
+    amb_ticket = _ticket("src/amb/XWingKEMGenerator.java", 3, "Hybrid",
+                         "MLKEMGenerator")
+    amb_row = _row(
+        "src/amb/XWingKEMGenerator.java",
+        {"primitive": "Hybrid", "mode": None, "curve": None, "key_size": None},
+        raw="Object g = new MLKEMGenerator(random);",
+    )
+    ambiguous = apply_crypto_fix(
+        amb_row, amb_ticket, tmp_path, rules_version="w5-pqc-name-fix-v1")
+    assert ambiguous["fact"]["primitive"] == "Hybrid"
+    assert ambiguous["fact"]["mode"] is None
+    assert ambiguous["crypto_fix_audit"]["corrections"] == []
+
+
+def test_pqc_name_fix_v1_inherits_v31_ec_binding(tmp_path):
+    _write(
+        tmp_path, "src/ec.py",
+        "def derive():\n"
+        "    curve = ec.SECP256K1()\n"
+        "    return ec.generate_private_key(curve)\n",
+    )
+    ticket = _ticket("src/ec.py", 3, "ECDSA", "ec.generate_private_key")
+    ticket["language"] = "python"
+    row = _row(
+        "src/ec.py",
+        {"primitive": "ECDSA", "mode": None, "curve": None, "key_size": None},
+        raw="return ec.generate_private_key(curve)",
+    )
+    fixed = apply_crypto_fix(
+        row, ticket, tmp_path, rules_version="w5-pqc-name-fix-v1")
+    assert fixed["fact"]["curve"] == "secp256k1"
+    assert any(c["rule"].startswith("ec_python_")
+               for c in fixed["crypto_fix_audit"]["corrections"])
+
+
 def test_config_wrapper_reads_crypto_fix_flag():
     from m2agent.s0_cli import _load_scaffold_config
 
@@ -1167,6 +1338,9 @@ def test_config_wrapper_reads_crypto_fix_flag():
     v31 = _load_scaffold_config(base / "u2_2_crypto_fix_v3_1_expansion_v1.json")
     assert v31["S3"]["crypto_fix"] is True
     assert v31["S3"]["crypto_fix_rules_version"] == "w5-crypto-fix-v3.1"
+    pqc = _load_scaffold_config(base / "u2_2_pqc_name_fix_v1_expansion_v1.json")
+    assert pqc["S3"]["crypto_fix"] is True
+    assert pqc["S3"]["crypto_fix_rules_version"] == "w5-pqc-name-fix-v1"
 
 
 

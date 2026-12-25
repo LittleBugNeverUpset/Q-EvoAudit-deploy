@@ -19,10 +19,12 @@ from m2agent.experience_evolution import (
     compile_trials,
     coverage_ordered_failure_groups,
     evaluate_trial,
+    failure_card_shape,
     privacy_scan_assets,
     propose_deterministic,
     propose_from_model_payload,
     select_coverage_assets,
+    shape_gate_violations,
     select_seen_tickets,
     target_family_coverage,
     write_jsonl,
@@ -698,6 +700,156 @@ def test_proposer_messages_include_distinct_action_shapes():
     assert "tool_route only fills a missing or non-whitelisted tool" in messages[0]["content"]
     assert "semantic anchors" in messages[0]["content"]
     assert "Cover Java and non-L4 patterns" in messages[0]["content"]
+
+
+def _shape_card(card_id, *, resolution_status, gap_fields, tool_calls,
+                call_family="jwt.encode", primitive="HMAC"):
+    card = _coverage_card(
+        card_id, language="python", call_family=call_family,
+        primitive=primitive, usage="Token_Signing", under=True)
+    card["feedback"].update({
+        "resolution_status": resolution_status,
+        "gap_fields": list(gap_fields),
+        "tool_calls": tool_calls,
+        "tools_used": ["inspect_code_window"] * tool_calls,
+    })
+    return card
+
+
+def test_failure_card_shape_classifies_tool_gap_shapes():
+    assert failure_card_shape(_shape_card(
+        "c1", resolution_status="abstain", gap_fields=[], tool_calls=0)
+    ) == "abstain_without_gap"
+    assert failure_card_shape(_shape_card(
+        "c2", resolution_status="manual_review", gap_fields=["mode"],
+        tool_calls=0)) == "gap_without_tool"
+    assert failure_card_shape(_shape_card(
+        "c3", resolution_status="manual_review", gap_fields=["mode"],
+        tool_calls=2)) == "gaps_already_have_tools"
+    assert failure_card_shape(_shape_card(
+        "c4", resolution_status="resolved", gap_fields=[], tool_calls=0)
+    ) == "resolved_without_gap"
+    assert failure_card_shape(_shape_card(
+        "c5", resolution_status="resolved", gap_fields=[], tool_calls=1)
+    ) == "resolved_with_tools"
+    assert failure_card_shape(_shape_card(
+        "c6", resolution_status="failed_evidence", gap_fields=[],
+        tool_calls=0)) == "other"
+
+
+def test_shape_gate_requires_actionability_and_semantic_anchor():
+    abstain_card = _shape_card(
+        "c1", resolution_status="abstain", gap_fields=[], tool_calls=0)
+    inert_card = _shape_card(
+        "c2", resolution_status="manual_review", gap_fields=["mode"],
+        tool_calls=2)
+    resolved_card = _shape_card(
+        "c3", resolution_status="resolved", gap_fields=[], tool_calls=0)
+    route_no_flag = make_asset(
+        asset_type="tool_route", title="Trace JWT encode definitions",
+        when={"call_family": "jwt.encode", "primitive_hint": "hmac"},
+        action={"tool": "trace_symbol_def", "when_gap": "mode",
+                "expected_support": ["mode"],
+                "args_template": {"symbol": "{ticket.call_symbol}",
+                                  "from_file": "{ticket.file}"}},
+        provenance={"source_card_ids": ["c1"]},
+    )
+    violations = shape_gate_violations(route_no_flag, [abstain_card])
+    assert any(v.startswith("shape_abstain_without_gap_requires_pre_abstain")
+               for v in violations)
+    assert shape_gate_violations(
+        {**route_no_flag, "action": {**route_no_flag["action"],
+                                     "allow_pre_abstain": True}},
+        [abstain_card]) == []
+    inert = shape_gate_violations(route_no_flag, [inert_card])
+    assert any(v.startswith("shape_gaps_already_have_tools_route_inert")
+               for v in inert)
+    resolved = shape_gate_violations(route_no_flag, [resolved_card])
+    assert any(v.startswith("shape_resolved_without_gap_requires_pre_resolution")
+               for v in resolved)
+    assert shape_gate_violations(
+        {**route_no_flag, "action": {**route_no_flag["action"],
+                                     "allow_pre_resolution": True}},
+        [resolved_card]) == []
+    language_only = {**route_no_flag, "when": {"language": "python"}}
+    anchor = shape_gate_violations(
+        {**language_only, "action": {**language_only["action"],
+                                     "allow_pre_abstain": True}},
+        [abstain_card])
+    assert any(v.startswith("trigger_missing_semantic_anchor") for v in anchor)
+    hint = make_asset(
+        asset_type="evidence_hint", title="Check source evidence",
+        when={"language": "python"},
+        action={"guidance": "Inspect explicit source evidence before resolving."},
+        provenance={"source_card_ids": ["c1"]},
+    )
+    assert any(v.startswith("trigger_missing_semantic_anchor")
+               for v in shape_gate_violations(hint, [abstain_card]))
+    hint_semantic = make_asset(
+        asset_type="evidence_hint", title="Check source evidence",
+        when={"call_family": "jwt.encode"},
+        action={"guidance": "Inspect explicit source evidence before resolving."},
+        provenance={"source_card_ids": ["c2"]},
+    )
+    assert shape_gate_violations(hint_semantic, [inert_card]) == []
+
+
+def test_model_proposal_enforces_shape_gate():
+    cards = [
+        _shape_card("c1", resolution_status="abstain", gap_fields=[],
+                    tool_calls=0),
+        _shape_card("c2", resolution_status="manual_review", gap_fields=["mode"],
+                    tool_calls=2),
+    ]
+    base = {
+        "assets": [{
+            "asset_type": "tool_route",
+            "title": "Trace JWT encode symbols",
+            "when": {"call_family": "jwt.encode", "primitive_hint": "hmac"},
+            "action": {"tool": "trace_symbol_def", "when_gap": "mode",
+                       "expected_support": ["mode"],
+                       "args_template": {"symbol": "{ticket.call_symbol}",
+                                         "from_file": "{ticket.file}"}},
+            "rationale": "Seen JWT gap cluster.",
+        }],
+    }
+    accepted, rejected = propose_from_model_payload(
+        base, cards[:1], model_role="local_27b")
+    assert accepted == []
+    assert "shape gate violation" in rejected[0]["reason"]
+    assert "shape_abstain_without_gap_requires_pre_abstain" in rejected[0]["reason"]
+    fixed = {"assets": [{**base["assets"][0],
+                         "action": {**base["assets"][0]["action"],
+                                    "allow_pre_abstain": True}}]}
+    accepted, rejected = propose_from_model_payload(
+        fixed, cards[:1], model_role="local_27b")
+    assert len(accepted) == 1 and rejected == []
+    accepted, rejected = propose_from_model_payload(
+        fixed, cards[1:2], model_role="local_27b")
+    assert accepted == []
+    assert "shape_gaps_already_have_tools_route_inert" in rejected[0]["reason"]
+
+
+def test_proposer_clusters_expose_failure_shapes_and_route_requirements():
+    cards = [
+        _shape_card("c1", resolution_status="abstain", gap_fields=[],
+                    tool_calls=0),
+        _shape_card("c2", resolution_status="manual_review", gap_fields=["mode"],
+                    tool_calls=2),
+    ]
+    messages = build_proposer_messages(cards, compact=True)
+    user = json.loads(messages[1]["content"])
+    cluster = user["failure_card_clusters"][0]
+    assert cluster["failure_shapes"] == {
+        "abstain_without_gap": 1, "gaps_already_have_tools": 1}
+    assert set(cluster["route_requirements"]) == {
+        "tool_route requires allow_pre_abstain=true (gap is never emitted)",
+        "tool_route is inert because the gap already has a valid tool; "
+        "use evidence_hint or omit",
+    }
+    assert "obey them deterministically" in messages[0]["content"]
+    assert "allow_pre_abstain=true" in messages[0]["content"]
+    assert "must use evidence_hint or be omitted" in messages[0]["content"]
 
 
 def test_deterministic_proposer_emits_pre_abstain_tool_route():

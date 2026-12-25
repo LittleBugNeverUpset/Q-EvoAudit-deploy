@@ -576,6 +576,92 @@ def _is_under_resolution_card(card: dict[str, Any]) -> bool:
     )
 
 
+def failure_card_shape(card: dict[str, Any]) -> str:
+    """Classify the baseline tool/gap shape recorded on one failure card.
+
+    The shapes drive deterministic route-actionability constraints:
+    ``abstain_without_gap`` only fires through ``allow_pre_abstain``,
+    ``gaps_already_have_tools`` / ``resolved_with_tools`` are inert for any
+    passive route, and ``resolved_without_gap`` only fires through
+    ``allow_pre_resolution`` when a target field is null.
+    """
+    feedback = card.get("feedback") or {}
+    resolution = str(feedback.get("resolution_status") or "")
+    gap_fields = [str(item) for item in (feedback.get("gap_fields") or []) if item]
+    try:
+        tool_calls = int(feedback.get("tool_calls") or 0)
+    except (TypeError, ValueError):
+        tool_calls = 0
+    if gap_fields and tool_calls > 0:
+        return "gaps_already_have_tools"
+    if tool_calls > 0:
+        return "resolved_with_tools"
+    if gap_fields:
+        return "gap_without_tool"
+    if resolution == "abstain":
+        return "abstain_without_gap"
+    if resolution in {"resolved", "manual_review"}:
+        return "resolved_without_gap"
+    return "other"
+
+
+SHAPE_ROUTE_REQUIREMENTS = {
+    "abstain_without_gap": (
+        "tool_route requires allow_pre_abstain=true (gap is never emitted)"),
+    "gap_without_tool": (
+        "tool_route can fill the emitted gap (no pre flag required)"),
+    "gaps_already_have_tools": (
+        "tool_route is inert because the gap already has a valid tool; "
+        "use evidence_hint or omit"),
+    "resolved_without_gap": (
+        "tool_route requires allow_pre_resolution=true for a null target field"),
+    "resolved_with_tools": (
+        "tool_route is inert because the model already called tools; "
+        "use evidence_hint or omit"),
+    "other": "verify the hook shape before proposing a tool_route",
+}
+_SEMANTIC_TRIGGER_ANCHORS = {
+    "call_family", "source_rule_id", "primitive_hint", "l4", "l4_subtype",
+    "api_tokens", "evidence_signals",
+}
+
+
+def shape_gate_violations(asset: dict[str, Any],
+                          matched_cards: Iterable[dict[str, Any]]) -> list[str]:
+    """Deterministic shape/actionability gate for proposed assets.
+
+    Returns human-readable violation codes; an empty list means the asset
+    passes the gate.  This is model-independent and runs both in the proposer
+    and in the zero-GPU preflight.
+    """
+    cards = list(matched_cards or [])
+    when = asset.get("when") or {}
+    violations: list[str] = []
+    if not any(key in when for key in _SEMANTIC_TRIGGER_ANCHORS):
+        violations.append(
+            "trigger_missing_semantic_anchor: when needs at least one of "
+            f"{sorted(_SEMANTIC_TRIGGER_ANCHORS)} beyond language")
+    if asset.get("asset_type") != "tool_route":
+        return violations
+    shapes = {failure_card_shape(card) for card in cards}
+    action = asset.get("action") or {}
+    if "abstain_without_gap" in shapes and not action.get("allow_pre_abstain"):
+        violations.append(
+            "shape_abstain_without_gap_requires_pre_abstain: cluster cards "
+            "abstain without a gap; set action.allow_pre_abstain=true")
+    if shapes and shapes <= {"gaps_already_have_tools", "resolved_with_tools"}:
+        violations.append(
+            "shape_gaps_already_have_tools_route_inert: model already called "
+            "tools for these gaps; use evidence_hint or omit the route")
+    if ("resolved_without_gap" in shapes
+            and not shapes & {"abstain_without_gap", "gap_without_tool"}
+            and not action.get("allow_pre_resolution")):
+        violations.append(
+            "shape_resolved_without_gap_requires_pre_resolution: cluster "
+            "resolves without a gap; set action.allow_pre_resolution=true")
+    return violations
+
+
 def _card_target_family(card: dict[str, Any]) -> tuple[str, str] | None:
     target = card.get("target") or {}
     primitive = str(target.get("primitive") or "").strip()
@@ -904,6 +990,11 @@ def compact_failure_card_clusters(
             str((card.get("feedback") or {}).get("resolution_status") or "unknown")
             for card in members
         )
+        shape_counts = Counter(failure_card_shape(card) for card in members)
+        route_requirements = sorted({
+            SHAPE_ROUTE_REQUIREMENTS[shape]
+            for shape in shape_counts if shape in SHAPE_ROUTE_REQUIREMENTS
+        })
         clusters.append({
             "cluster_id": cluster_id,
             "support": len(members),
@@ -915,6 +1006,8 @@ def compact_failure_card_clusters(
                     gap_type_counts.items(), key=lambda item: (-item[1], item[0]))
             ][:8],
             "resolution_status_counts": dict(sorted(resolution_counts.items())),
+            "failure_shapes": dict(sorted(shape_counts.items())),
+            "route_requirements": route_requirements,
             "target_examples": _top_json_counts(
                 [card.get("target") for card in members], max_examples),
             "predicted_examples": _top_json_counts(
@@ -1327,6 +1420,13 @@ def propose_from_model_payload(
                 "reason": "evidence policy violation:" + ",".join(violations),
             })
             continue
+        shape_violations = shape_gate_violations(asset, matched_cards)
+        if shape_violations:
+            rejected.append({
+                "index": index,
+                "reason": "shape gate violation:" + ";".join(shape_violations),
+            })
+            continue
         accepted.append(asset)
     return _dedupe_assets(accepted)[:max_assets], rejected
 
@@ -1396,7 +1496,12 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "cluster, set allow_pre_abstain=true on the one read-only route so S0 can "
         "execute it before accepting abstention. Do not repeat a gap the "
         "baseline already emits; prefer a concrete tool_route or a sharper evidence "
-        "distinction. If a required value is omitted at the callsite because of a "
+        "distinction. Each cluster lists failure_shapes and route_requirements; obey "
+        "them deterministically: abstain_without_gap clusters require "
+        "allow_pre_abstain=true on any tool_route, resolved_without_gap clusters "
+        "require allow_pre_resolution=true, and gaps_already_have_tools or "
+        "resolved_with_tools clusters must use evidence_hint or be omitted because a "
+        "passive tool_route is inert there. If a required value is omitted at the callsite because of a "
         "library default, propose an evidence route to inspect the definition and read "
         "that visible default; never guess the default value. Remember that a "
         "tool_route only fills a missing or non-whitelisted tool: never propose a "
