@@ -14,6 +14,7 @@ MODEL=${MODEL:-modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest}
 FOLDS_DIR=${FOLDS_DIR:-data/rsi_batches/loro_seen_expansion_v1}
 OUT_ROOT=${OUT_ROOT:-data/experience/loro_stat}
 RUN_BASE=${RUN_BASE:-m4_w5_rsi_stat_protocol_27b}
+RESULTS_ROOT=${RESULTS_ROOT:-../results}
 MAX_ASSETS=${MAX_ASSETS:-12}
 SEEDS=${SEEDS:-101,102,103,104,105}
 TEMPERATURE=${TEMPERATURE:-0.3}
@@ -84,7 +85,7 @@ for fold_dir in "$FOLDS_DIR"/fold_*; do
     "$PYTHON" scripts/propose_experience_assets.py "${PROPOSER_ARGS[@]}"
   fi
 
-  protocol_file="$RUN_BASE/$fold_id/stat_protocol.json"
+  protocol_file="$RESULTS_ROOT/$RUN_BASE/$fold_id/stat_protocol.json"
   mkdir -p "$(dirname "$protocol_file")"
   "$PYTHON" - "$protocol_file" "$fold_id" "$TEMPERATURE" "$SEEDS" <<'PY'
 import json, sys
@@ -105,8 +106,8 @@ with open(path, "w", encoding="utf-8") as fh:
     }, fh, ensure_ascii=False, indent=2)
     fh.write("\n")
 PY
-  schedule_file="$RUN_BASE/$fold_id/stat_schedule.jsonl"
-  : >> "$schedule_file"
+  schedule_file="$RESULTS_ROOT/$RUN_BASE/$fold_id/stat_schedule.jsonl"
+  : > "$schedule_file"
 
   for rep in $(seq 1 "$REPS"); do
     seed="${SEED_VALUES[$((rep - 1))]}"
@@ -118,7 +119,7 @@ PY
     for order_in_pair in 0 1; do
       arm="${ARMS[$order_in_pair]}"
       if [ "$arm" = "control" ]; then
-        run_dir="$RUN_BASE/$fold_id/a0_control/rep$rep"
+        run_dir="$RESULTS_ROOT/$RUN_BASE/$fold_id/a0_control/rep$rep"
         started=$(date -Is)
         echo "== LORO stat fold=$fold_id rep=$rep seed=$seed arm=control order=$order_in_pair temperature=$TEMPERATURE"
         CONFIG="$CONFIG" \
@@ -133,7 +134,7 @@ PY
         bash scripts/run_w5_phase1_candidate.sh
         finished=$(date -Is)
       else
-        run_dir="$RUN_BASE/$fold_id/rep$rep"
+        run_dir="$RESULTS_ROOT/$RUN_BASE/$fold_id/rep$rep"
         if [ ! -s "$cands" ]; then
           echo "== LORO stat fold=$fold_id rep=$rep seed=$seed arm=trial: no candidates; skipped"
           continue
