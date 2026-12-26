@@ -49,7 +49,8 @@ def main() -> int:
                 continue
             print(f"{repo_id}: HEAD {head[:12]} != pinned {entry['commit'][:12]}", file=sys.stderr)
             return 1
-        url = args.mirror + entry["url"] if args.mirror else entry["url"]
+        clone_url = entry.get("url_ssh") or entry["url"]
+        url = args.mirror + clone_url if args.mirror else clone_url
         print(f"{repo_id}: cloning {url}")
         run(["git", "clone", "--quiet", url, str(target)])
         run(["git", "-C", str(target), "checkout", "--quiet", entry["commit"]])
