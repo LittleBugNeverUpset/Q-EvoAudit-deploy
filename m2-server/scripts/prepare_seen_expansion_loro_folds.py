@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Materialize 19-repo leave-one-repo-out folds for the seen expansion pool.
+"""Materialize repo-level leave-one-repo-out folds for a seen expansion pool.
 
-The input pool is analysis-only and contains exactly the original seen 146
-tickets plus frozen exp_pilot_01 and exp_core_01 (386 tickets, 19 repos).
-Fixed unseen-dev 154, W4-heldout 152, and test_v1 are never accepted here.
+The v1 default pool is analysis-only and contains the original seen 146 tickets
+plus frozen exp_pilot_01 and exp_core_01 (386 tickets, 19 repos). The v2 pool
+adds frozen exp_targeted_01 (466 tickets, 23 repos). Fixed unseen-dev 154,
+W4-heldout 152, and test_v1 are never accepted here.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from m2agent.experience_evolution import (  # noqa: E402
 
 
 ALLOWED_SOURCES = {"w5_dev_seen146", "exp_pilot_01", "exp_core_01"}
+ALLOWED_SOURCES_V2 = ALLOWED_SOURCES | {"exp_targeted_01"}
 TICKET_FIELDS = (
     "ticket_id", "repo_id", "commit", "file", "line", "language",
     "difficulty", "l4_subtype", "source_rule_id", "candidate",
@@ -93,20 +95,32 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--combined-labels", default=None,
                     help="optional local path for the combined 386 label JSONL")
     ap.add_argument("--source-model", default="main_policy_27b")
+    ap.add_argument("--expected-tickets", type=int, default=386)
+    ap.add_argument("--expected-repos", type=int, default=19)
+    ap.add_argument("--allowed-sources", default=None,
+                    help="comma-separated allowed source_batch values")
+    ap.add_argument("--fold-version", default="seen-expansion-loro-fold-v1")
+    ap.add_argument("--summary-version", default="seen-expansion-loro-folds-v1")
     args = ap.parse_args(argv)
 
+    allowed_sources = (
+        {s.strip() for s in args.allowed_sources.split(",") if s.strip()}
+        if args.allowed_sources else ALLOWED_SOURCES
+    )
     pool_path = Path(args.pool)
     pool = read_jsonl(pool_path)
-    if len(pool) != 386:
-        raise SystemExit(f"expected 386 pool tickets, got {len(pool)}")
+    if len(pool) != args.expected_tickets:
+        raise SystemExit(
+            f"expected {args.expected_tickets} pool tickets, got {len(pool)}")
     pool_by_id = {str(row["ticket_id"]): row for row in pool}
     if len(pool_by_id) != len(pool):
         raise SystemExit("duplicate ticket_id in seen expansion pool")
     repos = sorted({str(row["repo_id"]) for row in pool})
-    if len(repos) != 19:
-        raise SystemExit(f"expected 19 seen expansion repos, got {len(repos)}")
+    if len(repos) != args.expected_repos:
+        raise SystemExit(
+            f"expected {args.expected_repos} seen expansion repos, got {len(repos)}")
     sources = {str(row.get("source_batch") or "") for row in pool}
-    if sources != ALLOWED_SOURCES:
+    if sources != allowed_sources:
         raise SystemExit(f"unexpected pool sources: {sorted(sources)}")
 
     tickets = {tid: _ticket_view(row) for tid, row in pool_by_id.items()}
@@ -164,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
         write_jsonl(cards_path, cards)
 
         fold_summary = {
-            "version": "seen-expansion-loro-fold-v1",
+            "version": args.fold_version,
             "fold_id": fold_id,
             "heldout_repo": heldout_repo,
             "heldout_tickets": len(heldout),
@@ -185,7 +199,8 @@ def main(argv: list[str] | None = None) -> int:
             "protocol": {
                 "schema_profile": "expansion-v1",
                 "training_baseline": "A0 (no experience assets)",
-                "training_source": "A0 failure cards on the other 18 seen repos only",
+                "training_source": (
+                    f"A0 failure cards on the other {len(repos) - 1} seen repos only"),
                 "heldout_repo_excluded_from_training": True,
                 "unseen_eval_included": False,
                 "w4_heldout_included": False,
@@ -207,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{fold_id}: train={len(train)} heldout={len(heldout)} cards={len(cards)}")
 
     summary = {
-        "version": "seen-expansion-loro-folds-v1",
+        "version": args.summary_version,
         "pool": {"path": str(pool_path), "sha256": sha256_file(pool_path)},
         "a0_inputs": {
             "rep1": [{"path": p, "sha256": sha256_file(Path(p))} for p in args.a0_rep1],
@@ -220,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
         "w4_heldout_included": False,
         "test_v1_included": False,
         "notes": [
-            "Each fold trains only on A0 failure cards from the other 18 seen repos.",
+            f"Each fold trains only on A0 failure cards from the other {len(repos) - 1} seen repos.",
             "The held-out repo is used only for transfer evaluation.",
             "Asset triggers must remain repo/file/ticket agnostic.",
         ],

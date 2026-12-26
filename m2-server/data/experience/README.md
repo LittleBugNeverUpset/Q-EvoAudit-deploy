@@ -840,6 +840,27 @@ rebuild versioned failure cards/folds from this baseline before a new LORO/B2
 round. Validate any interrupted run with
 `python scripts/validate_run_artifacts.py ../results/<run-dir> --config ... --tickets ... --reps 2 --seeds 11,22`.
 
+Seen expansion v2 merge (2026-12-26, local prep, pending A0): the frozen
+`exp_targeted_01` batch (80 tickets, 11 repos, including 4 new pinned repos) is
+merged into the versioned v2 pool at
+`data-module/expansion/seen_expansion_pool_v2/seen_expansion_pool_v2.jsonl` (workspace root)
+(466 tickets / 23 repos; audit report
+`docs/analysis/seen-expansion-pool-v2-audit.md` (workspace root)). Versioned artifacts:
+
+- combined projections: `seen_expansion_466_tickets.jsonl` / `seen_expansion_466_labels.jsonl`
+  under `data-module/expansion/seen_expansion_pool_v2/` (workspace root);
+- server ticket batch: `data/rsi_batches/seen_expansion_466.jsonl` and
+  `seen_expansion_466.manifest.json` (the 386-ticket subset is byte-identical
+  to `seen_expansion_386.jsonl`);
+- pinned registry for all 23 repos: `data/repos_seen_expansion_23_v2.yaml`;
+- A0 wrapper: `scripts/run_seen_expansion_v2_a0.sh` (same frozen config
+  `u2_2_pqc_name_fix_v1_expansion_v1.json`, 27B, `think=false`, seeds 11,22).
+
+Versioned failure cards and 23-repo LORO folds (`loro_seen_expansion_pqc_name_v2`)
+require the 466-ticket A0 results first; after results return run the commands in
+`docs/plans/W5-SeenExpansion-466-Runbook.md` (workspace root). Historical v1 pool, 386
+results, and v1 folds remain untouched.
+
 The 19-repo 27B LORO v1 completed in
 `results/m4_w5_rsi_loro_seen_expansion_v1_27b/` and is a **negative result**:
 97 candidates, 76 retrieved/injected, 9 route executions, under-resolution
