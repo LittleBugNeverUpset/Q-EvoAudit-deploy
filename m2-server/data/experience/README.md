@@ -1029,4 +1029,23 @@ route checklist injection first. Results:
   `../../../../docs/plans/W5-B2-Teacher-Round2-Prereg-v1.md`. It keeps the same
   23 cards and same transport (`--think false --num-ctx 32768 --max-tokens 16384`,
   `DEEPSEEK_TIMEOUT=600`), with actionability constraints as the sole new
-  variable. No external call or GPU run has been made.
+  variable. The prerequisite round-2 run was later executed once (see the result
+section below); no GPU run has been made.
+
+
+### B2 round-2 offline result (2026-12-26)
+
+Ran once under `docs/plans/W5-B2-Teacher-Round2-Prereg-v1.md` with the same 23
+cards/transport (2 model calls, privacy 23 cards / 612 strings / 0 violations,
+memory omitted). Four new candidates were accepted and four rejected (unsafe/
+empty evidence guidance, map_hash_to_key_size). All four passed schema,
+evidence-policy, privacy, and shape gates, but `floor_met=false`: only the
+ECDSA route `exp_d7c9545192e8` was route-actionable on frozen 386 (excluded
+family, already covered by a kept asset); ML-KEM `exp_12bdb1ad4c68` is inert
+because S0 pre-resolution accepts only primitive/mode/curve/key_size, not usage;
+MD5/SHA-512 evidence hints render on 7/10 tickets but do not satisfy the prereg
+section 5.6 route-actionability definition, and `exp_fd52bd63b525` has a strict
+cross-primitive precision flag. Per prereg, pause the B2 external-teacher lane
+and move to P1 targeted data expansion. Evaluation:
+`../../../results/w5_b2_round2_local_eval.json`; analysis:
+`../../../../docs/analysis/b2-teacher-round2-results-2026-12-26.md`.

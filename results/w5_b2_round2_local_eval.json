@@ -1,0 +1,572 @@
+{
+  "version": "w5-b2-round2-local-eval-v1",
+  "inputs": {
+    "cards": {
+      "path": "deploy/m2-server/data/experience/b2_teacher_v1/b2_first_run_v1_cards.jsonl",
+      "sha256": "ef8ad8e716ead40f6f8f01d5ad8752d677a57febd2dcb883525317a8242aeb6d",
+      "count": 23
+    },
+    "round2_assets": {
+      "path": "deploy/m2-server/data/experience/b2_teacher_v1/b2_round2_v1_assets.jsonl",
+      "sha256": "ba9ab30031ef5425c20d8d0edcd56348f6d3aeb1de8ab40cbaf83dd793b73583",
+      "count": 7
+    },
+    "round2_rejected": {
+      "path": "deploy/m2-server/data/experience/b2_teacher_v1/b2_round2_v1_rejected.jsonl",
+      "sha256": "192011ed9a834982edb93ff66ec34dc23172ed5e53de38188df4c1ee8b4911e2",
+      "count": 4
+    },
+    "frozen_baseline_results": "deploy/results/m4_w5_rsi_27b_a0_seen_expansion386_expv1/rep1/results.jsonl",
+    "current_baseline_results": "deploy/results/m4_w5_rsi_27b_a0_seen_expansion386_pqc_name_v1/rep1/results.jsonl"
+  },
+  "privacy_scan": {
+    "assets": 4,
+    "valid": true,
+    "errors": {}
+  },
+  "proposal_counts": {
+    "new_assets": 4,
+    "rejected": 4,
+    "rejection_reasons": [
+      "evidence_hint guidance must be a safe non-empty string",
+      "evidence_hint guidance must be a safe non-empty string",
+      "evidence_hint guidance must be a safe non-empty string; unsafe checklist item",
+      "evidence policy violation:map_hash_to_key_size:guidance"
+    ]
+  },
+  "target_families": [
+    "AES|Data_At_Rest",
+    "HKDF|Data_At_Rest",
+    "MD5|Password_Hashing",
+    "ML-KEM|Key_Exchange",
+    "SHA-512|Cache_Key"
+  ],
+  "candidates": [
+    {
+      "asset_id": "exp_fd52bd63b525",
+      "asset_type": "evidence_hint",
+      "title": "Classify Python hash usage from caller variables and return destination",
+      "when": {
+        "api_tokens": [
+          "hashlib",
+          "hashes"
+        ],
+        "l4": false,
+        "language": "python"
+      },
+      "when_gap": null,
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "source_cards": [
+        "fc_25864017f33f",
+        "fc_cec0bfec12c1"
+      ],
+      "source_families": [
+        "MD5|Password_Hashing",
+        "SHA-512|Cache_Key"
+      ],
+      "matched_cards": 2,
+      "shape_cards": 2,
+      "matched_shapes": {
+        "gaps_already_have_tools": 2
+      },
+      "validation_errors": [],
+      "evidence_policy_violations": [],
+      "shape_gate_pass": true,
+      "shape_gate_violations": [],
+      "dedupe": {
+        "id_collision_with_kept": false,
+        "round1_card_overlaps": [
+          {
+            "asset_id": "exp_c601c00e8443",
+            "title": "Inspect MD5 callsite caller window to determine usage context",
+            "overlap_card_count": 1,
+            "overlap_cards": [
+              "fc_cec0bfec12c1"
+            ]
+          }
+        ],
+        "duplicate_review": false
+      },
+      "retrieval": {
+        "strict_count": 6,
+        "two_stage_count": 4,
+        "strict_tickets": [
+          "T-2027-100005",
+          "T-2027-100097",
+          "T-2027-100098",
+          "T-2027-100104",
+          "T-2027-200097",
+          "T-2027-200098"
+        ],
+        "two_stage_tickets": [
+          "T-2027-100097",
+          "T-2027-200097",
+          "T-2027-200098",
+          "T-2027-200117"
+        ],
+        "family_distribution": {
+          "SHA-1|Non_Security_Checksum": 1,
+          "MD5|Password_Hashing": 1,
+          "untouched": 3,
+          "PBKDF2|Password_Hashing": 1,
+          "SHA-512|Cache_Key": 1
+        },
+        "rendered_checklist_count": 7,
+        "rendered_checklist_tickets": [
+          "T-2027-100005",
+          "T-2027-100097",
+          "T-2027-100098",
+          "T-2027-100104",
+          "T-2027-200097",
+          "T-2027-200098",
+          "T-2027-200117"
+        ],
+        "other_primitive_family_hits": {
+          "SHA-1|Non_Security_Checksum": 1,
+          "PBKDF2|Password_Hashing": 1
+        },
+        "cross_primitive_precision_flag": true
+      },
+      "route_actionability_frozen_386": {
+        "applicable": false,
+        "reason": "evidence_hint_has_no_route_hook"
+      },
+      "route_actionability_current_386": {
+        "applicable": false,
+        "reason": "evidence_hint_has_no_route_hook"
+      },
+      "prereg_inert_verdict": "INERT",
+      "evidence_hint_delivery_diagnostic": {
+        "retrieved_or_rendered": true,
+        "rendered_checklist_count": 7,
+        "note": "diagnostic only; section 5.6 route actionability is literal"
+      },
+      "floor_eligible_family": true,
+      "all_accept_gates_pass": false,
+      "meets_floor": false
+    },
+    {
+      "asset_id": "exp_d7c9545192e8",
+      "asset_type": "tool_route",
+      "title": "Inspect ECDSA callsite for explicit curve before abstaining or resolving",
+      "when": {
+        "l4": true,
+        "primitive_hint": "ecdsa"
+      },
+      "when_gap": "curve",
+      "allow_pre_abstain": true,
+      "allow_pre_resolution": true,
+      "source_cards": [
+        "fc_1970a199ccba",
+        "fc_23dd1246002c",
+        "fc_5679fb7da3af",
+        "fc_7c87bafcd4d4"
+      ],
+      "source_families": [
+        "ECDSA|Test_Vector"
+      ],
+      "matched_cards": 5,
+      "shape_cards": 4,
+      "matched_shapes": {
+        "resolved_without_gap": 3,
+        "abstain_without_gap": 1
+      },
+      "validation_errors": [],
+      "evidence_policy_violations": [],
+      "shape_gate_pass": true,
+      "shape_gate_violations": [],
+      "dedupe": {
+        "id_collision_with_kept": false,
+        "round1_card_overlaps": [
+          {
+            "asset_id": "exp_de24e2e4d195",
+            "title": "Search repo for explicit curve identifiers before reporting ECDSA curve",
+            "overlap_card_count": 4,
+            "overlap_cards": [
+              "fc_1970a199ccba",
+              "fc_23dd1246002c",
+              "fc_5679fb7da3af",
+              "fc_7c87bafcd4d4"
+            ]
+          }
+        ],
+        "duplicate_review": true
+      },
+      "retrieval": {
+        "strict_count": 19,
+        "two_stage_count": 35,
+        "strict_tickets": [
+          "T-2026-110007",
+          "T-2026-160012",
+          "T-2026-160014",
+          "T-2026-160015",
+          "T-2026-330009",
+          "T-2026-560014",
+          "T-2026-910009",
+          "T-2026-930013",
+          "T-2026-930015",
+          "T-2026-930043",
+          "T-2026-930054",
+          "T-2027-100012",
+          "T-2027-200012",
+          "T-2027-200016",
+          "T-2027-200068",
+          "T-2027-200078",
+          "T-2027-200096",
+          "T-2027-200115",
+          "T-2027-200116"
+        ],
+        "two_stage_tickets": [
+          "T-2026-110007",
+          "T-2026-160003",
+          "T-2026-160006",
+          "T-2026-160009",
+          "T-2026-160012",
+          "T-2026-160014",
+          "T-2026-160015",
+          "T-2026-330009",
+          "T-2026-420005",
+          "T-2026-560014",
+          "T-2026-620002",
+          "T-2026-620004",
+          "T-2026-620009",
+          "T-2026-620010",
+          "T-2026-620011",
+          "T-2026-910009",
+          "T-2026-930001",
+          "T-2026-930013",
+          "T-2026-930015",
+          "T-2026-930043",
+          "T-2026-930054",
+          "T-2027-100012",
+          "T-2027-200009",
+          "T-2027-200012",
+          "T-2027-200016",
+          "T-2027-200068",
+          "T-2027-200078",
+          "T-2027-200084",
+          "T-2027-200085",
+          "T-2027-200096",
+          "T-2027-200100",
+          "T-2027-200104",
+          "T-2027-200106",
+          "T-2027-200115",
+          "T-2027-200116"
+        ],
+        "family_distribution": {
+          "untouched": 29,
+          "ECDSA|Key_Exchange": 1,
+          "ECDSA|Test_Vector": 5
+        },
+        "rendered_checklist_count": 32,
+        "rendered_checklist_tickets": [
+          "T-2026-110007",
+          "T-2026-160003",
+          "T-2026-160006",
+          "T-2026-160009",
+          "T-2026-160012",
+          "T-2026-160014",
+          "T-2026-330009",
+          "T-2026-420005",
+          "T-2026-560014",
+          "T-2026-620002",
+          "T-2026-620004",
+          "T-2026-620009",
+          "T-2026-620010",
+          "T-2026-620011",
+          "T-2026-910009",
+          "T-2026-930013",
+          "T-2026-930015",
+          "T-2026-930054",
+          "T-2027-100012",
+          "T-2027-200009",
+          "T-2027-200012",
+          "T-2027-200016",
+          "T-2027-200068",
+          "T-2027-200078",
+          "T-2027-200084",
+          "T-2027-200085",
+          "T-2027-200096",
+          "T-2027-200100",
+          "T-2027-200104",
+          "T-2027-200106",
+          "T-2027-200115",
+          "T-2027-200116"
+        ],
+        "other_primitive_family_hits": {},
+        "cross_primitive_precision_flag": false
+      },
+      "route_actionability_frozen_386": {
+        "applicable": true,
+        "retrieved_strict": 19,
+        "retrieved_two_stage": 35,
+        "applies": {
+          "pre_abstain": 1
+        },
+        "actionable": 1,
+        "targets": {
+          "pre_abstain": [
+            "T-2027-100012"
+          ]
+        },
+        "verdict": "NON-INERT"
+      },
+      "route_actionability_current_386": {
+        "applicable": true,
+        "retrieved_strict": 19,
+        "retrieved_two_stage": 35,
+        "applies": {},
+        "actionable": 0,
+        "targets": {},
+        "verdict": "INERT"
+      },
+      "prereg_inert_verdict": "NON-INERT",
+      "evidence_hint_delivery_diagnostic": null,
+      "floor_eligible_family": false,
+      "all_accept_gates_pass": true,
+      "meets_floor": false
+    },
+    {
+      "asset_id": "exp_12bdb1ad4c68",
+      "asset_type": "tool_route",
+      "title": "Inspect ML-KEM getInstance callsite for usage context before finalizing",
+      "when": {
+        "call_family": "getinstance",
+        "l4": false,
+        "language": "java",
+        "primitive_hint": "ml-kem"
+      },
+      "when_gap": "usage",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": true,
+      "source_cards": [
+        "fc_7eaba90d3f91"
+      ],
+      "source_families": [
+        "ML-KEM|Key_Exchange"
+      ],
+      "matched_cards": 1,
+      "shape_cards": 1,
+      "matched_shapes": {
+        "resolved_without_gap": 1
+      },
+      "validation_errors": [],
+      "evidence_policy_violations": [],
+      "shape_gate_pass": true,
+      "shape_gate_violations": [],
+      "dedupe": {
+        "id_collision_with_kept": false,
+        "round1_card_overlaps": [
+          {
+            "asset_id": "exp_3162c2a8ff80",
+            "title": "Inspect ML-KEM getInstance caller to determine usage context",
+            "overlap_card_count": 1,
+            "overlap_cards": [
+              "fc_7eaba90d3f91"
+            ]
+          }
+        ],
+        "duplicate_review": true
+      },
+      "retrieval": {
+        "strict_count": 1,
+        "two_stage_count": 15,
+        "strict_tickets": [
+          "T-2027-200001"
+        ],
+        "two_stage_tickets": [
+          "T-2026-990001",
+          "T-2026-990002",
+          "T-2026-995003",
+          "T-2026-995004",
+          "T-2027-100039",
+          "T-2027-100041",
+          "T-2027-100042",
+          "T-2027-100048",
+          "T-2027-200001",
+          "T-2027-200053",
+          "T-2027-200054",
+          "T-2027-200063",
+          "T-2027-200088",
+          "T-2027-200089",
+          "T-2027-200090"
+        ],
+        "family_distribution": {
+          "untouched": 12,
+          "ML-KEM|Key_Exchange": 3
+        },
+        "rendered_checklist_count": 5,
+        "rendered_checklist_tickets": [
+          "T-2027-100042",
+          "T-2027-100048",
+          "T-2027-200053",
+          "T-2027-200054",
+          "T-2027-200063"
+        ],
+        "other_primitive_family_hits": {},
+        "cross_primitive_precision_flag": false
+      },
+      "route_actionability_frozen_386": {
+        "applicable": true,
+        "retrieved_strict": 1,
+        "retrieved_two_stage": 15,
+        "applies": {},
+        "actionable": 0,
+        "targets": {},
+        "verdict": "INERT"
+      },
+      "route_actionability_current_386": {
+        "applicable": true,
+        "retrieved_strict": 1,
+        "retrieved_two_stage": 15,
+        "applies": {},
+        "actionable": 0,
+        "targets": {},
+        "verdict": "INERT"
+      },
+      "prereg_inert_verdict": "INERT",
+      "evidence_hint_delivery_diagnostic": null,
+      "floor_eligible_family": true,
+      "all_accept_gates_pass": true,
+      "meets_floor": false
+    },
+    {
+      "asset_id": "exp_024970345bdc",
+      "asset_type": "evidence_hint",
+      "title": "Determine MD5 usage as Password_Hashing from Java caller input and verification context",
+      "when": {
+        "l4": false,
+        "language": "java",
+        "primitive_hint": "md5"
+      },
+      "when_gap": null,
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "source_cards": [
+        "fc_027dc23c392f",
+        "fc_521938327f85",
+        "fc_833be3f3ea57",
+        "fc_e3b20f3002f3"
+      ],
+      "source_families": [
+        "MD5|Password_Hashing"
+      ],
+      "matched_cards": 4,
+      "shape_cards": 4,
+      "matched_shapes": {
+        "gaps_already_have_tools": 4
+      },
+      "validation_errors": [],
+      "evidence_policy_violations": [],
+      "shape_gate_pass": true,
+      "shape_gate_violations": [],
+      "dedupe": {
+        "id_collision_with_kept": false,
+        "round1_card_overlaps": [
+          {
+            "asset_id": "exp_6abbae5cadaf",
+            "title": "Inspect caller window around MD5 digest calls to determine usage context",
+            "overlap_card_count": 4,
+            "overlap_cards": [
+              "fc_027dc23c392f",
+              "fc_521938327f85",
+              "fc_833be3f3ea57",
+              "fc_e3b20f3002f3"
+            ]
+          }
+        ],
+        "duplicate_review": true
+      },
+      "retrieval": {
+        "strict_count": 8,
+        "two_stage_count": 10,
+        "strict_tickets": [
+          "T-2026-430001",
+          "T-2026-430002",
+          "T-2027-100053",
+          "T-2027-100063",
+          "T-2027-100064",
+          "T-2027-100065",
+          "T-2027-100066",
+          "T-2027-100067"
+        ],
+        "two_stage_tickets": [
+          "T-2026-430001",
+          "T-2026-430002",
+          "T-2027-100053",
+          "T-2027-100063",
+          "T-2027-100064",
+          "T-2027-100065",
+          "T-2027-100066",
+          "T-2027-100067",
+          "T-2027-100095",
+          "T-2027-100097"
+        ],
+        "family_distribution": {
+          "untouched": 4,
+          "MD5|Non_Security_Checksum": 1,
+          "MD5|Password_Hashing": 5
+        },
+        "rendered_checklist_count": 10,
+        "rendered_checklist_tickets": [
+          "T-2026-430001",
+          "T-2026-430002",
+          "T-2027-100053",
+          "T-2027-100063",
+          "T-2027-100064",
+          "T-2027-100065",
+          "T-2027-100066",
+          "T-2027-100067",
+          "T-2027-100095",
+          "T-2027-100097"
+        ],
+        "other_primitive_family_hits": {},
+        "cross_primitive_precision_flag": false
+      },
+      "route_actionability_frozen_386": {
+        "applicable": false,
+        "reason": "evidence_hint_has_no_route_hook"
+      },
+      "route_actionability_current_386": {
+        "applicable": false,
+        "reason": "evidence_hint_has_no_route_hook"
+      },
+      "prereg_inert_verdict": "INERT",
+      "evidence_hint_delivery_diagnostic": {
+        "retrieved_or_rendered": true,
+        "rendered_checklist_count": 10,
+        "note": "diagnostic only; section 5.6 route actionability is literal"
+      },
+      "floor_eligible_family": true,
+      "all_accept_gates_pass": true,
+      "meets_floor": false
+    }
+  ],
+  "evidence_hint_delivery_diagnostic": [
+    {
+      "asset_id": "exp_fd52bd63b525",
+      "source_families": [
+        "MD5|Password_Hashing",
+        "SHA-512|Cache_Key"
+      ],
+      "gate_pass": true,
+      "rendered_checklist_count": 7,
+      "cross_primitive_precision_flag": true
+    },
+    {
+      "asset_id": "exp_024970345bdc",
+      "source_families": [
+        "MD5|Password_Hashing"
+      ],
+      "gate_pass": true,
+      "rendered_checklist_count": 10,
+      "cross_primitive_precision_flag": false
+    }
+  ],
+  "floor_decision": {
+    "floor_met": false,
+    "decision": "B2_TEACHER_LANE_PAUSED_MOVE_TO_P1_TARGETED_DATA",
+    "reason": "No gate-pass non-inert candidate covers the 5 B2 families lacking an active executable kept asset. exp_d7c9545192e8 (ECDSA) is the only route-actionable candidate on the frozen 386 baseline and is excluded; target-family candidates exp_12bdb1ad4c68 (ML-KEM usage pre_resolution) is inert because the runtime pre-resolution hook supports only primitive/mode/curve/key_size; evidence_hints are inert under the prereg route-actionability criterion."
+  }
+}

@@ -1,0 +1,4 @@
+{"chunk": 1, "index": 0, "reason": "evidence_hint guidance must be a safe non-empty string"}
+{"chunk": 1, "index": 2, "reason": "evidence_hint guidance must be a safe non-empty string"}
+{"chunk": 1, "index": 3, "reason": "evidence_hint guidance must be a safe non-empty string; unsafe checklist item"}
+{"chunk": 2, "index": 2, "reason": "evidence policy violation:map_hash_to_key_size:guidance"}
