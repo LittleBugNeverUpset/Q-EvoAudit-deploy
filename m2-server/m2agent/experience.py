@@ -165,6 +165,12 @@ def _is_l4(ticket: dict[str, Any]) -> bool:
     return difficulty.endswith("L4_Hard_Negative") or subtype.endswith("TEST_CODE")
 
 
+_CALL_FAMILY_CHAIN_RE = re.compile(
+    r"^[A-Za-z_$][A-Za-z0-9_$]*(?:\(\))?"
+    r"(?:\.[A-Za-z_$][A-Za-z0-9_$]*(?:\(\))?)*$"
+)
+
+
 def _normalize_call_family(value: Any) -> str:
     """Remove call arguments so structural features never carry source snippets."""
     text = str(value or "").strip()
@@ -174,6 +180,23 @@ def _normalize_call_family(value: Any) -> str:
         text = re.sub(r"\([^()]*\)", "()", text)
     text = re.sub(r"[^A-Za-z0-9_.$>()]+", "", text).lower()
     return text[:120]
+
+
+def is_valid_call_family(value: Any) -> bool:
+    """Accept a short parameterless call chain, reject code-like snippets.
+
+    Legitimate normalized call families are identifiers joined by dots, with
+    empty parentheses allowed for zero-argument calls (e.g.
+    ``wk.public_key().encrypt``).  Non-empty arguments, unbalanced parentheses,
+    whitespace/operators, repeated dots, and overlong multiline remnants are
+    code-like and must not enter asset triggers.
+    """
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text or len(text) > 96:
+        return False
+    return bool(_CALL_FAMILY_CHAIN_RE.fullmatch(text))
 
 
 def safe_literal_summary(literals: Any) -> tuple[dict[str, Any], list[str]]:
@@ -257,6 +280,8 @@ def ticket_features(ticket: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(candidate, dict):
         candidate = {}
     call = _normalize_call_family(candidate.get("call"))
+    if not is_valid_call_family(call):
+        call = ""
     primitive = str(candidate.get("primitive") or "")
     literals = candidate.get("literal_params") or {}
     safe_values, literal_keys = safe_literal_summary(literals)
@@ -424,6 +449,10 @@ def _validate_trigger_value(key: str, value: Any) -> list[str]:
     errors: list[str] = []
     if key == "l4" and not isinstance(value, bool):
         return ["trigger l4 must be boolean"]
+    def _check_call_family(value: Any, path: str) -> None:
+        if isinstance(value, str) and not is_valid_call_family(value):
+            errors.append(f"malformed code-like call_family:{path}")
+
     if isinstance(value, dict):
         if not value or any(op not in {"in", "not_in", "contains"} for op in value):
             return [f"unsupported trigger operator:{key}"]
@@ -437,6 +466,8 @@ def _validate_trigger_value(key: str, value: Any) -> list[str]:
                 elif isinstance(item, str):
                     errors.extend(_safe_strings(
                         item, f"when.{key}.{op}", strict_slash=True))
+                    if key == "call_family":
+                        _check_call_family(item, f"when.{key}.{op}")
         return errors
     if isinstance(value, list):
         if not value or len(value) > 32:
@@ -447,11 +478,15 @@ def _validate_trigger_value(key: str, value: Any) -> list[str]:
             elif isinstance(item, str):
                 errors.extend(_safe_strings(
                     item, f"when.{key}[{index}]", strict_slash=True))
+                if key == "call_family":
+                    _check_call_family(item, f"when.{key}[{index}]")
         return errors
     if isinstance(value, str):
         if not value.strip():
             errors.append(f"empty trigger value:{key}")
         errors.extend(_safe_strings(value, f"when.{key}", strict_slash=True))
+        if key == "call_family":
+            _check_call_family(value, f"when.{key}")
         return errors
     if not isinstance(value, (bool, int, float)):
         errors.append(f"unsupported trigger value:{key}")
@@ -852,6 +887,20 @@ _TWO_STAGE_ANCHOR_FIELDS = (
 _GENERIC_RECALL_TOKENS = {
     "encode", "decode", "generate", "get", "set", "new", "create",
     "run", "process", "instance", "builder", "parser",
+    # Trigger field names and generic crypto vocabulary must never serve as
+    # the sole two-stage anchor; specific algorithms/APIs still do.
+    "algorithm", "alg", "cipher", "mode", "padding", "transformation",
+    "transform", "curve", "hash", "digest", "digestmod", "key", "keysize",
+    "key_size", "key_bits", "bits", "length", "salt", "message", "data",
+    "value", "values", "type", "default", "backend", "default_backend",
+    "pack", "struct", "unknown", "none", "null", "na", "usage", "role",
+    "primitive", "field", "fields", "param", "params", "parameter",
+    "parameter_set", "size", "block", "stream", "encrypt", "decrypt",
+    "sign", "verify", "private", "public", "secret", "token", "context",
+    "config", "setting", "settings", "option", "options", "scheme",
+    "method", "call", "callsite", "hint", "evidence", "source", "rule",
+    "source_rule_id", "api", "tokens", "evidence_signals", "difficulty",
+    "l4", "subtype", "language", "kdf", "derive", "derivation", "sha",
 }
 _PRIMITIVE_TOKEN_ALIASES = {
     "hmac": "hmac", "hs1": "hmac", "hs256": "hmac", "hs384": "hmac",
@@ -860,8 +909,18 @@ _PRIMITIVE_TOKEN_ALIASES = {
     "ecdsa": "ecdsa", "es256": "ecdsa", "es384": "ecdsa",
     "es512": "ecdsa", "ecdh": "ecdh", "ed25519": "ed25519",
     "ed448": "ed448", "x25519": "x25519", "aes": "aes", "dsa": "dsa",
-    "dh": "dh", "md5": "md5", "sha1": "sha1", "sha256": "sha256",
-    "sha384": "sha384", "sha512": "sha512", "sha3": "sha3",
+    "dh": "dh", "md5": "md5", "sha1": "sha1", "sha224": "sha224",
+    "sha256": "sha256", "sha384": "sha384", "sha512": "sha512",
+    "sha3": "sha3",
+    # KDF / password-hash / stream-cipher families and common API spellings.
+    "hkdf": "hkdf", "hkdfexpand": "hkdf", "hkdfextract": "hkdf",
+    "pbkdf2": "pbkdf2", "pbkdf2hmac": "pbkdf2", "pbkdf2_hmac": "pbkdf2",
+    "argon2": "argon2", "argon2id": "argon2", "argon2i": "argon2",
+    "argon2d": "argon2", "argon2bytesgenerator": "argon2",
+    "chacha": "chacha20", "chacha20": "chacha20",
+    "chacha20poly1305": "chacha20", "chacha7539": "chacha20",
+    "concatkdf": "concatkdf", "concatkdfhmac": "concatkdf",
+    "bcrypt": "bcrypt", "scrypt": "scrypt",
 }
 _TWO_STAGE_FIELD_WEIGHTS = {
     "call_family": 0.28,
@@ -887,10 +946,18 @@ _TWO_STAGE_PRIMITIVE_PATTERNS = (
     ("dh", r"\bdh\b"),
     ("md5", r"\bmd5\b"),
     ("sha1", r"\bsha[-_ ]?1\b"),
+    ("sha224", r"\bsha[-_ ]?224\b"),
     ("sha256", r"\bsha[-_ ]?256\b"),
     ("sha384", r"\bsha[-_ ]?384\b"),
     ("sha512", r"\bsha[-_ ]?512\b"),
     ("sha3", r"\bsha[-_ ]?3\b"),
+    ("hkdf", r"\bhkdf\b"),
+    ("pbkdf2", r"\bpbkdf2(?:[-_ ]?hmac)?\b"),
+    ("argon2", r"\bargon2(?:id|i|d|bytesgenerator)?\b"),
+    ("chacha20", r"\bchacha(?:20|7539)(?:[-_ ]?poly1305)?\b"),
+    ("concatkdf", r"\bconcat[-_ ]?kdf\b"),
+    ("bcrypt", r"\bbcrypt\b"),
+    ("scrypt", r"\bscrypt\b"),
     ("mlkem", r"\bml[-_ ]?kem\b"),
     ("mldsa", r"\bml[-_ ]?dsa\b"),
     ("slhdsa", r"\bslh[-_ ]?dsa\b"),
@@ -979,6 +1046,7 @@ def _asset_domain_tokens(asset: dict[str, Any]) -> set[str]:
         for value in values:
             if not _is_unknown_primitive(value):
                 out |= _semantic_tokens(value)
+                out |= _primitive_tokens_from_text(value)
     return out
 
 
@@ -1166,9 +1234,71 @@ def retrieve_assets(assets: Iterable[dict[str, Any]], features: dict[str, Any],
     return [item[1] for item in ranked[:max(0, int(top_k))]]
 
 
-def render_experience_hints(retrieved: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Render only guidance/route payloads; provenance and repo details stay out."""
+_SLOT_GAP_FIELDS = {
+    "primitive": {"primitive"},
+    "algorithm": {"primitive", "mode"},
+    "mode": {"mode"},
+    "transformation": {"mode"},
+    "digestmod": {"mode"},
+    "digest": {"mode"},
+    "hash": {"mode"},
+    "curve": {"curve"},
+    "key_size": {"key_size"},
+    "keysize": {"key_size"},
+    "key_len": {"key_size"},
+    "key_length": {"key_size"},
+    "dklen": {"key_size"},
+    "length": {"key_size"},
+    "usage": {"usage"},
+    "usage_role": {"usage"},
+    "usage_context": {"usage"},
+}
+
+
+def ticket_missing_fields(ticket: Any) -> set[str]:
+    """Infer unresolved crypto fact fields from a ticket's locator metadata.
+
+    Only structural locator signals are used (never repository names, files or
+    ticket ids).  This is intentionally conservative: slots that do not map to
+    an allowed crypto field (e.g. KDF cost parameters) contribute nothing.
+    """
+    if isinstance(ticket, dict):
+        candidate = ticket.get("candidate") or {}
+    else:
+        candidate = getattr(ticket, "candidate", None) or {}
+    if not isinstance(candidate, dict):
+        return set()
+    missing: set[str] = set()
+    primitive = str(candidate.get("primitive") or "").strip()
+    if _is_unknown_primitive(primitive):
+        missing.add("primitive")
+    for slot in candidate.get("unresolved_slots") or []:
+        key = str(slot or "").strip().lower()
+        missing |= _SLOT_GAP_FIELDS.get(key, set())
+    return missing
+
+
+def _flagged_route_relevant(action: dict[str, Any],
+                            missing_fields: set[str]) -> bool:
+    when_gap = action.get("when_gap")
+    fields = when_gap if isinstance(when_gap, (list, tuple, set)) else [when_gap]
+    return any(str(field) in missing_fields for field in fields)
+
+
+def render_experience_hints(
+    retrieved: Iterable[dict[str, Any]],
+    *,
+    ticket: Any = None,
+) -> list[dict[str, Any]]:
+    """Render only guidance/route payloads; provenance and repo details stay out.
+
+    When ``ticket`` is supplied (the S0 runtime path), a flagged pre-abstain or
+    pre-resolution tool_route is injected into the system checklist only if its
+    ``when_gap`` intersects the ticket's unresolved/missing crypto fields.  The
+    route itself remains available to the programmatic hooks regardless.
+    """
     out: list[dict[str, Any]] = []
+    missing_fields = ticket_missing_fields(ticket) if ticket is not None else None
     for item in retrieved:
         action = item.get("action") or {}
         if item.get("asset_type") == "evidence_hint":
@@ -1189,6 +1319,11 @@ def render_experience_hints(retrieved: Iterable[dict[str, Any]]) -> list[dict[st
             if (item.get("retrieval_mode") == "two_stage"
                     and not action.get("allow_pre_abstain")
                     and not action.get("allow_pre_resolution")):
+                continue
+            flagged = bool(action.get("allow_pre_abstain")
+                           or action.get("allow_pre_resolution"))
+            if (flagged and missing_fields is not None
+                    and not _flagged_route_relevant(action, missing_fields)):
                 continue
             payload = {
                 "id": item.get("asset_id"),

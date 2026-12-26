@@ -1758,7 +1758,10 @@ def run_s0(
             raise ValueError(
                 f"unsupported forced_diagnostic_tool: {forced_diagnostic_tool!r}")
     experience_hints = list(experience_hints or [])
-    rendered_experience = (render_experience_hints(experience_hints)
+    ticket_dict = (ticket if isinstance(ticket, dict)
+                   else ticket.model_dump() if hasattr(ticket, "model_dump") else {})
+    rendered_experience = (render_experience_hints(
+        experience_hints, ticket=ticket_dict)
                            if experience_hints else [])
     experience_audit = ({
         "retrieved_count": len(experience_hints),
@@ -1771,8 +1774,6 @@ def run_s0(
         "delivery": (S0_EXPERIENCE_HINT_DELIVERY if rendered_experience
                      else "programmatic_only"),
     } if experience_hints else {})
-    ticket_dict = (ticket if isinstance(ticket, dict)
-                   else ticket.model_dump() if hasattr(ticket, "model_dump") else {})
     box = Toolbox(repo_root, max_calls=max_tool_calls,
                   knowledge_base=knowledge_base)
     repo_map = repository_map or RepoMap(repo_root)
@@ -2579,7 +2580,10 @@ def build_messages(
     if feedback:
         user += "\n\nPrevious validation feedback (fix these or emit a gap):\n- " + "\n- ".join(feedback)
     user += "\n\nSynthesize the fact or list the missing evidence gaps."
-    rendered_experience = render_experience_hints(experience_hints or [])
+    rendered_experience = render_experience_hints(
+        experience_hints or [],
+        ticket={"candidate": _get(ticket, "candidate") or {}},
+    )
     system_parts = [system_prompt_for_profile(schema_profile)]
     if rendered_experience:
         system_parts.append(

@@ -1010,3 +1010,23 @@ folds for alpha or seed tuning; fix trigger/retrieval precision and flagged
 route checklist injection first. Results:
 `deploy/results/w5_rsi_stat_protocol_27b_v1_eval.{json,md}`; analysis:
 `docs/analysis/seen-expansion-loro-stat-v1-results.md`.
+
+
+## Zero-GPU retrieval/checklist fixes and B2 round 2 prereg (2026-12-26)
+
+- `is_valid_call_family()` now rejects malformed code-like call_family values in
+  asset validation and clears them from ticket features.
+- Two-stage primitive aliases cover HKDF/PBKDF2/Argon2/ChaCha20/SHA-224/
+  ConcatKDF/bcrypt/scrypt; generic vocabulary tokens cannot anchor a match alone.
+- Flagged tool_routes (`allow_pre_abstain`/`allow_pre_resolution`) are rendered
+  into the S0 system checklist only when `when_gap` intersects the ticket's
+  missing fields. Programmatic hooks are unchanged; no-asset prompts remain
+  byte-identical.
+- Offline audit artifacts:
+  `../../../../data-module/expansion/seen_expansion_pool_v1/pre_abstain_asset_audit.json`
+  and `zero_gpu_experience_fixes_preflight.json`.
+- B2 round-2 prereg is frozen at
+  `../../../../docs/plans/W5-B2-Teacher-Round2-Prereg-v1.md`. It keeps the same
+  23 cards and same transport (`--think false --num-ctx 32768 --max-tokens 16384`,
+  `DEEPSEEK_TIMEOUT=600`), with actionability constraints as the sole new
+  variable. No external call or GPU run has been made.

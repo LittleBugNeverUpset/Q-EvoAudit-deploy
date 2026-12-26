@@ -649,3 +649,170 @@ def test_s0_cli_passes_temperature_and_records_summary(tmp_path, monkeypatch, ca
     assert captured_kwargs["seed"] == 101
     assert summary["temperature"] == 0.3
     assert summary["seed"] == 101
+
+
+def test_asset_validation_rejects_malformed_code_like_call_family():
+    malformed = [
+        ("algorithm.kdf_type(algorithmalgorithm.kdf_hash_type()"
+         "lengthl_csaltmessage_idinfostruct.pack()"
+         "backenddefault_backend()).d"),
+        "wk.public_key(0).encrypt",
+        "foo(bar=1).baz",
+        "foo..bar",
+        "foo bar",
+        "foo.",
+        "get_raw_primitive().new_raw_encrypting_stream" + ".x" * 40,
+    ]
+    for value in malformed:
+        with pytest.raises(ValueError):
+            _hint_asset(when={"language": "python", "call_family": value})
+        with pytest.raises(ValueError):
+            _hint_asset(when={"language": "python",
+                               "call_family": {"in": [value]}})
+    for value in (
+        "jwt.encode", "rsa.newkeys", "wk.public_key().encrypt",
+        "get_raw_primitive().new_raw_decrypting_stream",
+        "self._remaining_primitives.pop().new_raw_decrypting_stream",
+    ):
+        assert validate_asset(
+            _hint_asset(when={"language": "python", "call_family": value})
+        ) == []
+    malformed_ticket = _retrieval_ticket(
+        "python",
+        "algorithm.kdf_type(algorithm=algorithm.kdf_hash_type(), "
+        "length=L_C, salt=message_id).derive",
+        primitive="HKDF",
+    )
+    assert ticket_features(malformed_ticket)["call_family"] == ""
+
+
+def test_two_stage_kdf_and_stream_cipher_primitive_aliases():
+    from m2agent.experience import _primitive_tokens_from_text
+
+    expectations = {
+        "HKDF": "hkdf",
+        "hashlib.pbkdf2_hmac": "pbkdf2",
+        "PBKDF2HMAC": "pbkdf2",
+        "Argon2": "argon2",
+        "Argon2BytesGenerator": "argon2",
+        "ChaCha20": "chacha20",
+        "ChaCha20-Poly1305": "chacha20",
+        "SHA-256": "sha256",
+        "SHA-512/256": "sha512",
+        "SHA-224": "sha224",
+        "bcrypt": "bcrypt",
+        "scrypt": "scrypt",
+    }
+    for text, canonical in expectations.items():
+        assert canonical in _primitive_tokens_from_text(text), text
+    cases = [
+        ("hashlib.pbkdf2_hmac", "PBKDF2HMAC", "PBKDF2", "PBKDF2"),
+        ("algorithms.hkdf", "HKDF", "HKDF", "HKDF"),
+        ("Argon2BytesGenerator", "Argon2BytesGenerator", "Argon2", "Argon2"),
+        ("algorithms.chacha20", "SecretKeySpec", "ChaCha20", "ChaCha20"),
+        ("hashlib.sha256", "hashlib.sha256", "SHA-256", "SHA-256"),
+    ]
+    for asset_call, ticket_call, ticket_primitive, title in cases:
+        asset = make_asset(
+            asset_type="evidence_hint",
+            title=f"Inspect {title} evidence",
+            when={"language": "python", "call_family": asset_call},
+            action={"guidance": f"Verify the {title} parameter against source evidence."},
+            tags=[title.lower()],
+            status="kept",
+        )
+        ticket = _retrieval_ticket("python", ticket_call,
+                                   primitive=ticket_primitive)
+        retrieved = retrieve_assets(
+            [asset], ticket_features(ticket), retrieval_mode="two_stage")
+        assert len(retrieved) == 1, (asset_call, ticket_primitive)
+
+
+def test_two_stage_generic_token_alone_cannot_anchor():
+    generic = make_asset(
+        asset_type="evidence_hint",
+        title="Generic procedure",
+        when={"language": "python", "api_tokens": ["algorithm", "mode"]},
+        action={"guidance": "Verify algorithm and mode against source evidence."},
+        tags=["algorithm"],
+        status="kept",
+    )
+    ticket = _retrieval_ticket("java", "SecretKeySpec", primitive="ChaCha20")
+    ticket["candidate"]["literal_params"] = {"algorithm": "ChaCha20"}
+    assert retrieve_assets(
+        [generic], ticket_features(ticket), retrieval_mode="two_stage") == []
+
+    raw_bad = {
+        "asset_id": "exp_bad",
+        "asset_type": "evidence_hint",
+        "title": "Verify HKDF mode from hash type argument",
+        "when": {
+            "call_family": (
+                "algorithm.kdf_type(algorithmalgorithm.kdf_hash_type()"
+                "lengthl_csaltmessage_idinfostruct.pack()"
+                "backenddefault_backend()).d"),
+            "language": "python",
+            "primitive_hint": "unknown",
+        },
+        "action": {
+            "guidance": "Inspect the HKDF hash type argument to identify the mode.",
+            "checklist": ["Confirm the primitive is HKDF based on the kdf_type call."],
+        },
+        "tags": ["HKDF", "Python"],
+        "rationale": "HKDF mode resolution.",
+        "status": "candidate",
+        "version": 1,
+    }
+    assert retrieve_assets(
+        [raw_bad], ticket_features(ticket), statuses=("candidate",),
+        retrieval_mode="two_stage") == []
+
+
+def test_flagged_tool_route_checklist_requires_relevant_missing_field():
+    route_mode = {
+        "asset_id": "exp_mode_route",
+        "asset_type": "tool_route",
+        "retrieval_mode": "two_stage",
+        "title": "Inspect mode only when mode is missing",
+        "action": {
+            "tool": "inspect_code_window",
+            "when_gap": "mode",
+            "expected_support": ["mode"],
+            "args_template": {
+                "file": "{ticket.file}", "line": "{ticket.line}", "radius": 20,
+            },
+            "allow_pre_abstain": False,
+            "allow_pre_resolution": True,
+        },
+    }
+    ticket = _retrieval_ticket("python", "PBKDF2HMAC", primitive="PBKDF2")
+    ticket["candidate"]["unresolved_slots"] = ["length", "iterations", "usage_role"]
+    assert render_experience_hints([route_mode], ticket=ticket) == []
+    ticket["candidate"]["unresolved_slots"] = ["key_size"]
+    assert render_experience_hints([route_mode], ticket=ticket) == []
+
+    route_key = {
+        **route_mode,
+        "asset_id": "exp_key_route",
+        "action": {
+            **route_mode["action"],
+            "when_gap": ["primitive", "key_size"],
+            "expected_support": ["primitive", "mode", "key_size"],
+        },
+    }
+    rendered = render_experience_hints([route_key], ticket=ticket)
+    assert [item["id"] for item in rendered] == ["exp_key_route"]
+
+    evidence = [EvidenceUnit(
+        evidence_id="ev_0", kind="local", summary="preview",
+        file_path="src/a.py", start_line=1, end_line=20,
+        raw_code="token = PBKDF2HMAC(length=32)", source_tool="preview",
+    )]
+    ticket_irrelevant = _retrieval_ticket("python", "PBKDF2HMAC", primitive="PBKDF2")
+    ticket_irrelevant["candidate"]["unresolved_slots"] = ["usage_role"]
+    base = build_messages(ticket_irrelevant, {"imports": []}, evidence)
+    hinted = build_messages(
+        ticket_irrelevant, {"imports": []}, evidence,
+        experience_hints=[route_mode],
+    )
+    assert hinted == base
