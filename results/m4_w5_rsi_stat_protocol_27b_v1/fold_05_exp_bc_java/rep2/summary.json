@@ -1,0 +1,91 @@
+{
+  "tickets": 16,
+  "outcomes": {
+    "accepted": 11,
+    "abstain": 5
+  },
+  "usage_resolution": {
+    "evidence_v2_insufficient": 3,
+    "evidence_v2_direct": 5,
+    "none": 1,
+    "unknown": 1,
+    "test_rule": 6
+  },
+  "resolution_status": {
+    "manual_review": 3,
+    "resolved": 8,
+    "abstain": 5
+  },
+  "knowledge_counts": {
+    "0": 16
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+  "schema_profile": "expansion-v1",
+  "s0_agent_version": "w5.s0.v4+expansion-v1",
+  "s0_system_prompt_sha256": "7d56be3473663e11c91cbaff91295ba77a528bb1149c972aef9f83f2c495e9a9",
+  "experience_hint_delivery": "system_checklist",
+  "usage_evidence_rules_version": "w5-usage-evidence-v3",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 102,
+  "temperature": 0.3,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-pqc-name-fix-v1",
+    "schema_profile": "expansion-v1"
+  },
+  "knowledge_enabled": false,
+  "experience_assets": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/m2-server/data/experience/loro_stat_v1/fold_05_exp_bc_java/candidates.jsonl",
+  "experience_assets_sha256": "74153f452d25c836c6ab99386214fd027f8a0034f17455ee7fc218daa04e7b81",
+  "experience_assets_count": 10,
+  "experience_top_k": 3,
+  "experience_retrieval_mode": "two_stage",
+  "experience_include_candidates": true,
+  "experience_asset_statuses": [
+    "kept",
+    "passed",
+    "candidate"
+  ],
+  "experience_counts": {
+    "0": 9,
+    "1": 7
+  },
+  "experience_injected_counts": {
+    "1": 7
+  },
+  "experience_delivery_counts": {
+    "system_checklist": 7
+  },
+  "experience_routes_applied": {
+    "trace_symbol_def": 6
+  },
+  "forced_diagnostic_tool": null,
+  "errors": [],
+  "elapsed_s": 276.17,
+  "out": "../results/m4_w5_rsi_stat_protocol_27b_v1/fold_05_exp_bc_java/rep2/results.jsonl",
+  "usage_audit_status": {
+    "insufficient": 4,
+    "resolved": 11,
+    "unknown": 1
+  }
+}

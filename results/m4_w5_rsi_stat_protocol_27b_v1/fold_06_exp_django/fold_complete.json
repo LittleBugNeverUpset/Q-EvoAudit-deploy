@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_06_exp_django",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "7919f84e258e149c745aaa4d6d377b437421d1d9c5b303e6319f9e38ef7316f9",
+  "candidate_count": 9,
+  "completed_at": "2026-12-25T14:34:42.857178+00:00"
+}

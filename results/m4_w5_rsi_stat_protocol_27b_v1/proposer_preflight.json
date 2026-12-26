@@ -1,0 +1,82 @@
+{
+  "version": "w5-stat-protocol-proposer-preflight-v1",
+  "folds": [
+    {
+      "fold_id": "fold_01_exp_apache_commons_codec",
+      "candidates": 12
+    },
+    {
+      "fold_id": "fold_02_exp_apache_shiro",
+      "candidates": 12
+    },
+    {
+      "fold_id": "fold_03_exp_aws_encryption_sdk_java",
+      "candidates": 12
+    },
+    {
+      "fold_id": "fold_04_exp_aws_encryption_sdk_python",
+      "candidates": 12
+    },
+    {
+      "fold_id": "fold_05_exp_bc_java",
+      "candidates": 10
+    },
+    {
+      "fold_id": "fold_06_exp_django",
+      "candidates": 9
+    },
+    {
+      "fold_id": "fold_07_exp_netty",
+      "candidates": 10
+    },
+    {
+      "fold_id": "fold_08_exp_pyca_cryptography",
+      "candidates": 9
+    },
+    {
+      "fold_id": "fold_09_exp_tink_java",
+      "candidates": 8
+    },
+    {
+      "fold_id": "fold_10_exp_tink_py",
+      "candidates": 11
+    },
+    {
+      "fold_id": "fold_11_seed_pyjwt",
+      "candidates": 12
+    },
+    {
+      "fold_id": "fold_12_seed_python_ecdsa",
+      "candidates": 12
+    },
+    {
+      "fold_id": "fold_13_seed_python_rsa",
+      "candidates": 12
+    },
+    {
+      "fold_id": "fold_14_unseen_javacard_fido2",
+      "candidates": 12
+    },
+    {
+      "fold_id": "fold_15_unseen_jeap_crypto",
+      "candidates": 12
+    },
+    {
+      "fold_id": "fold_16_unseen_jwskate",
+      "candidates": 11
+    },
+    {
+      "fold_id": "fold_17_unseen_kafka_e2ee",
+      "candidates": 12
+    },
+    {
+      "fold_id": "fold_18_unseen_python_jose",
+      "candidates": 12
+    },
+    {
+      "fold_id": "fold_19_unseen_spring_ruoyi",
+      "candidates": 10
+    }
+  ],
+  "total_candidates": 210
+}

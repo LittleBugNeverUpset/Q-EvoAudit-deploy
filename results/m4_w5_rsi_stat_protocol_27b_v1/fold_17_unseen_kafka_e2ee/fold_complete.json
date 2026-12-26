@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_17_unseen_kafka_e2ee",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "21e5ea9282b72eaefce410064099480f2eb4c8ea55af336d084eaf94b234ccd5",
+  "candidate_count": 12,
+  "completed_at": "2026-12-25T17:05:13.655343+00:00"
+}

@@ -1,0 +1,37 @@
+{
+  "fold_id": "fold_11_seed_pyjwt",
+  "design": "paired_interleaved",
+  "temperature": 0.3,
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "order": [
+    {
+      "rep": 1,
+      "seed": 101,
+      "arms": [
+        "control",
+        "trial"
+      ]
+    },
+    {
+      "rep": 2,
+      "seed": 102,
+      "arms": [
+        "trial",
+        "control"
+      ]
+    },
+    {
+      "rep": 3,
+      "seed": 103,
+      "arms": [
+        "control",
+        "trial"
+      ]
+    }
+  ]
+}

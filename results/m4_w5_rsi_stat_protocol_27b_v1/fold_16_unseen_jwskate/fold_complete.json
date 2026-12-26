@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_16_unseen_jwskate",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "d86d6456748a353ad856a201f0e6f975a8fe01d60cbbbd9980746d54d64a2d63",
+  "candidate_count": 11,
+  "completed_at": "2026-12-25T16:58:48.911778+00:00"
+}

@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_19_unseen_spring_ruoyi",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "5783a1cfd379f4c4f170979f53a2163fbff9dd41735d4b9fe2e41df896c3dfed",
+  "candidate_count": 10,
+  "completed_at": "2026-12-25T17:29:53.038717+00:00"
+}

@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_02_exp_apache_shiro",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "2068d3949a7536b40033199c7cfc0ab775ada47c9def130be6122ae1d4233924",
+  "candidate_count": 12,
+  "completed_at": "2026-12-25T12:51:29.477692+00:00"
+}

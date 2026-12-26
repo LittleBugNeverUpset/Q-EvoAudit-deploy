@@ -1,0 +1,221 @@
+{
+  "run_dir": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/results/m4_w5_rsi_stat_protocol_27b_v1/fold_05_exp_bc_java/a0_control",
+  "expected_reps": 3,
+  "protocol_mode": "stochastic",
+  "tickets_path": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/m2-server/data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_05_exp_bc_java/eval_repo.jsonl",
+  "expected_tickets": 16,
+  "config_path": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+  "reps": [
+    {
+      "rep": "rep1",
+      "path": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/results/m4_w5_rsi_stat_protocol_27b_v1/fold_05_exp_bc_java/a0_control/rep1",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "rows": 16,
+      "expected_rows": 16,
+      "complete": true,
+      "meta": {
+        "date": "2026-12-25T21:51:26+08:00",
+        "host": "fe0422d6fed3",
+        "model": "modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest",
+        "constructor_model": "deterministic",
+        "tickets": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_05_exp_bc_java/eval_repo.jsonl",
+        "limit": "0",
+        "scaffold_config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+        "num_ctx": "8192",
+        "max_tokens": "4096",
+        "think": "false",
+        "seed": "101",
+        "temperature": "0.3",
+        "knowledge_base": "none",
+        "knowledge_top_k": "3",
+        "knowledge_kind": "any",
+        "experience_assets": "none",
+        "experience_top_k": "3",
+        "experience_include_candidates": "0",
+        "experience_retrieval_mode": "config/default",
+        "forced_diagnostic_tool": "none",
+        "backend": "ollama"
+      },
+      "seed": "101",
+      "config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+      "model": "modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest",
+      "results_bytes": 172432,
+      "ends_with_newline": true,
+      "invalid_json": [],
+      "row_field_errors": [],
+      "blank_lines": 0,
+      "rules_versions": {
+        "w5-pqc-name-fix-v1": 16
+      },
+      "missing_ticket_ids": [],
+      "extra_ticket_ids": [],
+      "rows_are_ticket_file_prefix": true,
+      "summary_present": true,
+      "summary": {
+        "tickets": 16,
+        "outcomes": {
+          "accepted": 10,
+          "abstain": 6
+        },
+        "resolution_status": {
+          "manual_review": 3,
+          "abstain": 6,
+          "resolved": 7
+        },
+        "errors": [],
+        "seed": 101,
+        "temperature": 0.3,
+        "scaffold_config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+        "elapsed_s": 196.13
+      }
+    },
+    {
+      "rep": "rep2",
+      "path": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/results/m4_w5_rsi_stat_protocol_27b_v1/fold_05_exp_bc_java/a0_control/rep2",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "rows": 16,
+      "expected_rows": 16,
+      "complete": true,
+      "meta": {
+        "date": "2026-12-25T22:03:45+08:00",
+        "host": "fe0422d6fed3",
+        "model": "modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest",
+        "constructor_model": "deterministic",
+        "tickets": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_05_exp_bc_java/eval_repo.jsonl",
+        "limit": "0",
+        "scaffold_config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+        "num_ctx": "8192",
+        "max_tokens": "4096",
+        "think": "false",
+        "seed": "102",
+        "temperature": "0.3",
+        "knowledge_base": "none",
+        "knowledge_top_k": "3",
+        "knowledge_kind": "any",
+        "experience_assets": "none",
+        "experience_top_k": "3",
+        "experience_include_candidates": "0",
+        "experience_retrieval_mode": "config/default",
+        "forced_diagnostic_tool": "none",
+        "backend": "ollama"
+      },
+      "seed": "102",
+      "config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+      "model": "modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest",
+      "results_bytes": 174465,
+      "ends_with_newline": true,
+      "invalid_json": [],
+      "row_field_errors": [],
+      "blank_lines": 0,
+      "rules_versions": {
+        "w5-pqc-name-fix-v1": 16
+      },
+      "missing_ticket_ids": [],
+      "extra_ticket_ids": [],
+      "rows_are_ticket_file_prefix": true,
+      "summary_present": true,
+      "summary": {
+        "tickets": 16,
+        "outcomes": {
+          "accepted": 11,
+          "abstain": 5
+        },
+        "resolution_status": {
+          "manual_review": 3,
+          "resolved": 8,
+          "abstain": 5
+        },
+        "errors": [],
+        "seed": 102,
+        "temperature": 0.3,
+        "scaffold_config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+        "elapsed_s": 192.78
+      }
+    },
+    {
+      "rep": "rep3",
+      "path": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/results/m4_w5_rsi_stat_protocol_27b_v1/fold_05_exp_bc_java/a0_control/rep3",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "rows": 16,
+      "expected_rows": 16,
+      "complete": true,
+      "meta": {
+        "date": "2026-12-25T22:06:58+08:00",
+        "host": "fe0422d6fed3",
+        "model": "modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest",
+        "constructor_model": "deterministic",
+        "tickets": "data/rsi_batches/loro_seen_expansion_pqc_name_v1/fold_05_exp_bc_java/eval_repo.jsonl",
+        "limit": "0",
+        "scaffold_config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+        "num_ctx": "8192",
+        "max_tokens": "4096",
+        "think": "false",
+        "seed": "103",
+        "temperature": "0.3",
+        "knowledge_base": "none",
+        "knowledge_top_k": "3",
+        "knowledge_kind": "any",
+        "experience_assets": "none",
+        "experience_top_k": "3",
+        "experience_include_candidates": "0",
+        "experience_retrieval_mode": "config/default",
+        "forced_diagnostic_tool": "none",
+        "backend": "ollama"
+      },
+      "seed": "103",
+      "config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+      "model": "modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest",
+      "results_bytes": 172929,
+      "ends_with_newline": true,
+      "invalid_json": [],
+      "row_field_errors": [],
+      "blank_lines": 0,
+      "rules_versions": {
+        "w5-pqc-name-fix-v1": 16
+      },
+      "missing_ticket_ids": [],
+      "extra_ticket_ids": [],
+      "rows_are_ticket_file_prefix": true,
+      "summary_present": true,
+      "summary": {
+        "tickets": 16,
+        "outcomes": {
+          "accepted": 12,
+          "abstain": 4
+        },
+        "resolution_status": {
+          "manual_review": 3,
+          "resolved": 9,
+          "abstain": 4
+        },
+        "errors": [],
+        "seed": 103,
+        "temperature": 0.3,
+        "scaffold_config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+        "elapsed_s": 196.56
+      }
+    }
+  ],
+  "status": "COMPLETE",
+  "error": [],
+  "reps_identical": false,
+  "rep_diff_ticket_ids": [
+    "T-2027-200053",
+    "T-2027-200054",
+    "T-2027-200055",
+    "T-2027-200056",
+    "T-2027-200057",
+    "T-2027-200058",
+    "T-2027-200059",
+    "T-2027-200060",
+    "T-2027-200061",
+    "T-2027-200062",
+    "T-2027-200065"
+  ]
+}

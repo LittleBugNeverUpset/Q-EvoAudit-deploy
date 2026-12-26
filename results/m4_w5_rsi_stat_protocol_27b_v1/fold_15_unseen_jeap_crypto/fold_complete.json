@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_15_unseen_jeap_crypto",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "0838667f610f9753904723f85251c25a2c93fd7333162a5a8079be9cccdb64a3",
+  "candidate_count": 12,
+  "completed_at": "2026-12-25T16:40:40.078517+00:00"
+}

@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_14_unseen_javacard_fido2",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "21a911a3d2973c0c90e08473933994c7ed26c2459e0acdf7946e75983a4884ca",
+  "candidate_count": 12,
+  "completed_at": "2026-12-25T16:35:20.800496+00:00"
+}
