@@ -992,3 +992,21 @@ Do not reuse old v3-derived folds for this run. Start with 3 seeds; expand to 5
 seeds only after reviewing the 3-seed result and only if the candidate libraries
 show directional/exercisable effects. See
 `docs/analysis/statistical-protocol-v4-2026-12-25.md`.
+
+### 3-seed stochastic LORO v1 result (2026-12-26, negative)
+
+The 3-seed run completed all 19 folds and passed every stochastic protocol,
+pairing, safety, privacy, and drift gate, but failed the effectiveness gates
+(`crypto_non_decrease`, `final_beats_baseline_bs`, `multi_ticket_gain`,
+`no_joint_loss`, `positive_repo_directions`). Pooled control→trial:
+resolved 160.67→160.33, joint 136→135, BS .8113→.8122, crypto .8527→.8482,
+usage .9917→.9938, under 52→52, over 20.67→20.33, L4 FP 0. Only 3 tickets
+changed outcomes (T-200061 +1 over-resolution correction; T-100018 net -1 from
+PBKDF2 checklist perturbation; T-200006 -2 from an unrelated Python HKDF hint
+leaking onto Java ChaCha20 via a generic anchor token). 122/386 tickets were
+retrieved, 231 injected events and 88 route events occurred, but only 9/52
+under-resolution tickets were retrieved and 0/52 closed. Do not rerun these
+folds for alpha or seed tuning; fix trigger/retrieval precision and flagged
+route checklist injection first. Results:
+`deploy/results/w5_rsi_stat_protocol_27b_v1_eval.{json,md}`; analysis:
+`docs/analysis/seen-expansion-loro-stat-v1-results.md`.
