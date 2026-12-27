@@ -984,7 +984,19 @@ def _primitive_tokens_from_text(value: Any) -> set[str]:
         for canonical, pattern in _TWO_STAGE_PRIMITIVE_PATTERNS:
             if re.search(pattern, text, re.I):
                 found.add(canonical)
-    return found
+    return _drop_generic_dsa_variant_tokens(found)
+
+
+def _drop_generic_dsa_variant_tokens(tokens: set[str]) -> set[str]:
+    """Keep ML-DSA and SLH-DSA distinct from each other and from generic DSA.
+
+    ``ml-dsa`` and ``slh-dsa`` both tokenize to ``dsa`` in addition to their
+    variant token, which would otherwise let an ML-DSA trigger satisfy a
+    concrete-primitive check on an SLH-DSA ticket (and vice versa).
+    """
+    if tokens & {"mldsa", "slhdsa"}:
+        return tokens - {"dsa"}
+    return tokens
 
 
 def _asset_primitive_tokens(asset: dict[str, Any]) -> set[str]:
@@ -1000,14 +1012,14 @@ def _asset_primitive_tokens(asset: dict[str, Any]) -> set[str]:
         found |= _primitive_tokens_from_text(part)
     # A wildcard primitive_hint is not a concrete primitive; metadata may still
     # identify the family (e.g. HMAC in the title/tags).
-    return found
+    return _drop_generic_dsa_variant_tokens(found)
 
 
 def _ticket_primitive_tokens(features: dict[str, Any]) -> set[str]:
-    return _primitive_tokens_from_text([
+    return _drop_generic_dsa_variant_tokens(_primitive_tokens_from_text([
         features.get("primitive_hint"), features.get("api_tokens"),
         features.get("call_family"), features.get("source_rule_id"),
-    ])
+    ]))
 
 
 def _semantic_tokens(value: Any) -> set[str]:

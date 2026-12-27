@@ -269,6 +269,132 @@ def test_pre_resolution_tool_route_runs_when_optional_field_is_null(tmp_path):
     assert 'return "secret"' in result.evidence[-1].raw_code
 
 
+def test_pre_resolution_skips_optional_hmac_mode_without_unresolved_slot(tmp_path):
+    repo = tmp_path
+    (repo / "src").mkdir()
+    (repo / "src" / "a.py").write_text(
+        "import hmac\nhmac.new(secret, msg, digestmod='sha256')\n",
+        encoding="utf-8",
+    )
+    ticket = {
+        "ticket_id": "T-2026-999994",
+        "repo_id": "demo",
+        "file": "src/a.py",
+        "line": 2,
+        "language": "python",
+        "difficulty": "L1_Direct",
+        "l4_subtype": None,
+        "candidate": {
+            "primitive": "HMAC", "call": "hmac.new",
+            "unresolved_slots": [], "literal_params": {},
+        },
+    }
+    from m2agent.experience import make_asset, retrieve_assets, ticket_features
+
+    asset = make_asset(
+        asset_type="tool_route",
+        title="Optional mode route",
+        when={"language": "python", "call_family": "hmac.new",
+              "primitive_hint": "hmac"},
+        action={
+            "tool": "grep_repo", "when_gap": "mode",
+            "expected_support": ["mode"],
+            "allow_pre_resolution": True,
+            "args_template": {"pattern": "digestmod", "max_hits": 5},
+        },
+        status="candidate",
+    )
+    hints = retrieve_assets(
+        [asset], ticket_features(ticket), top_k=1, statuses=("candidate",))
+    assert hints
+    response = json.dumps({
+        "fact": {"primitive": "HMAC", "mode": None, "curve": None,
+                 "key_size": None, "usage": "Test_Vector"},
+        "field_evidence": {"primitive": ["ev_0"]},
+        "usage_candidates": [{"usage": "Test_Vector",
+                              "evidence_ids": ["ev_0"], "confidence": 1.0}],
+        "gaps": [],
+    })
+    result = run_s0(
+        ticket, repo, DummyModel([response]),
+        max_rounds=3, max_tool_calls=2,
+        usage_resolver="evidence_v2", experience_hints=hints,
+    )
+    assert result.tool_calls == 0
+    assert not any(
+        item.get("phase") == "pre_resolution"
+        for item in result.experience_audit.get("routes_applied") or []
+    )
+
+
+def test_pre_resolution_tool_route_runs_for_unknown_usage(tmp_path):
+    repo = tmp_path
+    (repo / "src").mkdir()
+    (repo / "src" / "A.java").write_text(
+        "class A {\n"
+        "  void f() {\n"
+        "    KeyPairGenerator k = KeyPairGenerator.getInstance(\"ML-KEM\");\n"
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    ticket = {
+        "ticket_id": "T-2026-999997",
+        "repo_id": "demo",
+        "file": "src/A.java",
+        "line": 3,
+        "language": "java",
+        "difficulty": "L1_Direct",
+        "candidate": {
+            "primitive": "ML-KEM", "call": "getInstance",
+            "unresolved_slots": ["usage_role"], "literal_params": {},
+        },
+    }
+    from m2agent.experience import make_asset, retrieve_assets, ticket_features
+
+    asset = make_asset(
+        asset_type="tool_route",
+        title="Inspect callers for ML-KEM usage",
+        when={
+            "language": "java", "call_family": "getinstance",
+            "primitive_hint": "ml-kem",
+        },
+        action={
+            "tool": "find_calls",
+            "when_gap": "usage",
+            "expected_support": ["usage"],
+            "allow_pre_resolution": True,
+            "args_template": {"symbol": "{ticket.call}", "max_hits": 10},
+        },
+        status="candidate",
+    )
+    hints = retrieve_assets(
+        [asset], ticket_features(ticket), top_k=1, statuses=("candidate",))
+    assert hints
+    response = json.dumps({
+        "fact": {
+            "primitive": "ML-KEM", "mode": "ML-KEM-768",
+            "curve": None, "key_size": None,
+        },
+        "usage_candidates": [],
+        "field_evidence": {"primitive": ["ev_0"], "mode": ["ev_0"]},
+        "gaps": [],
+    })
+    result = run_s0(
+        ticket, repo, DummyModel([response, response]),
+        max_rounds=3, max_tool_calls=2,
+        usage_resolver="evidence_v2", experience_hints=hints,
+    )
+    assert result.status == "accepted"
+    assert result.tool_calls >= 1
+    assert any(
+        route.get("phase") == "pre_resolution"
+        and route.get("gap_field") == "usage"
+        and route.get("tool") == "find_calls"
+        for route in result.experience_audit["routes_applied"]
+    )
+
+
 def test_s0_explicit_abstain_without_seed(tmp_path):
     repo = _repo(tmp_path)
     ticket = _ticket()

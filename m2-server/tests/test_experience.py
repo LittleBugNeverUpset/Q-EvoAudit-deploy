@@ -483,6 +483,34 @@ def test_two_stage_concrete_primitive_route_rejects_unknown_java_getinstance():
     assert retrieve_assets([route], unknown_ticket, retrieval_mode="two_stage") == []
 
 
+def test_two_stage_concrete_primitive_keeps_mldsa_and_slhdsa_distinct():
+    route = make_asset(
+        asset_type="tool_route",
+        title="Trace ML-DSA signer definitions",
+        when={
+            "language": "java", "call_family": "getinstance",
+            "primitive_hint": "ml-dsa", "l4": False,
+        },
+        action={
+            "tool": "trace_symbol_def", "when_gap": "mode",
+            "expected_support": ["mode"],
+            "allow_pre_abstain": True,
+            "args_template": {
+                "symbol": "{ticket.call_symbol}", "from_file": "{ticket.file}",
+            },
+        },
+        tags=["ml-dsa", "mode", "tool_route"],
+        status="kept",
+    )
+    mldsa = ticket_features(_retrieval_ticket(
+        "java", "getInstance", primitive="ML-DSA"))
+    slhdsa = ticket_features(_retrieval_ticket(
+        "java", "SLHDSASigner", primitive="SLH-DSA"))
+    assert len(retrieve_assets(
+        [route], mldsa, retrieval_mode="two_stage")) == 1
+    assert retrieve_assets([route], slhdsa, retrieval_mode="two_stage") == []
+
+
 def test_two_stage_retrieval_keeps_generic_assets_context_bound():
     generic = make_asset(
         asset_type="evidence_hint",

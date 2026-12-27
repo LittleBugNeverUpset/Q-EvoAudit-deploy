@@ -1234,6 +1234,22 @@ def _get(ticket: Any, key: str, default: Any = None) -> Any:
     return getattr(ticket, key, default)
 
 
+def _ticket_unresolved_slots(ticket: Any) -> set[str]:
+    """Return the candidate's unresolved field names in lowercase."""
+    candidate = _get(ticket, "candidate", {}) or {}
+    if not isinstance(candidate, dict):
+        candidate = (candidate.model_dump()
+                     if hasattr(candidate, "model_dump") else {})
+    slots: set[str] = set()
+    for slot in candidate.get("unresolved_slots") or []:
+        name = str(slot or "").strip().lower()
+        if name == "usage_role":
+            name = "usage"
+        if name:
+            slots.add(name)
+    return slots
+
+
 def _extract_json(text: str) -> Optional[dict]:
     raw = text.strip()
     if raw.startswith("```"):
@@ -1965,6 +1981,7 @@ def run_s0(
         raw_fact = dict(payload.get("fact") or {})
         primitive = normalize_primitive(
             raw_fact.get("primitive"), schema_profile=schema_profile)
+        allowed_pre_fields = set(CRYPTO_FIELDS) | {"usage"}
         for hint in experience_hints:
             action = hint.get("action") or {}
             if (hint.get("asset_type") != "tool_route"
@@ -1974,12 +1991,32 @@ def run_s0(
             fields = when_gap if isinstance(when_gap, list) else [when_gap]
             for raw_field in fields:
                 field = str(raw_field or "")
-                if field not in CRYPTO_FIELDS or raw_fact.get(field) is not None:
+                if field not in allowed_pre_fields:
                     continue
-                if (field != "primitive"
-                        and not _field_applicable(
-                            field, primitive, schema_profile=schema_profile)):
-                    continue
+                if field == "usage":
+                    usage_value = str(
+                        raw_fact.get("usage") or "").strip().lower()
+                    if usage_value not in {"", "unknown"}:
+                        continue
+                    if not primitive or str(primitive).upper() == "UNKNOWN":
+                        continue
+                else:
+                    if raw_fact.get(field) is not None:
+                        continue
+                    if (field != "primitive"
+                            and not _field_applicable(
+                                field, primitive,
+                                schema_profile=schema_profile)):
+                        continue
+                    if (field != "primitive"
+                            and not _field_required(
+                                field, primitive, ticket,
+                                schema_profile=schema_profile)
+                            and field not in _ticket_unresolved_slots(ticket)):
+                        # Do not spend a pre-resolution call on an optional
+                        # field (for example HMAC mode/key_size when the
+                        # candidate never marked it unresolved).
+                        continue
                 route_gap = EvidenceGap(
                     field=field,
                     gap_type="pre_resolution_route",

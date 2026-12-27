@@ -1,0 +1,73 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "deterministic",
+  "coverage_aware": true,
+  "proposer_role": "deterministic_v4",
+  "through_batch": null,
+  "inputs": {
+    "cards": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v2/fold_20_unseen_jwskate/train_failure_cards.jsonl",
+      "sha256": "cff91bd0ef3a14d94f745bac0f06405d236897ea43cc41eea4f3dc2a83707819",
+      "count": 101
+    },
+    "existing_assets": null
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v4/fold_20_unseen_jwskate/candidates.jsonl",
+      "sha256": "e83de5aa070c364e5d4d730a5e4eb2db864fb0d19860e8615f78c5ed62d4d51b",
+      "count": 28
+    },
+    "new_assets": 28,
+    "rejected": 0
+  },
+  "new_asset_ids": [
+    "exp_212bd0ed204e",
+    "exp_981a69015bb3",
+    "exp_eddc404e4031",
+    "exp_133003ba9024",
+    "exp_6afeb5f0c590",
+    "exp_9a59d5713a2c",
+    "exp_9b8d2d6b673e",
+    "exp_562e6fbe47be",
+    "exp_5365d210df50",
+    "exp_9b786f27fca7",
+    "exp_b08092ffa9a6",
+    "exp_818c02abbcc6",
+    "exp_2503136fd094",
+    "exp_521dee21b6ba",
+    "exp_e1ee3f7b39b5",
+    "exp_17216c8bb6ab",
+    "exp_ea9535e35ed6",
+    "exp_edcce937461d",
+    "exp_0156705e2eda",
+    "exp_ad525571421f",
+    "exp_da4ffbc5242a",
+    "exp_aa12ccb1e301",
+    "exp_70f407aeedf8",
+    "exp_0bc2da98af75",
+    "exp_187bf8f9d001",
+    "exp_b5e071272ab5",
+    "exp_047b00dc43d7",
+    "exp_a34edf556dc0"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 76,
+    "coverage_aware": true,
+    "max_hint_assets": 12,
+    "max_route_assets": 16,
+    "route_shape_coverage": true,
+    "min_route_support": 1,
+    "prefer_routes": false,
+    "coarse_routes": true,
+    "allow_usage_pre_resolution": true,
+    "proposer_version": "deterministic_v4",
+    "target_families": 36,
+    "chunks": 0,
+    "prompt_chars": [],
+    "max_prompt_chars": 0
+  }
+}

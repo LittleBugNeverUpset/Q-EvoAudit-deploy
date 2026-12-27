@@ -24,6 +24,8 @@ from m2agent.experience_evolution import (
     propose_deterministic,
     propose_from_model_payload,
     select_coverage_assets,
+    select_route_coverage_assets,
+    _route_coverage_profile,
     shape_gate_violations,
     select_seen_tickets,
     target_family_coverage,
@@ -660,6 +662,135 @@ def test_coverage_selection_keeps_distinct_under_families():
         md5["asset_id"], hkdf["asset_id"]}
 
 
+def test_route_shape_selection_prioritizes_over_resolution_context():
+    over_card = {
+        "card_id": "fc_over",
+        "batch": "exp_core_01",
+        "structural": {
+            "language": "python", "call_family": "jwt.encode",
+            "primitive_hint": "unknown", "l4": True,
+            "source_rule_id": "py_jwt_encode",
+        },
+        "target": {
+            "fact_status": "Insufficient", "primitive": "UNKNOWN",
+            "mode_or_curve": None, "key_size": None,
+            "usage_context": "Test_Vector",
+        },
+        "predicted": {"primitive": "HMAC", "mode": "HMAC-SHA256"},
+        "feedback": {
+            "failure_keys": ["over_resolution"],
+            "failure_kinds": ["over_resolution"],
+            "resolution_status": "resolved", "tool_calls": 0,
+            "gap_fields": [], "gap_types": {},
+        },
+    }
+    under_cards = [
+        {
+            "card_id": f"fc_under_{index}",
+            "batch": "exp_core_01",
+            "structural": {
+                "language": "python", "call_family": "jwt.encode",
+                "primitive_hint": "hmac", "l4": True,
+                "source_rule_id": "py_jwt_encode",
+            },
+            "target": {
+                "fact_status": "Complete", "primitive": "HMAC",
+                "mode_or_curve": None, "key_size": None,
+                "usage_context": f"Family_{index}",
+            },
+            "predicted": {
+                "primitive": "HMAC", "mode": None, "key_size": None,
+            },
+            "feedback": {
+                "failure_keys": ["under_resolution:mode_or_curve"],
+                "failure_kinds": ["under_resolution"],
+                "resolution_status": "resolved", "tool_calls": 0,
+                "gap_fields": [], "gap_types": {},
+            },
+        }
+        for index in range(3)
+    ]
+    over_route = make_asset(
+        asset_type="tool_route", title="Abstain on JWT over-resolution",
+        when={
+            "language": "python", "call_family": "jwt.encode", "l4": True,
+        },
+        action={
+            "tool": "trace_symbol_def", "when_gap": "primitive",
+            "expected_support": ["primitive"],
+            "allow_pre_abstain": True,
+            "args_template": {
+                "symbol": "{ticket.call_symbol}", "from_file": "{ticket.file}",
+            },
+        },
+        provenance={"source_card_ids": ["fc_over"]},
+    )
+    under_route = make_asset(
+        asset_type="tool_route", title="Trace generic JWT calls",
+        when={"language": "python", "source_rule_id": "py_jwt_decode"},
+        action={
+            "tool": "trace_symbol_def", "when_gap": "primitive",
+            "expected_support": ["primitive"],
+            "allow_pre_resolution": True,
+            "args_template": {
+                "symbol": "{ticket.call_symbol}", "from_file": "{ticket.file}",
+            },
+        },
+        provenance={
+            "source_card_ids": [card["card_id"] for card in under_cards],
+        },
+    )
+    profile = _route_coverage_profile(over_route, [over_card] + under_cards)
+    assert profile["over_ctx"]
+    assert profile["under_support"] == 3
+    assert profile["support"] == 4
+    selected = select_route_coverage_assets(
+        [under_route, over_route], [over_card] + under_cards, max_assets=1)
+    assert [asset["asset_id"] for asset in selected] == [
+        over_route["asset_id"]]
+
+
+def test_deterministic_split_quotas_keep_hints_and_select_routes():
+    cards = []
+    for index in range(2):
+        cards.append({
+            "card_id": f"fc_split_{index}",
+            "batch": "exp_core_01",
+            "structural": {
+                "language": "java", "call_family": "getinstance",
+                "primitive_hint": "ml-kem", "l4": False,
+                "source_rule_id": "java_get_instance",
+            },
+            "target": {
+                "fact_status": "Complete", "primitive": "ML-KEM",
+                "mode_or_curve": "ML-KEM-768",
+                "usage_context": "Key_Exchange",
+            },
+            "predicted": {
+                "primitive": "ML-KEM", "mode": "ML-KEM-768",
+                "usage": "Unknown",
+            },
+            "feedback": {
+                "failure_keys": ["under_resolution:usage"],
+                "failure_kinds": ["under_resolution"],
+                "gap_fields": [], "resolution_status": "resolved",
+                "tool_calls": 0,
+            },
+        })
+    legacy = propose_deterministic(
+        cards, max_assets=1, min_support=2, coverage_aware=True,
+        route_shape_coverage=False)
+    assert [asset["asset_type"] for asset in legacy] == ["evidence_hint"]
+    split = propose_deterministic(
+        cards, max_assets=1, max_hint_assets=1, max_route_assets=1,
+        min_support=2, coverage_aware=True,
+        allow_usage_pre_resolution=True, route_shape_coverage=True,
+        proposer_version="deterministic_v4")
+    assert sorted(asset["asset_type"] for asset in split) == [
+        "evidence_hint", "tool_route"]
+    assert all(shape_gate_violations(asset, cards) == [] for asset in split)
+
+
 def test_coverage_aware_proposer_messages_include_family_portfolio():
     cards = [
         _coverage_card("c-md5", language="java", call_family="md5",
@@ -778,7 +909,7 @@ def test_shape_gate_requires_actionability_and_semantic_anchor():
     inert = shape_gate_violations(route_no_flag, [resolved_tools_card])
     assert any(v.startswith("shape_resolved_with_tools_route_inert")
                for v in inert)
-    unsupported_pre = make_asset(
+    usage_pre = make_asset(
         asset_type="tool_route", title="Check usage caller",
         when={"call_family": "jwt.encode", "primitive_hint": "hmac"},
         action={"tool": "find_calls", "when_gap": "usage",
@@ -787,6 +918,15 @@ def test_shape_gate_requires_actionability_and_semantic_anchor():
                 "args_template": {"symbol": "{ticket.call}", "max_hits": 10}},
         provenance={"source_card_ids": ["c3"]},
     )
+    assert shape_gate_violations(usage_pre, [resolved_card]) == []
+    unsupported_pre = {
+        **usage_pre,
+        "action": {
+            **usage_pre["action"],
+            "when_gap": "algorithm",
+            "expected_support": ["algorithm"],
+        },
+    }
     assert any(
         v.startswith("shape_pre_resolution_field_unsupported")
         for v in shape_gate_violations(unsupported_pre, [resolved_card]))
@@ -991,6 +1131,18 @@ def test_deterministic_proposer_emits_usage_route_for_mlkem_usage_cluster():
     assert not action.get("allow_pre_abstain")
     assert shape_gate_violations(routes[0], cards) == []
 
+    assets_pre = propose_deterministic(
+        cards, min_support=2, allow_usage_pre_resolution=True,
+        proposer_version="deterministic_v4")
+    routes_pre = [
+        asset for asset in assets_pre
+        if asset["asset_type"] == "tool_route"
+    ]
+    assert len(routes_pre) == 1
+    assert routes_pre[0]["action"].get("allow_pre_resolution") is True
+    assert routes_pre[0]["provenance"]["proposer"] == "deterministic_v4"
+    assert shape_gate_violations(routes_pre[0], cards) == []
+
     old_primitive_route = make_asset(
         asset_type="tool_route",
         title="Trace ML-KEM getInstance definitions",
@@ -1008,6 +1160,224 @@ def test_deterministic_proposer_emits_usage_route_for_mlkem_usage_cluster():
     violations = shape_gate_violations(old_primitive_route, cards)
     assert any(v.startswith("route_field_mismatch") for v in violations)
     assert any(v.startswith("route_expected_support_mismatch") for v in violations)
+
+
+def test_failure_card_unresolved_fields_use_crypto_error_keys():
+    from m2agent.experience_evolution import failure_card_unresolved_fields
+
+    jwt_card = {
+        "card_id": "fc_jwt_over",
+        "structural": {
+            "language": "python", "call_family": "jwt.encode",
+            "primitive_hint": "unknown", "l4": True,
+            "source_rule_id": "py_jwt_encode",
+        },
+        "target": {
+            "fact_status": "Insufficient", "primitive": "UNKNOWN",
+            "mode_or_curve": None, "usage_context": "Test_Vector",
+        },
+        "predicted": {
+            "primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+            "usage": "Test_Vector",
+        },
+        "feedback": {
+            "failure_keys": [
+                "crypto_error:mode_or_curve", "crypto_error:primitive",
+                "over_resolution",
+            ],
+            "failure_kinds": ["crypto_error", "over_resolution"],
+            "resolution_status": "resolved", "tool_calls": 0,
+            "gap_fields": [],
+        },
+    }
+    assert failure_card_unresolved_fields(jwt_card) == {"primitive", "mode"}
+
+    pbkdf2_card = {
+        **jwt_card,
+        "structural": {
+            "language": "python", "call_family": "pbkdf2",
+            "primitive_hint": "pbkdf2", "l4": False,
+        },
+        "target": {
+            "fact_status": "Insufficient", "primitive": "PBKDF2",
+            "mode_or_curve": None, "usage_context": "Password_Hashing",
+        },
+        "predicted": {
+            "primitive": "PBKDF2", "mode": "PBKDF2-HMAC-SHA256",
+            "curve": None, "usage": "Password_Hashing",
+        },
+        "feedback": {
+            "failure_keys": ["crypto_error:mode_or_curve", "over_resolution"],
+            "failure_kinds": ["crypto_error", "over_resolution"],
+            "resolution_status": "resolved", "tool_calls": 0,
+            "gap_fields": [],
+        },
+    }
+    assert failure_card_unresolved_fields(pbkdf2_card) == {"mode"}
+
+
+def test_deterministic_singleton_over_resolution_route_aligns_hooks():
+    card = {
+        "card_id": "fc_jwt_over_single",
+        "batch": "w5_dev_seen146",
+        "structural": {
+            "language": "python", "call_family": "jwt.encode",
+            "primitive_hint": "unknown", "l4": True,
+            "source_rule_id": "py_jwt_encode",
+        },
+        "target": {
+            "fact_status": "Insufficient", "primitive": "UNKNOWN",
+            "mode_or_curve": None, "key_size": None,
+            "usage_context": "Test_Vector",
+        },
+        "predicted": {
+            "primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+            "key_size": None, "usage": "Test_Vector",
+        },
+        "feedback": {
+            "failure_keys": [
+                "crypto_error:mode_or_curve", "crypto_error:primitive",
+                "over_resolution",
+            ],
+            "failure_kinds": ["crypto_error", "over_resolution"],
+            "resolution_status": "resolved", "tool_calls": 0,
+            "tools_used": [], "gap_fields": [], "gap_types": {},
+        },
+    }
+    assets = propose_deterministic(
+        [card], min_support=2, min_route_support=1,
+        coverage_aware=True, prefer_routes=True,
+        allow_usage_pre_resolution=True,
+        proposer_version="deterministic_v4")
+    routes = [a for a in assets if a["asset_type"] == "tool_route"]
+    assert len(routes) == 1
+    route = routes[0]
+    assert route["when"] == {
+        "language": "python", "call_family": "jwt.encode", "l4": True,
+    }
+    action = route["action"]
+    assert action["tool"] == "trace_symbol_def"
+    assert action["when_gap"] == "primitive"
+    assert action["allow_pre_abstain"] is True
+    assert action["allow_pre_resolution"] is True
+    assert shape_gate_violations(route, [card]) == []
+
+
+def test_coverage_selection_prefers_route_at_equal_coverage():
+    cards = []
+    for index in range(2):
+        cards.append({
+            "card_id": f"fc_route_pref_{index}",
+            "batch": "exp_core_01",
+            "structural": {
+                "language": "python", "call_family": "jwt.encode",
+                "primitive_hint": "unknown", "l4": True,
+                "source_rule_id": "py_jwt_encode",
+            },
+            "target": {
+                "fact_status": "Complete", "primitive": "HMAC",
+                "mode_or_curve": "HMAC-SHA256", "key_size": 48,
+                "usage_context": "Test_Vector",
+            },
+            "predicted": {
+                "primitive": None, "mode": None, "curve": None,
+                "key_size": None, "usage": None,
+            },
+            "feedback": {
+                "failure_keys": ["under_resolution:unspecified"],
+                "failure_kinds": ["under_resolution"],
+                "resolution_status": "abstain", "tool_calls": 0,
+                "gap_fields": [], "gap_types": {},
+            },
+        })
+    hint_only = propose_deterministic(
+        cards, max_assets=1, min_support=2, coverage_aware=True,
+        prefer_routes=False)
+    route_pref = propose_deterministic(
+        cards, max_assets=1, min_support=2, coverage_aware=True,
+        prefer_routes=True)
+    assert [a["asset_type"] for a in hint_only] == ["evidence_hint"]
+    assert [a["asset_type"] for a in route_pref] == ["tool_route"]
+
+
+def test_coarse_route_cluster_merges_call_families_with_support():
+    cards = []
+    for index, call_family in enumerate(("getinstance", "createcipher")):
+        cards.append({
+            "card_id": f"fc_coarse_{index}",
+            "batch": "exp_core_01",
+            "structural": {
+                "language": "java", "call_family": call_family,
+                "primitive_hint": "aes", "l4": False,
+                "source_rule_id": f"java_{call_family}",
+            },
+            "target": {
+                "fact_status": "Complete", "primitive": "AES",
+                "mode_or_curve": "GCM", "key_size": 256,
+                "usage_context": "Data_At_Rest_Encryption",
+            },
+            "predicted": {
+                "primitive": "AES", "mode": "GCM", "curve": None,
+                "key_size": 256, "usage": "Unknown",
+            },
+            "feedback": {
+                "failure_keys": ["under_resolution:usage"],
+                "failure_kinds": ["under_resolution"],
+                "resolution_status": "manual_review",
+                "tool_calls": 2, "gap_fields": ["usage"],
+                "gap_types": {"usage": "usage_protocol_config"},
+            },
+        })
+    assets = propose_deterministic(
+        cards, min_support=2, min_route_support=2,
+        coverage_aware=True, prefer_routes=True, coarse_routes=True,
+        proposer_version="deterministic_v4")
+    routes = [a for a in assets if a["asset_type"] == "tool_route"]
+    assert len(routes) == 1
+    assert routes[0]["when"] == {
+        "language": "java", "primitive_hint": "aes",
+    }
+    assert routes[0]["provenance"].get("coarse_cluster") is True
+    assert shape_gate_violations(routes[0], cards) == []
+
+
+def test_preflight_pre_resolution_respects_optional_field_unresolved_slot():
+    script_path = (
+        Path(__file__).resolve().parents[1]
+        / "scripts" / "preflight_seen_expansion_v2_folds.py"
+    )
+    spec = importlib.util.spec_from_file_location(
+        "preflight_test_optional", script_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    route = make_asset(
+        asset_type="tool_route",
+        title="Optional HMAC mode route",
+        when={"language": "python", "call_family": "hmac.new"},
+        action={
+            "tool": "grep_repo", "when_gap": "mode",
+            "expected_support": ["mode"],
+            "allow_pre_resolution": True,
+            "args_template": {"pattern": "digestmod", "max_hits": 5},
+        },
+        status="candidate",
+    )
+    row = {
+        "status": "accepted", "tool_calls": 0, "rounds": 1, "gaps": [],
+        "fact": {"primitive": "HMAC", "mode": None, "usage": "Test_Vector"},
+    }
+    ticket = {
+        "candidate": {
+            "primitive": "HMAC", "call": "hmac.new",
+            "unresolved_slots": [], "literal_params": {},
+        },
+    }
+    events = module._phase_events([route], ticket, row)
+    assert not any(event["phase"] == "pre_resolution" for event in events)
+    ticket["candidate"]["unresolved_slots"] = ["mode"]
+    events = module._phase_events([route], ticket, row)
+    assert [event["phase"] for event in events] == ["pre_resolution"]
 
 
 def test_preflight_replays_supplemental_s0_fallback_when_slot_remains():

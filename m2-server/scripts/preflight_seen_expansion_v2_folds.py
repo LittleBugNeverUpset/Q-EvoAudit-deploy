@@ -4,8 +4,9 @@
 For each fold this script:
 
 1. runs the deterministic coverage-aware proposer on the training failure
-   cards (the same proposer settings previously used for LORO preflight:
-   ``max_assets=12``, ``min_support=2``);
+   cards with split hint/route quotas and route shape coverage (defaults:
+   ``max_hint_assets=12``, ``max_route_assets=16``, ``min_support=2``,
+   ``route_shape_coverage=true``);
 2. validates candidates and applies the shape/actionability gate;
 3. replays strict and two-stage retrieval on the held-out repo using the
    runtime ``top_k=3`` semantics, and counts prompt rendering via
@@ -54,7 +55,7 @@ from m2agent.experience_evolution import (  # noqa: E402
     score_row,
     shape_gate_violations,
 )
-from m2agent.s0 import _field_applicable  # noqa: E402
+from m2agent.s0 import _field_applicable, _field_required  # noqa: E402
 
 DEFAULT_FOLDS = (
     ROOT / "deploy/m2-server/data/rsi_batches/loro_seen_expansion_pqc_name_v2"
@@ -65,20 +66,21 @@ DEFAULT_LABELS = (
 )
 DEFAULT_CANDIDATES = (
     ROOT
-    / "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v3"
+    / "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v4"
 )
 DEFAULT_OUT_JSON = (
     ROOT
     / "data-module/expansion/seen_expansion_pool_v2/"
-    "seen_expansion_466_pqc_name_v2_folds_preflight_v3.json"
+    "seen_expansion_466_pqc_name_v2_folds_preflight_v4.json"
 )
 DEFAULT_OUT_MD = (
     ROOT
     / "data-module/expansion/seen_expansion_pool_v2/"
-    "seen_expansion_466_pqc_name_v2_folds_preflight_v3.md"
+    "seen_expansion_466_pqc_name_v2_folds_preflight_v4.md"
 )
 CRYPTO_FIELDS = ("primitive", "mode", "curve", "key_size")
 PRE_ABSTAIN_GAP_FIELDS = set(CRYPTO_FIELDS) | {"usage"}
+PRE_RESOLUTION_FIELDS = set(CRYPTO_FIELDS) | {"usage"}
 SCHEMA_PROFILE = "expansion-v1"
 MAX_TASKS_PER_ROUND = 2
 PHASES = ("gap_fill", "fallback", "pre_abstain", "pre_resolution")
@@ -232,12 +234,17 @@ def _phase_events(
             applied = apply_experience_tool_routes(
                 [route_gap], [hint], ticket, only_missing=True)
             if applied:
+                route_tool = (hint.get("action") or {}).get("tool")
+                route_args = route_gap.get("args") or {}
+                model_args = gap.get("args") or {}
+                if route_tool == current_tool and route_args == model_args:
+                    continue
                 executed += 1
                 events.append({
                     "phase": "fallback",
                     "asset_id": hint.get("asset_id"),
                     "field": field,
-                    "tool": (hint.get("action") or {}).get("tool"),
+                    "tool": route_tool,
                 })
 
     # Pre-abstain hook: only fires before accepting an abstain.
@@ -284,14 +291,36 @@ def _phase_events(
             applied_event = None
             for field in fields:
                 field = str(field or "")
-                if field not in CRYPTO_FIELDS:
+                if field not in PRE_RESOLUTION_FIELDS:
                     continue
-                if fact.get(field) is not None:
-                    continue
-                if not (field == "primitive" or _field_applicable(
-                        field, fact.get("primitive"),
-                        schema_profile=SCHEMA_PROFILE)):
-                    continue
+                if field == "usage":
+                    usage_value = str(
+                        fact.get("usage") or "").strip().lower()
+                    if usage_value not in {"", "unknown"}:
+                        continue
+                    primitive = str(fact.get("primitive") or "").strip()
+                    if not primitive or primitive.upper() == "UNKNOWN":
+                        continue
+                else:
+                    if fact.get(field) is not None:
+                        continue
+                    if not (field == "primitive" or _field_applicable(
+                            field, fact.get("primitive"),
+                            schema_profile=SCHEMA_PROFILE)):
+                        continue
+                    if field != "primitive":
+                        candidate = ticket.get("candidate") or {}
+                        slots = {
+                            str(slot or "").strip().lower()
+                            for slot in (candidate.get("unresolved_slots") or [])
+                        }
+                        if "usage_role" in slots:
+                            slots.add("usage")
+                        if (not _field_required(
+                                field, fact.get("primitive"), ticket,
+                                schema_profile=SCHEMA_PROFILE)
+                                and field not in slots):
+                            continue
                 route_gap = {
                     "field": field,
                     "gap_type": "pre_resolution_route",
@@ -634,7 +663,14 @@ def _run_proposer(
     summary_path: Path,
     *,
     max_assets: int,
+    max_hint_assets: int | None,
+    max_route_assets: int | None,
     min_support: int,
+    min_route_support: int,
+    prefer_routes: bool,
+    coarse_routes: bool,
+    allow_usage_pre_resolution: bool,
+    route_shape_coverage: bool,
 ) -> dict[str, Any]:
     cmd = [
         sys.executable,
@@ -646,9 +682,23 @@ def _run_proposer(
         "--coverage-aware",
         "--max-assets", str(max_assets),
         "--min-support", str(min_support),
+        "--min-route-support", str(min_route_support),
+        "--proposer-version", "deterministic_v4",
         "--round", "0",
         "--generation", "0",
     ]
+    if max_hint_assets is not None:
+        cmd.extend(["--max-hint-assets", str(max_hint_assets)])
+    if max_route_assets is not None:
+        cmd.extend(["--max-route-assets", str(max_route_assets)])
+    if prefer_routes:
+        cmd.append("--prefer-routes")
+    if coarse_routes:
+        cmd.append("--coarse-routes")
+    if allow_usage_pre_resolution:
+        cmd.append("--allow-usage-pre-resolution")
+    if route_shape_coverage:
+        cmd.append("--route-shape-coverage")
     proc = subprocess.run(
         cmd, cwd=SERVER, text=True, capture_output=True, check=False)
     if proc.returncode != 0:
@@ -931,8 +981,22 @@ def _render_md(report: dict[str, Any]) -> str:
         "effects cannot be measured without a model trial.",
         "- Target-family availability uses asset provenance/matched training "
         "cards; recall uses retrieved assets at runtime top-k=3.",
-        "- Deterministic proposer settings: coverage-aware, max_assets=12, "
-        "min_support=2.",
+        f"- Deterministic proposer settings: coverage-aware, "
+        f"max_assets={report['scope']['proposer']['max_assets']}, "
+        f"max_hint_assets="
+        f"{report['scope']['proposer']['max_hint_assets']}, "
+        f"max_route_assets="
+        f"{report['scope']['proposer']['max_route_assets']}, "
+        f"min_support={report['scope']['proposer']['min_support']}, "
+        f"min_route_support="
+        f"{report['scope']['proposer']['min_route_support']}, "
+        f"prefer_routes="
+        f"{report['scope']['proposer']['prefer_routes']}, "
+        f"coarse_routes={report['scope']['proposer']['coarse_routes']}, "
+        f"allow_usage_pre_resolution="
+        f"{report['scope']['proposer']['allow_usage_pre_resolution']}, "
+        f"route_shape_coverage="
+        f"{report['scope']['proposer']['route_shape_coverage']}.",
         "- Gate-passing candidate simulation removes shape-gate-invalid assets "
         "before retrieval, matching the model-proposer acceptance path.",
         "",
@@ -947,8 +1011,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--candidates-root", type=Path, default=DEFAULT_CANDIDATES)
     ap.add_argument("--out-json", type=Path, default=DEFAULT_OUT_JSON)
     ap.add_argument("--out-md", type=Path, default=DEFAULT_OUT_MD)
-    ap.add_argument("--max-assets", type=int, default=12)
+    ap.add_argument("--max-assets", type=int, default=28)
+    ap.add_argument("--max-hint-assets", type=int, default=12)
+    ap.add_argument("--max-route-assets", type=int, default=16)
     ap.add_argument("--min-support", type=int, default=2)
+    ap.add_argument("--min-route-support", type=int, default=1)
+    ap.add_argument("--prefer-routes", action=argparse.BooleanOptionalAction,
+                    default=False)
+    ap.add_argument("--coarse-routes", action=argparse.BooleanOptionalAction,
+                    default=True)
+    ap.add_argument("--allow-usage-pre-resolution",
+                    action=argparse.BooleanOptionalAction, default=True)
+    ap.add_argument("--route-shape-coverage",
+                    action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--reuse", action="store_true",
                     help="reuse existing candidates.jsonl without re-proposing")
     args = ap.parse_args(argv)
@@ -998,7 +1073,15 @@ def main(argv: list[str] | None = None) -> int:
         if not (args.reuse and candidates_path.is_file()):
             _run_proposer(
                 fold_dir, cards_path, candidates_path, summary_path,
-                max_assets=args.max_assets, min_support=args.min_support)
+                max_assets=args.max_assets,
+                max_hint_assets=args.max_hint_assets,
+                max_route_assets=args.max_route_assets,
+                min_support=args.min_support,
+                min_route_support=args.min_route_support,
+                prefer_routes=args.prefer_routes,
+                coarse_routes=args.coarse_routes,
+                allow_usage_pre_resolution=args.allow_usage_pre_resolution,
+                route_shape_coverage=args.route_shape_coverage)
         assets = load_assets(candidates_path)
         privacy_assets = privacy_scan_assets(assets)
         schema_errors_total += sum(
@@ -1205,7 +1288,7 @@ def main(argv: list[str] | None = None) -> int:
     pooled_gate["candidate_schema_errors"] = schema_errors_total
 
     report = {
-        "version": "seen-expansion-466-v2-folds-preflight-v3",
+        "version": "seen-expansion-466-v2-folds-preflight-v4",
         "scope": {
             "folds_version": "seen-expansion-loro-fold-v2",
             "folds_dir": str(args.folds_dir),
@@ -1216,9 +1299,18 @@ def main(argv: list[str] | None = None) -> int:
                 "pqc_name_v1/rep1/results.jsonl"),
             "proposer": {
                 "mode": "deterministic",
+                "version": "deterministic_v4",
                 "coverage_aware": True,
                 "max_assets": args.max_assets,
+                "max_hint_assets": args.max_hint_assets,
+                "max_route_assets": args.max_route_assets,
+                "route_shape_coverage": bool(args.route_shape_coverage),
                 "min_support": args.min_support,
+                "min_route_support": args.min_route_support,
+                "prefer_routes": bool(args.prefer_routes),
+                "coarse_routes": bool(args.coarse_routes),
+                "allow_usage_pre_resolution": bool(
+                    args.allow_usage_pre_resolution),
             },
             "runtime_top_k": 3,
             "runtime_statuses": ["candidate"],

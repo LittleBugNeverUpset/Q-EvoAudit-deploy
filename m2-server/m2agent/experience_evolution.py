@@ -627,6 +627,7 @@ _SEMANTIC_TRIGGER_ANCHORS = {
     "api_tokens", "evidence_signals",
 }
 _PRE_RESOLUTION_FIELDS = {"primitive", "mode", "curve", "key_size"}
+_PRE_RESOLUTION_SUPPORTED_FIELDS = _PRE_RESOLUTION_FIELDS | {"usage"}
 _UNRESOLVED_FIELD_PRIORITY = ("primitive", "curve", "mode", "key_size", "usage")
 _UNKNOWN_VALUES = {"", "unknown", "none", "null", "n/a", "na"}
 
@@ -668,6 +669,28 @@ def _failure_card_unresolved_sets(
             explicit.add(name)
 
     inferred: set[str] = set()
+    # Over-resolution / crypto_error cards show which fields were emitted
+    # without source support.  A ``mode_or_curve`` error is narrowed using the
+    # predicted payload so PBKDF2 mode errors do not look like curve errors.
+    for key in feedback.get("failure_keys") or []:
+        key = str(key or "")
+        if not key.startswith("crypto_error:"):
+            continue
+        suffix = key.split(":", 1)[1]
+        if suffix in {"primitive", "mode", "curve", "key_size", "usage"}:
+            inferred.add(suffix)
+        elif suffix == "mode_or_curve":
+            predicted = card.get("predicted") or {}
+            predicted_curve = predicted.get("curve")
+            predicted_mode = predicted.get("mode")
+            if (predicted_curve not in (None, "")
+                    and predicted_mode in (None, "")):
+                inferred.add("curve")
+            elif (predicted_mode not in (None, "")
+                    and predicted_curve in (None, "")):
+                inferred.add("mode")
+            else:
+                inferred |= {"mode", "curve"}
     target_primitive = _norm_unresolved_value(target.get("primitive"))
     if target_primitive and target_primitive not in _UNKNOWN_VALUES:
         predicted_primitive = _norm_unresolved_value(predicted.get("primitive"))
@@ -750,11 +773,12 @@ def shape_gate_violations(asset: dict[str, Any],
         violations.append(
             "shape_resolved_with_tools_route_inert: model already called "
             "tools and no gap remains; use evidence_hint or omit the route")
-    pre_capable = bool(gap_field_set & _PRE_RESOLUTION_FIELDS)
+    pre_capable = bool(gap_field_set & _PRE_RESOLUTION_SUPPORTED_FIELDS)
+    pre_required = bool(gap_field_set & _PRE_RESOLUTION_FIELDS)
     if ("resolved_without_gap" in shapes
             and not shapes & {"abstain_without_gap", "gap_without_tool",
                               "gaps_already_have_tools"}
-            and pre_capable
+            and pre_required
             and not action.get("allow_pre_resolution")):
         violations.append(
             "shape_resolved_without_gap_requires_pre_resolution: cluster "
@@ -762,8 +786,8 @@ def shape_gate_violations(asset: dict[str, Any],
     if (action.get("allow_pre_resolution") and not pre_capable):
         violations.append(
             "shape_pre_resolution_field_unsupported: S0 pre-resolution "
-            f"supports only {sorted(_PRE_RESOLUTION_FIELDS)}; when_gap cannot "
-            "be satisfied by a pre-resolution route")
+            f"supports only {sorted(_PRE_RESOLUTION_SUPPORTED_FIELDS)}; "
+            "when_gap cannot be satisfied by a pre-resolution route")
     return violations
 
 
@@ -883,6 +907,7 @@ def select_coverage_assets(
     cards: Iterable[dict[str, Any]],
     *,
     max_assets: int = 8,
+    prefer_routes: bool = False,
 ) -> list[dict[str, Any]]:
     """Greedy portfolio selection that favors distinct target families."""
     unique = _dedupe_assets(assets)
@@ -950,6 +975,8 @@ def select_coverage_assets(
             int(profiles[index]["cross_batch"]),
             profiles[index]["under_support"],
             profiles[index]["support"],
+            int(prefer_routes
+                and unique[index].get("asset_type") == "tool_route"),
             -index,
         ))
         remaining.remove(best)
@@ -958,6 +985,142 @@ def select_coverage_assets(
         covered_semantic |= profiles[best]["semantic"]
         covered_under_target |= profiles[best]["under_target"]
         covered_under_semantic |= profiles[best]["under_semantic"]
+    return selected
+
+
+def _route_coverage_profile(asset: dict[str, Any],
+                            cards: list[dict[str, Any]]) -> dict[str, Any]:
+    """Coverage profile for route selection using trigger-matched cards."""
+    by_id = {
+        str(card.get("card_id") or ""): card for card in cards
+        if card.get("card_id")
+    }
+    when = asset.get("when") or {}
+    matched: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for card in cards:
+        if condition_matches(when, card.get("structural") or {}):
+            marker = id(card)
+            if marker not in seen:
+                matched.append(card)
+                seen.add(marker)
+    for card_id in (asset.get("provenance") or {}).get("source_card_ids") or []:
+        card = by_id.get(str(card_id))
+        if card is not None and id(card) not in seen:
+            matched.append(card)
+            seen.add(id(card))
+    action = asset.get("action") or {}
+    when_gap = action.get("when_gap")
+    field = (when_gap[0] if isinstance(when_gap, list) and when_gap
+             else when_gap) or ""
+    flags = (
+        bool(action.get("allow_pre_abstain")),
+        bool(action.get("allow_pre_resolution")),
+    )
+    profile: dict[str, Any] = {
+        key: set() for key in (
+            "under_sem", "under_tgt", "sem", "tgt", "ctx", "over_ctx",
+            "trigger",
+        )
+    }
+    under_support = 0
+    over_support = 0
+    pre_support = 0
+    batches: set[str] = set()
+    for card in matched:
+        structural = card.get("structural") or {}
+        language = str(structural.get("language") or "")
+        primitive_hint = str(structural.get("primitive_hint") or "")
+        family = _card_target_family(card)
+        if card.get("batch"):
+            batches.add(str(card["batch"]))
+        if family is not None:
+            profile["tgt"].add(family)
+            profile["sem"].add((language, family[0], family[1]))
+            if _is_under_resolution_card(card):
+                under_support += 1
+                profile["under_tgt"].add(family)
+                profile["under_sem"].add(
+                    (language, family[0], family[1]))
+        context = (
+            failure_card_shape(card), language, primitive_hint,
+            str(field), flags,
+        )
+        profile["ctx"].add(context)
+        profile["trigger"].add((
+            language,
+            str(structural.get("call_family")
+                or structural.get("source_rule_id") or ""),
+            primitive_hint,
+            bool(structural.get("l4")),
+        ))
+        keys = (card.get("feedback") or {}).get("failure_keys") or []
+        target = card.get("target") or {}
+        is_over = (
+            any(str(key).startswith("over_resolution") for key in keys)
+            or str(target.get("fact_status") or "")
+            in {"Insufficient", "Unknown", "UNKNOWN"}
+        )
+        if is_over:
+            over_support += 1
+            profile["over_ctx"].add(context)
+        if flags[0] or flags[1]:
+            pre_support += 1
+    profile.update(
+        support=len(matched),
+        under_support=under_support,
+        over_support=over_support,
+        pre_support=pre_support,
+        cross_batch=len(batches) > 1,
+        coarse=bool((asset.get("provenance") or {}).get("coarse_cluster")),
+    )
+    return profile
+
+
+def select_route_coverage_assets(
+    assets: Iterable[dict[str, Any]],
+    cards: Iterable[dict[str, Any]],
+    *,
+    max_assets: int = 8,
+) -> list[dict[str, Any]]:
+    """Select a route portfolio with shape/over-resolution coverage first.
+
+    A route is matched against every training card whose structural features
+    satisfy ``asset.when`` (not only cluster provenance), because the same
+    trigger can cover both an over-resolution card and under-resolution cards.
+    Distinct over-resolution shape contexts are selected before broad target
+    families so a singleton over-resolution route cannot be crowded out by
+    repeated under-resolution family clusters.
+    """
+    unique = _dedupe_assets(assets)
+    cards = list(cards)
+    profiles = [_route_coverage_profile(asset, cards) for asset in unique]
+    dims = (
+        "over_ctx", "under_sem", "under_tgt", "sem", "tgt", "ctx",
+        "trigger",
+    )
+    covered: dict[str, set[Any]] = {dim: set() for dim in dims}
+    remaining = set(range(len(unique)))
+    selected: list[dict[str, Any]] = []
+    limit = max(0, min(int(max_assets), len(unique)))
+    while remaining and len(selected) < limit:
+        def _key(index: int) -> tuple[Any, ...]:
+            profile = profiles[index]
+            gains = tuple(
+                len(profile[dim] - covered[dim]) for dim in dims)
+            return gains + (
+                int(profile["under_support"] > 0),
+                int(profile["pre_support"] > 0),
+                int(profile["over_support"] > 0),
+                int(profile["support"]),
+                int(profile["coarse"]),
+                -index,
+            )
+        best = max(remaining, key=_key)
+        remaining.remove(best)
+        selected.append(unique[best])
+        for dim in dims:
+            covered[dim] |= profiles[best][dim]
     return selected
 
 
@@ -973,6 +1136,10 @@ def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any
             for card in members
             if (card.get("structural") or {}).get("source_rule_id")
         })
+        primitive_token = str(primitive or "").strip().lower()
+        if (primitive_token in {"", "unknown", "none", "null"}
+                and len(source_rules) != 1):
+            continue
         shape_counts = Counter(failure_card_shape(card) for card in members)
         unresolved_counts: Counter = Counter()
         explicit_unresolved_counts: Counter = Counter()
@@ -998,6 +1165,85 @@ def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any
             "count": len(members),
             "card_ids": sorted(str(card["card_id"]) for card in members),
             "batches": sorted({str(card.get("batch") or "") for card in members}),
+        })
+    out.sort(key=lambda item: (-item["count"], item["cluster_id"]))
+    return out
+
+
+def coarse_failure_clusters(
+    cards: Iterable[dict[str, Any]],
+    *,
+    min_support: int = 2,
+) -> list[dict[str, Any]]:
+    """Aggregate clusters across call families when only the structural
+
+    ``(failure_keys, language, primitive_hint, l4)`` context repeats.  These
+    clusters are route-only: a broad primitive/language route can transfer to
+    a held-out repo whose call wrapper differs, while the fine cluster still
+    supplies the precise hint.
+    """
+    grouped: dict[tuple[Any, ...], list[dict[str, Any]]] = defaultdict(list)
+    for card in cards:
+        structural = card.get("structural") or {}
+        feedback = card.get("feedback") or {}
+        key = (
+            tuple(feedback.get("failure_keys") or []),
+            structural.get("language"),
+            structural.get("primitive_hint"),
+            bool(structural.get("l4")),
+        )
+        grouped[key].append(card)
+    out: list[dict[str, Any]] = []
+    for group_key, members in grouped.items():
+        if len(members) < max(1, int(min_support)):
+            continue
+        failure_keys, language, primitive, l4 = group_key
+        call_families = {
+            str((card.get("structural") or {}).get("call_family") or "")
+            for card in members
+        }
+        call_families.discard("")
+        if len(call_families) < 2:
+            continue
+        raw = json.dumps(
+            ["coarse", *group_key], ensure_ascii=False, sort_keys=True)
+        cluster_id = "fclc_" + hashlib.sha256(
+            raw.encode("utf-8")).hexdigest()[:12]
+        source_rules = sorted({
+            str((card.get("structural") or {}).get("source_rule_id"))
+            for card in members
+            if (card.get("structural") or {}).get("source_rule_id")
+        })
+        shape_counts = Counter(failure_card_shape(card) for card in members)
+        unresolved_counts: Counter = Counter()
+        explicit_unresolved_counts: Counter = Counter()
+        for card in members:
+            explicit, inferred = _failure_card_unresolved_sets(card)
+            for field in explicit | inferred:
+                unresolved_counts[field] += 1
+            for field in explicit:
+                explicit_unresolved_counts[field] += 1
+        out.append({
+            "cluster_id": cluster_id,
+            "failure_keys": list(failure_keys),
+            "language": language,
+            "call_family": None,
+            "primitive_hint": primitive,
+            "l4": l4,
+            "source_rule_id": source_rules[0] if len(source_rules) == 1 else None,
+            "source_rule_ids": source_rules,
+            "failure_shapes": dict(sorted(shape_counts.items())),
+            "unresolved_fields": dict(sorted(unresolved_counts.items())),
+            "explicit_unresolved_fields": dict(sorted(
+                explicit_unresolved_counts.items())),
+            "count": len(members),
+            "card_ids": sorted(str(card["card_id"]) for card in members),
+            "batches": sorted({
+                str(card.get("batch") or "") for card in members
+                if card.get("batch")
+            }),
+            "coarse": True,
+            "route_only": True,
         })
     out.sort(key=lambda item: (-item["count"], item["cluster_id"]))
     return out
@@ -1335,20 +1581,37 @@ def _cluster_shapes(cluster: dict[str, Any]) -> set[str]:
     return {str(shape) for shape, count in counts.items() if count}
 
 
+def _is_over_resolution_cluster(cluster: dict[str, Any]) -> bool:
+    return any(
+        str(key) == "over_resolution" or str(key).startswith("over_resolution:")
+        for key in (cluster.get("failure_keys") or [])
+    )
+
+
 def _route_action_with_flags(
     action: dict[str, Any],
     cluster: dict[str, Any],
+    *,
+    allow_usage_pre_resolution: bool = False,
 ) -> dict[str, Any]:
     """Attach pre-hook flags only when the cluster shape requires them."""
     shapes = _cluster_shapes(cluster)
     fields = action.get("when_gap")
     field_list = fields if isinstance(fields, list) else [fields]
-    if "abstain_without_gap" in shapes:
+    if "abstain_without_gap" in shapes or _is_over_resolution_cluster(cluster):
         action["allow_pre_abstain"] = True
-    if ("resolved_without_gap" in shapes
-            and not shapes & {"abstain_without_gap", "gap_without_tool"}
-            and any(str(field or "") in _PRE_RESOLUTION_FIELDS
-                    for field in field_list)):
+    pre_fields = set(_PRE_RESOLUTION_SUPPORTED_FIELDS)
+    if not allow_usage_pre_resolution:
+        pre_fields.discard("usage")
+    has_pre_field = any(
+        str(field or "") in pre_fields for field in field_list)
+    usage_pre = (
+        allow_usage_pre_resolution
+        and any(str(field or "") == "usage" for field in field_list))
+    if has_pre_field and (
+            usage_pre or (
+                "resolved_without_gap" in shapes
+                and not shapes & {"abstain_without_gap", "gap_without_tool"})):
         action["allow_pre_resolution"] = True
     return action
 
@@ -1379,11 +1642,16 @@ def _cluster_route_field(cluster: dict[str, Any]) -> str | None:
     return None
 
 
-def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
+def _route_for_cluster(
+    cluster: dict[str, Any],
+    *,
+    allow_usage_pre_resolution: bool = False,
+) -> dict[str, Any] | None:
     keys = list(cluster.get("failure_keys") or [])
     when = _cluster_when(cluster)
     primary_field = _cluster_route_field(cluster)
     l4 = bool(cluster.get("l4"))
+    over_resolution = _is_over_resolution_cluster(cluster)
     if primary_field == "usage" and not l4:
         return {
             "title": "Inspect callers for usage evidence",
@@ -1393,7 +1661,8 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
                 "when_gap": "usage",
                 "expected_support": ["usage"],
                 "args_template": {"symbol": "{ticket.call}", "max_hits": 10},
-            }, cluster),
+            }, cluster,
+                allow_usage_pre_resolution=allow_usage_pre_resolution),
             "tags": ["usage", "tool_route", "fallback"],
             "rationale": (
                 "Seen failure cluster left usage unresolved or Unknown; route "
@@ -1414,7 +1683,8 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
                 "symbol": "{ticket.call_symbol}",
                 "from_file": "{ticket.file}",
             },
-        }, cluster)
+        }, cluster,
+            allow_usage_pre_resolution=allow_usage_pre_resolution)
         return {
             "title": "Trace called symbol definition before abstaining",
             "when": explicit_when,
@@ -1423,6 +1693,37 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
             "rationale": (
                 "Complete tickets abstained without emitting any gap; trace the "
                 "called symbol definition before accepting the abstention."
+            ),
+        }
+    # Over-resolution cards name a field that was emitted without source
+    # support.  Derive a passive trace route on that field even for L4 cards;
+    # the hooks only fire when the model leaves no gap/tool call or emits a
+    # null crypto field.
+    if (over_resolution and cluster.get("call_family")
+            and primary_field in {"primitive", "mode", "curve"}
+            and any(str(key).startswith("crypto_error:") for key in keys)):
+        route_field = primary_field
+        expected_support = (
+            ["primitive", "mode"] if route_field == "primitive"
+            else [route_field]
+        )
+        return {
+            "title": f"Trace callsite definition to verify {route_field}",
+            "when": when,
+            "action": _route_action_with_flags({
+                "tool": "trace_symbol_def",
+                "when_gap": route_field,
+                "expected_support": expected_support,
+                "args_template": {
+                    "symbol": "{ticket.call_symbol}",
+                    "from_file": "{ticket.file}",
+                },
+            }, cluster,
+                allow_usage_pre_resolution=allow_usage_pre_resolution),
+            "tags": [route_field, "over_resolution", "tool_route"],
+            "rationale": (
+                "Seen over-resolution cluster emitted an unverified field; "
+                "trace the callsite definition before resolving or abstaining."
             ),
         }
     if not when or l4:
@@ -1436,9 +1737,27 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
                 "when_gap": "usage",
                 "expected_support": ["usage"],
                 "args_template": {"symbol": "{ticket.call}", "max_hits": 10},
-            }, cluster),
+            }, cluster,
+                allow_usage_pre_resolution=allow_usage_pre_resolution),
             "tags": ["usage", "tool_route", "fallback"],
             "rationale": "Route usage gaps to direct callsites for consumer evidence.",
+        }
+    if primary_field == "mode" or any(key.endswith(":mode") for key in keys):
+        return {
+            "title": "Trace mode definitions before concluding absence",
+            "when": when,
+            "action": _route_action_with_flags({
+                "tool": "trace_symbol_def",
+                "when_gap": "mode",
+                "expected_support": ["mode"],
+                "args_template": {
+                    "symbol": "{ticket.call_symbol}",
+                    "from_file": "{ticket.file}",
+                },
+            }, cluster,
+                allow_usage_pre_resolution=allow_usage_pre_resolution),
+            "tags": ["mode", "tool_route"],
+            "rationale": "Route mode gaps to symbol definitions before concluding absence.",
         }
     if primary_field == "curve" or any(key.endswith(":curve") for key in keys):
         return {
@@ -1451,7 +1770,8 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
                 "args_template": {
                     "symbol": "{gap.field}", "from_file": "{ticket.file}",
                 },
-            }, cluster),
+            }, cluster,
+                allow_usage_pre_resolution=allow_usage_pre_resolution),
             "tags": ["curve", "tool_route"],
             "rationale": "Route curve gaps to symbol definitions before concluding absence.",
         }
@@ -1469,17 +1789,31 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
                     ),
                     "max_hits": 10,
                 },
-            }, cluster),
+            }, cluster,
+                allow_usage_pre_resolution=allow_usage_pre_resolution),
             "tags": ["key_size", "tool_route"],
             "rationale": "Route key-size gaps to configuration and constant keys.",
         }
     return None
 
 
-def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 8,
-                          min_support: int = 2, round_number: int = 0,
-                          generation: int = 0,
-                          coverage_aware: bool = False) -> list[dict[str, Any]]:
+def propose_deterministic(
+    cards: Iterable[dict[str, Any]],
+    *,
+    max_assets: int = 8,
+    max_hint_assets: int | None = None,
+    max_route_assets: int | None = None,
+    min_support: int = 2,
+    min_route_support: int | None = None,
+    round_number: int = 0,
+    generation: int = 0,
+    coverage_aware: bool = False,
+    prefer_routes: bool = False,
+    coarse_routes: bool = False,
+    allow_usage_pre_resolution: bool = False,
+    route_shape_coverage: bool = False,
+    proposer_version: str = "deterministic_v3",
+) -> list[dict[str, Any]]:
     """Bootstrap generalizable assets from clustered seen failures.
 
     This proposer is deterministic and intentionally conservative.  It is used
@@ -1491,19 +1825,46 @@ def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 
         str(card.get("card_id") or ""): card for card in cards
         if card.get("card_id")
     }
-    clusters = [cluster for cluster in cluster_failure_cards(cards)
-                if int(cluster.get("count") or 0) >= max(1, int(min_support))]
+    hint_min_support = max(1, int(min_support))
+    route_min_support = (
+        hint_min_support if min_route_support is None
+        else max(1, int(min_route_support))
+    )
+    raw_clusters = cluster_failure_cards(cards)
+    if coarse_routes:
+        raw_clusters = raw_clusters + coarse_failure_clusters(
+            cards, min_support=route_min_support)
+    loop_min = min(hint_min_support, route_min_support)
+    clusters = [
+        cluster for cluster in raw_clusters
+        if int(cluster.get("count") or 0) >= loop_min
+    ]
     proposals: list[dict[str, Any]] = []
-    proposal_limit = max(len(clusters) * 2, max_assets) if coverage_aware else max_assets
+    asset_cap = max(
+        [int(max_assets)]
+        + [int(value) for value in (max_hint_assets, max_route_assets)
+           if value is not None])
+    proposal_limit = (
+        max(len(clusters) * 2, asset_cap, 1)
+        if coverage_aware else asset_cap)
     for cluster in clusters:
+        count = int(cluster.get("count") or 0)
+        allow_hint = count >= hint_min_support and not cluster.get("route_only")
+        allow_route = count >= route_min_support
         when = _cluster_when(cluster)
         if not when:
             continue
         bases = []
-        hint = _hint_for_cluster(cluster)
+        hint = _hint_for_cluster(cluster) if allow_hint else None
         if hint:
             bases.append({"asset_type": "evidence_hint", **hint})
-        route = _route_for_cluster(cluster)
+        route = (
+            _route_for_cluster(
+                cluster,
+                allow_usage_pre_resolution=allow_usage_pre_resolution,
+            )
+            if allow_route else None
+        )
         if route:
             bases.append({"asset_type": "tool_route", **route})
         for base in bases:
@@ -1512,12 +1873,14 @@ def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 
             if coverage_aware and len(proposals) >= proposal_limit:
                 break
             provenance = {
-                "proposer": "deterministic_v3",
+                "proposer": proposer_version,
                 "failure_cluster_id": cluster["cluster_id"],
                 "source_card_ids": list(cluster["card_ids"][:16]),
                 "support": int(cluster["count"]),
                 "batches": list(cluster["batches"]),
             }
+            if cluster.get("coarse"):
+                provenance["coarse_cluster"] = True
             asset = make_asset(
                 asset_type=base["asset_type"],
                 title=base["title"],
@@ -1544,8 +1907,36 @@ def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 
         if coverage_aware and len(proposals) >= proposal_limit:
             break
     unique = _dedupe_assets(proposals)
+    if coverage_aware and (
+            max_hint_assets is not None
+            or max_route_assets is not None
+            or route_shape_coverage):
+        hint_limit = (int(max_hint_assets) if max_hint_assets is not None
+                      else int(max_assets))
+        route_limit = (int(max_route_assets) if max_route_assets is not None
+                       else int(max_assets))
+        hints = [
+            asset for asset in unique
+            if asset.get("asset_type") == "evidence_hint"
+        ]
+        routes = [
+            asset for asset in unique
+            if asset.get("asset_type") == "tool_route"
+        ]
+        selected_hints = select_coverage_assets(
+            hints, cards, max_assets=hint_limit, prefer_routes=False)
+        if route_shape_coverage:
+            selected_routes = select_route_coverage_assets(
+                routes, cards, max_assets=route_limit)
+        else:
+            selected_routes = select_coverage_assets(
+                routes, cards, max_assets=route_limit,
+                prefer_routes=prefer_routes)
+        return selected_hints + selected_routes
     if coverage_aware:
-        return select_coverage_assets(unique, cards, max_assets=max_assets)
+        return select_coverage_assets(
+            unique, cards, max_assets=max_assets,
+            prefer_routes=prefer_routes)
     return unique[:max_assets]
 
 

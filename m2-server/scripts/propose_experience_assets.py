@@ -82,7 +82,27 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-prompt-chars", type=int, default=0,
                     help="override automatic prompt char budget (0 = auto)")
     ap.add_argument("--max-assets", type=int, default=8)
+    ap.add_argument("--max-hint-assets", type=int, default=None,
+                    help="separate evidence_hint quota; defaults to max-assets")
+    ap.add_argument("--max-route-assets", type=int, default=None,
+                    help="separate tool_route quota; defaults to max-assets")
     ap.add_argument("--min-support", type=int, default=2)
+    ap.add_argument("--min-route-support", type=int, default=None,
+                    help="minimum support for tool_route proposals (defaults to min-support)")
+    ap.add_argument("--prefer-routes", action=argparse.BooleanOptionalAction,
+                    default=False,
+                    help="prefer a tool_route over an equal-coverage evidence_hint")
+    ap.add_argument("--coarse-routes", action=argparse.BooleanOptionalAction,
+                    default=False,
+                    help="allow route-only clusters aggregated across call families")
+    ap.add_argument("--allow-usage-pre-resolution",
+                    action=argparse.BooleanOptionalAction, default=False,
+                    help="let resolved-without-gap usage clusters set allow_pre_resolution")
+    ap.add_argument("--route-shape-coverage",
+                    action=argparse.BooleanOptionalAction, default=False,
+                    help="select routes by trigger-matched shape/over-resolution coverage")
+    ap.add_argument("--proposer-version", default="deterministic_v3",
+                    help="provenance proposer label for deterministic assets")
     ap.add_argument("--coverage-aware", action=argparse.BooleanOptionalAction,
                     default=False,
                     help="allocate proposals across distinct target families")
@@ -124,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         else "modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest"
     )
     role = args.proposer_role or (
-        "deterministic_v3" if args.mode == "deterministic"
+        args.proposer_version if args.mode == "deterministic"
         else _safe_role(model_name)
     )
 
@@ -135,6 +155,14 @@ def main(argv: list[str] | None = None) -> int:
         "compact_cards": args.compact_cards,
         "failure_clusters": len(failure_card_groups(cards)),
         "coverage_aware": bool(args.coverage_aware),
+        "max_hint_assets": args.max_hint_assets,
+        "max_route_assets": args.max_route_assets,
+        "route_shape_coverage": bool(args.route_shape_coverage),
+        "min_route_support": args.min_route_support,
+        "prefer_routes": bool(args.prefer_routes),
+        "coarse_routes": bool(args.coarse_routes),
+        "allow_usage_pre_resolution": bool(args.allow_usage_pre_resolution),
+        "proposer_version": args.proposer_version,
         "target_families": len(target_family_coverage(cards, limit=1000)),
         "chunks": 0,
         "prompt_chars": [],
@@ -151,8 +179,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "deterministic":
         proposed = propose_deterministic(
             cards, max_assets=args.max_assets, min_support=args.min_support,
+            max_hint_assets=args.max_hint_assets,
+            max_route_assets=args.max_route_assets,
+            min_route_support=args.min_route_support,
             round_number=args.round, generation=args.generation,
-            coverage_aware=args.coverage_aware)
+            coverage_aware=args.coverage_aware,
+            prefer_routes=args.prefer_routes,
+            coarse_routes=args.coarse_routes,
+            allow_usage_pre_resolution=args.allow_usage_pre_resolution,
+            route_shape_coverage=args.route_shape_coverage,
+            proposer_version=args.proposer_version)
     else:
         prompt_memory = [] if args.mode == "deepseek" else memory
         if args.mode == "deepseek":
