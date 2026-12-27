@@ -1126,3 +1126,24 @@ GPU yet. The frozen prereg is
 negative, do not rerun the same folds for alpha/seed tuning; W4-heldout 152
 stays sealed, test_v1 disabled, unseen-dev 154 not mined.
 
+
+### Resume after interruption (2026-12-28)
+
+The pre-registered v5 run `m4_w5_rsi_stat_protocol_27b_v2` was interrupted on
+the server after 8/23 folds and 50/138 arms. The fold-level runner restarts a
+partial fold from scratch, so use the arm-level resumer instead:
+
+~~~bash
+# from deploy/m2-server after git pull and conda activate Q-EvoAudit_env
+DRY_RUN=1 bash scripts/resume_server_rsi_stat_v2.sh   # inspect plan, no model call
+nohup setsid bash scripts/resume_server_rsi_stat_v2.sh \
+  >> ../results/m4_w5_rsi_stat_protocol_27b_v2/resume_driver.log 2>&1 < /dev/null &
+echo $! > ../results/m4_w5_rsi_stat_protocol_27b_v2/resume.pid
+~~~
+
+It verifies the frozen manifest, skips complete folds, preserves complete arms
+inside an interrupted fold, quarantines an incomplete arm under
+`../results/m4_w5_rsi_stat_protocol_27b_v2/_interrupted_partial/`, reruns only
+missing arms, appends schedule events in frozen order, marks the fold complete,
+and runs stochastic validation for all folds. Do not rerun completed arms or
+change candidates/config/seed/temperature/alpha.
