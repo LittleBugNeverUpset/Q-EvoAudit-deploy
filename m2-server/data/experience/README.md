@@ -1070,3 +1070,59 @@ cross-primitive precision flag. Per prereg, pause the B2 external-teacher lane
 and move to P1 targeted data expansion. Evaluation:
 `../../../results/w5_b2_round2_local_eval.json`; analysis:
 `../../../../docs/analysis/b2-teacher-round2-results-2026-12-26.md`.
+
+## Seen-expansion v2 v5 freeze, non-under audit, fold04 gap, and GPU stochastic LORO prereg (2026-12-27)
+
+The deterministic v5 23-fold store is frozen at
+`data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v5/` together with
+the baseline config `data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json`
+and `two_stage_tool_route_exact_language_v1` under
+`data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v5/freeze_manifest.json`
+(version `w5-rsi-v5-freeze-v1`, 23 folds, 630 rows / 31 unique assets: 262
+evidence_hint + 368 tool_route; sha256
+`4766408480e92522d967fe78ad1d25781cc27dcf7db023e8b28144880c3fbf1d`). The manifest
+pins all candidate/fold/config/runtime/baseline hashes and the no-asset prompt
+hashes (`expansion-v1` system `7d56be34...`, legacy `c5869c30...`, no-asset
+messages `b317dc7a...`). Preconditions are checked by
+`scripts/verify_v5_freeze.py`; no-asset prompt byte identity is also covered by
+`tests/test_expansion_schema.py::test_build_messages_no_asset_prompt_is_byte_identical`
+(passed). Do not change candidates, alpha, retrieval policy, runtime top-k,
+temperature, seeds, config, or S0 hooks for this run.
+
+The 15 same-language non-under fallback events are frozen in
+`data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v5/non_under_fallback_audit.json`
+(15 tickets / 8 folds / 6 action assets; phases fallback 13 + pre_abstain 2;
+checklist rendered 14/15; all label `Insufficient`, baseline correct abstain,
+zero correct-gain upside). The audit fixes allowed exact tuples, forbids any
+other non-under event, cross-language route, new resolution, correct loss, or
+checklist drift, and budgets at most 1 event/ticket/seed, 15/seed, 45 total
+across 3 seeds. Runtime enforcement is `scripts/audit_v5_non_under_fallback.py`
+(`w5-rsi-v5-non-under-audit-v1`; gates `allowlisted_non_under_events_only`,
+`non_under_event_budget_valid`, `cross_language_routes_zero`,
+`non_under_outcome_guard`, `checklist_matches_preflight`,
+`all_folds_reps_present`).
+
+Fold 04 (`exp_argon2_cffi`) has zero Python Argon2 training failure cards and
+zero same-language Python Argon2 candidates; the two Python Argon2 cards in the
+pool come from the held-out repo and are correctly excluded from fold04
+training. This is recorded as `OPEN_COVERAGE_GAP` in
+`../../../../data-module/expansion/seen_expansion_pool_v2/fold04_argon2_coverage_gap.json`;
+no repo-specific trigger and no cross-language route was added. Resolution is
+P1 targeted data expansion plus future candidate regeneration/preflight.
+
+Evaluator v5 (`scripts/evaluate_rsi_loro.py`, report version
+`w5-rsi-loro-eval-v5`) adds asset-attributable under-resolution closure
+(`--min-under-closed`, default 2, plus majority-seed support; mean per-seed
+closure count) and keeps the stochastic paired-protocol, label-aware
+correct gain/loss, BS, crypto/usage non-decrease, over guard, L4 FP=0, and
+untouched-tolerance gates. The one-command server launcher for the
+pre-registered run is `scripts/run_server_rsi_stat_v2.sh` (23 folds, seeds
+101/102/103, temperature 0.3, interleaved paired same-session control/trial,
+runtime top-k=3, `FORCE_PROPOSER=0`, freeze verification + stochastic validation;
+outputs `../results/m4_w5_rsi_stat_protocol_27b_v2`). It has not been run on
+GPU yet. The frozen prereg is
+`../../../../docs/plans/W5-SeenExpansion-466-GPU-Stochastic-LORO-Prereg-v1.md`
+(plus freeze record `...Prereg-v1.freeze.json`). Run once after freeze; if
+negative, do not rerun the same folds for alpha/seed tuning; W4-heldout 152
+stays sealed, test_v1 disabled, unseen-dev 154 not mined.
+

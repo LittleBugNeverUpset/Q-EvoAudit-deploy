@@ -289,6 +289,25 @@ def test_build_messages_selects_profile_prompt():
     assert expansion[0]["content"] == system_prompt_for_profile("expansion-v1")
 
 
+def test_build_messages_no_asset_prompt_is_byte_identical():
+    ticket = _expansion_ticket()
+    evidence = [EvidenceUnit(
+        evidence_id="ev_0", kind="local", summary="x", file_path="x.py",
+        start_line=1, end_line=1, raw_code="", source_tool="preview",
+    )]
+    base = build_messages(ticket, {}, evidence, schema_profile="expansion-v1")
+    empty = build_messages(
+        ticket, {}, evidence, experience_hints=[],
+        schema_profile="expansion-v1")
+    none = build_messages(
+        ticket, {}, evidence, experience_hints=None,
+        schema_profile="expansion-v1")
+    assert base == empty == none
+    assert base[0]["content"] == system_prompt_for_profile("expansion-v1")
+    assert "Retrieved experience hints" not in base[0]["content"]
+    assert "Retrieved experience hints" not in base[1]["content"]
+
+
 def test_hkdf_requires_visible_encryption_consumer_for_at_rest_usage():
     ticket = _expansion_ticket(
         file="src/kdf.py", line=3, difficulty="L1_Direct", subtype=None,

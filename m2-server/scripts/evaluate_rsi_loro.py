@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Evaluate seen-repo leave-one-repo-out (LORO) transfer trials.
 
-Evaluator v4 supports both legacy deterministic repeats and stochastic paired
+Evaluator v5 supports both legacy deterministic repeats and stochastic paired
 protocols (temperature > 0, >= 3 independent seeds, interleaved control/trial).
-It keeps asset-attributable effects separate from untouched-ticket drift and
-reports seed-level paired statistics with a bootstrap interval.
+It keeps asset-attributable effects separate from untouched-ticket drift,
+reports seed-level paired statistics with a bootstrap interval, and gates
+asset-attributable under-resolution closure explicitly.
 """
 
 from __future__ import annotations
@@ -310,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--labels", required=True)
     ap.add_argument("--min-positive-repos", type=int, default=2)
     ap.add_argument("--min-joint-gain", type=int, default=2)
+    ap.add_argument("--min-under-closed", type=int, default=2,
+                    help="minimum mean asset-attributable under-resolution closures per seed")
     ap.add_argument("--reps", type=int, default=None,
                     help="expected repeat count (default: discover repN dirs)")
     ap.add_argument("--min-reps", type=int, default=3,
@@ -461,6 +464,8 @@ def main(argv: list[str] | None = None) -> int:
         rep_under_retrieved: list[int] = []
         rep_under_injected: list[int] = []
         rep_under_routes: list[int] = []
+        rep_asset_under_closed: list[int] = []
+        rep_untouched_under_closed: list[int] = []
 
         # Per-ticket union/support across seeds.
         gain_counts: dict[str, int] = {}
@@ -471,6 +476,8 @@ def main(argv: list[str] | None = None) -> int:
         correct_loss_counts: dict[str, int] = {}
         asset_correct_gain_counts: dict[str, int] = {}
         asset_correct_loss_counts: dict[str, int] = {}
+        asset_under_closed_counts: dict[str, int] = {}
+        untouched_under_closed_counts: dict[str, int] = {}
         untouched_gain_counts: dict[str, int] = {}
         untouched_loss_counts: dict[str, int] = {}
         untouched_correct_gain_counts: dict[str, int] = {}
@@ -494,6 +501,7 @@ def main(argv: list[str] | None = None) -> int:
             touched_ids_r: list[str] = []
             triggered = injected = routes = 0
             under_total = under_ret = under_inj = under_route = 0
+            r_asset_under_closed = r_untouched_under_closed = 0
             r_asset_correct_gains = r_asset_correct_losses = 0
             r_untouched_cg = r_untouched_cl = r_untouched_n = 0
             for tid in sorted(ticket_map):
@@ -516,6 +524,15 @@ def main(argv: list[str] | None = None) -> int:
                     under_ret += int(touch["retrieved_hit"])
                     under_inj += int(touch["injected_hit"])
                     under_route += touch["route_executions"]
+                    if trial_score["joint_ok"] and _correct_outcome(trial_score):
+                        if touched:
+                            r_asset_under_closed += 1
+                            asset_under_closed_counts[tid] = (
+                                asset_under_closed_counts.get(tid, 0) + 1)
+                        else:
+                            r_untouched_under_closed += 1
+                            untouched_under_closed_counts[tid] = (
+                                untouched_under_closed_counts.get(tid, 0) + 1)
                 base_correct = _correct_outcome(base_score)
                 trial_correct = _correct_outcome(trial_score)
                 if trial_score["joint_ok"] and not base_score["joint_ok"]:
@@ -562,6 +579,8 @@ def main(argv: list[str] | None = None) -> int:
             rep_under_retrieved.append(under_ret)
             rep_under_injected.append(under_inj)
             rep_under_routes.append(under_route)
+            rep_asset_under_closed.append(r_asset_under_closed)
+            rep_untouched_under_closed.append(r_untouched_under_closed)
             rep_correct_gains.append(r_asset_correct_gains)
             rep_correct_losses.append(r_asset_correct_losses)
             rep_untouched_correct_gain.append(r_untouched_cg)
@@ -603,10 +622,10 @@ def main(argv: list[str] | None = None) -> int:
         trial_metrics = _mean_metrics([m["trial"] for m in rep_metrics])
         delta = _delta_metrics(trial_metrics, base_metrics)
         asset_base_metrics = (
-            _mean_metrics(rep_asset_base_metrics)
+            _mean_metrics([m for m in rep_asset_base_metrics if m is not None])
             if any(m is not None for m in rep_asset_base_metrics) else None)
         asset_trial_metrics = (
-            _mean_metrics(rep_asset_trial_metrics)
+            _mean_metrics([m for m in rep_asset_trial_metrics if m is not None])
             if any(m is not None for m in rep_asset_trial_metrics) else None)
         asset_delta = (
             _delta_metrics(asset_trial_metrics, asset_base_metrics)
@@ -614,6 +633,10 @@ def main(argv: list[str] | None = None) -> int:
 
         asset_correct_gains = _agg_num([float(v) for v in rep_correct_gains])
         asset_correct_losses = _agg_num([float(v) for v in rep_correct_losses])
+        asset_under_closed_mean = _agg_num(
+            [float(v) for v in rep_asset_under_closed])
+        untouched_under_closed_mean = _agg_num(
+            [float(v) for v in rep_untouched_under_closed])
         gain_ids = sorted(gain_counts)
         loss_ids = sorted(loss_counts)
         asset_gain_ids = sorted(asset_gain_counts)
@@ -694,6 +717,15 @@ def main(argv: list[str] | None = None) -> int:
             "under_retrieved_tickets": _agg_num([float(v) for v in rep_under_retrieved]),
             "under_injected_tickets": _agg_num([float(v) for v in rep_under_injected]),
             "under_route_executions": _agg_num([float(v) for v in rep_under_routes]),
+            "asset_under_closed_ticket_count": asset_under_closed_mean,
+            "untouched_under_closed_ticket_count": untouched_under_closed_mean,
+            "asset_under_closed_ticket_ids": sorted(asset_under_closed_counts),
+            "untouched_under_closed_ticket_ids": sorted(
+                untouched_under_closed_counts),
+            "asset_under_closed_seed_support": asset_under_closed_counts,
+            "untouched_under_closed_seed_support": untouched_under_closed_counts,
+            "repeat_asset_under_closed": rep_asset_under_closed,
+            "repeat_untouched_under_closed": rep_untouched_under_closed,
             "base_metrics": base_metrics,
             "trial_metrics": trial_metrics,
             "delta": delta,
@@ -870,6 +902,25 @@ def main(argv: list[str] | None = None) -> int:
         [float(item["under_injected_tickets"]) for item in fold_results])
     total_under_route_executions = _agg_num(
         [float(item["under_route_executions"]) for item in fold_results])
+    total_asset_under_closed = _agg_num(
+        [float(item["asset_under_closed_ticket_count"]) for item in fold_results])
+    total_untouched_under_closed = _agg_num(
+        [float(item["untouched_under_closed_ticket_count"])
+         for item in fold_results])
+    asset_under_closed_by_rep = [
+        sum(
+            int(item["repeat_asset_under_closed"][r_idx])
+            for item in fold_results
+            if r_idx < len(item.get("repeat_asset_under_closed") or [])
+        )
+        for r_idx in range(len(reps))
+    ]
+    asset_under_closed_positive_seed_count = sum(
+        1 for value in asset_under_closed_by_rep if value > 0)
+    asset_under_closed_ticket_ids = sorted({
+        tid for item in fold_results
+        for tid in (item.get("asset_under_closed_ticket_ids") or [])
+    })
     privacy = privacy_scan_assets(all_candidate_assets)
 
     # Seed-level paired statistics over pooled metrics and asset-attributable deltas.
@@ -922,6 +973,14 @@ def main(argv: list[str] | None = None) -> int:
             "bootstrap_ci95": _bootstrap_ci(
                 asset_gain_loss_deltas, samples=args.bootstrap_samples)["ci95"],
         },
+        "asset_under_closed_by_rep": {
+            **_distribution([float(v) for v in asset_under_closed_by_rep]),
+            "bootstrap_ci95": _bootstrap_ci(
+                [float(v) for v in asset_under_closed_by_rep],
+                samples=args.bootstrap_samples)["ci95"],
+        },
+        "asset_under_closed_positive_seed_count": (
+            asset_under_closed_positive_seed_count),
     }
 
     # Untouched-ticket paired drift rate by seed (across folds).
@@ -950,6 +1009,11 @@ def main(argv: list[str] | None = None) -> int:
             and (not stochastic
                  or (paired_statistics["pooled_bs_delta"]["positive"]
                      >= math.ceil(len(reps) / 2)))),
+        "under_resolution_closure": (
+            bool(asset_under_closed_by_rep)
+            and total_asset_under_closed >= args.min_under_closed
+            and asset_under_closed_positive_seed_count
+            >= math.ceil(len(reps) / 2)),
         "l4_fp_zero": all(
             item["repeat_count"] and all(
                 m["trial"]["l4_fp"] == 0 for m in item["repeat_metrics"])
@@ -989,7 +1053,7 @@ def main(argv: list[str] | None = None) -> int:
         gates["untouched_tickets_unchanged"] = total_untouched_changes == 0
 
     report = {
-        "version": "w5-rsi-loro-eval-v4",
+        "version": "w5-rsi-loro-eval-v5",
         "protocol_mode": "stochastic" if stochastic else "deterministic_identity",
         "temperature": temperature,
         "reps": len(reps),
@@ -1008,6 +1072,16 @@ def main(argv: list[str] | None = None) -> int:
         "under_retrieved_ticket_count": total_under_retrieved,
         "under_injected_ticket_count": total_under_injected,
         "under_route_execution_count": total_under_route_executions,
+        "min_under_closed": args.min_under_closed,
+        "asset_under_closed_ticket_count": total_asset_under_closed,
+        "untouched_under_closed_ticket_count": total_untouched_under_closed,
+        "asset_under_closed_ticket_ids": asset_under_closed_ticket_ids,
+        "asset_under_closed_by_rep": asset_under_closed_by_rep,
+        "asset_under_closed_positive_seed_count": (
+            asset_under_closed_positive_seed_count),
+        "under_closure_rate_vs_base_under": (
+            round(total_asset_under_closed / total_base_under, 4)
+            if total_base_under else 0.0),
         "joint_gain_ticket_count": total_gains,
         "joint_loss_ticket_count": total_losses,
         "asset_joint_gain_ticket_count": total_asset_gains,
@@ -1075,9 +1149,13 @@ def main(argv: list[str] | None = None) -> int:
             f"> Under-resolution targeted retrieved/injected/route executions: "
             f"{total_under_retrieved}/{total_under_injected}/{total_under_route_executions} "
             f"of {total_base_under}",
+            f"> Asset-attributable under-resolution closures: "
+            f"{total_asset_under_closed}/{total_base_under} "
+            f"(positive seeds {asset_under_closed_positive_seed_count}/{len(reps)}, "
+            f"min {args.min_under_closed})",
             "",
-            "| fold / heldout repo | tickets | touched | retrieved | injected | route exec | base BS | trial BS | base joint | trial joint | asset correct g/l | asset legacy joint g/l | untouched drift | asset positive |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+            "| fold / heldout repo | tickets | touched | retrieved | injected | route exec | base BS | trial BS | base joint | trial joint | asset under closed | asset correct g/l | asset legacy joint g/l | untouched drift | asset positive |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
         ]
         for item in fold_results:
             b, t = item["base_metrics"], item["trial_metrics"]
@@ -1087,6 +1165,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"{item['injected_tickets']} | {item['route_executions']} | "
                 f"{b['balanced_sufficiency']} | {t['balanced_sufficiency']} | "
                 f"{b['joint_correct_resolved']} | {t['joint_correct_resolved']} | "
+                f"{item['asset_under_closed_ticket_count']} | "
                 f"{item['asset_correct_gain_ticket_count']}/{item['asset_correct_loss_ticket_count']} | "
                 f"{item['asset_joint_gain_ticket_count']}/{item['asset_joint_loss_ticket_count']} | "
                 f"{item['untouched_outcome_change_count']} | "

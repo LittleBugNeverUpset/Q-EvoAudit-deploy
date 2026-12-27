@@ -152,6 +152,9 @@ def test_loro_evaluator_separates_asset_gains_from_untouched_noise(tmp_path):
     assert report["asset_joint_loss_ticket_count"] == 0
     assert report["asset_correct_gain_ticket_count"] == 1
     assert report["asset_correct_loss_ticket_count"] == 0
+    assert report["asset_under_closed_ticket_count"] == 1
+    assert report["asset_under_closed_ticket_ids"] == ["T-a"]
+    assert report["gates"]["under_resolution_closure"] is False
     assert report["untouched_joint_loss_ticket_count"] == 1
     assert report["untouched_correct_loss_ticket_count"] == 1
     assert report["untouched_outcome_change_count"] == 1
@@ -167,7 +170,8 @@ def test_loro_evaluator_separates_asset_gains_from_untouched_noise(tmp_path):
 
 
 def _stochastic_fixture(tmp_path: Path, *, reps: int = 3,
-                         temperature: float = 0.3) -> dict:
+                         temperature: float = 0.3,
+                         under_closed_reps: int | None = None) -> dict:
     ticket_a = _ticket("T-a", "AES", "Data_At_Rest_Encryption")
     ticket_b = _ticket("T-b", "HMAC", "Authentication_Signature")
     tickets = [ticket_a, ticket_b]
@@ -211,6 +215,8 @@ def _stochastic_fixture(tmp_path: Path, *, reps: int = 3,
     _write_jsonl(fold_dir / "baseline_A0_rep2.jsonl", [base_a, base_b])
 
     seeds = [101 + idx for idx in range(reps)]
+    if under_closed_reps is None:
+        under_closed_reps = reps
     events = []
     proto_order = []
     event_index = 0
@@ -225,7 +231,8 @@ def _stochastic_fixture(tmp_path: Path, *, reps: int = 3,
         trial_b = dict(base_b)
         if rep == reps:
             trial_b["sampling_note"] = "stochastic-variation"
-        _write_jsonl(rep_dir / "results.jsonl", [trial_a, trial_b])
+        trial_rep_a = trial_a if rep <= under_closed_reps else base_a
+        _write_jsonl(rep_dir / "results.jsonl", [trial_rep_a, trial_b])
         arms = ["control", "trial"] if rep % 2 == 1 else ["trial", "control"]
         proto_order.append({"rep": rep, "seed": seed, "arms": arms})
         for order_in_pair, arm in enumerate(arms):
@@ -261,7 +268,7 @@ def _stochastic_fixture(tmp_path: Path, *, reps: int = 3,
     }
 
 
-def test_loro_evaluator_v4_stochastic_paired_protocol(tmp_path):
+def test_loro_evaluator_v5_stochastic_paired_protocol(tmp_path):
     fixture = _stochastic_fixture(tmp_path)
     rc = main([
         "--folds-dir", str(fixture["folds_dir"]),
@@ -271,11 +278,12 @@ def test_loro_evaluator_v4_stochastic_paired_protocol(tmp_path):
         "--labels", str(fixture["labels"]),
         "--min-positive-repos", "1",
         "--min-joint-gain", "1",
+        "--min-under-closed", "1",
         "--out-json", str(fixture["out_json"]),
     ])
     assert rc == 0
     report = json.loads(fixture["out_json"].read_text(encoding="utf-8"))
-    assert report["version"] == "w5-rsi-loro-eval-v4"
+    assert report["version"] == "w5-rsi-loro-eval-v5"
     assert report["protocol_mode"] == "stochastic"
     assert report["temperature"] == 0.3
     assert report["reps"] == 3
@@ -287,11 +295,38 @@ def test_loro_evaluator_v4_stochastic_paired_protocol(tmp_path):
     assert report["gates"]["independent_seeds"] is True
     assert report["gates"]["paired_seed_controls"] is True
     assert report["gates"]["interleaved_control_trial"] is True
+    assert report["gates"]["under_resolution_closure"] is True
+    assert report["asset_under_closed_ticket_count"] == 1
+    assert report["asset_under_closed_ticket_ids"] == ["T-a"]
+    assert report["asset_under_closed_by_rep"] == [1, 1, 1]
+    assert report["asset_under_closed_positive_seed_count"] == 3
+    assert report["paired_statistics"]["asset_under_closed_by_rep"]["mean"] == 1.0
     assert report["paired_statistics"]["pooled_bs_delta"]["n"] == 3
     assert report["paired_statistics"]["reps"] == 3
 
 
-def test_loro_evaluator_v4_rejects_missing_interleaved_schedule(tmp_path):
+def test_loro_evaluator_v5_under_closure_requires_threshold_and_seed_support(tmp_path):
+    fixture = _stochastic_fixture(tmp_path, under_closed_reps=1)
+    rc = main([
+        "--folds-dir", str(fixture["folds_dir"]),
+        "--candidates-root", str(fixture["candidates_root"]),
+        "--results-root", str(fixture["results_root"]),
+        "--tickets", str(fixture["tickets"]),
+        "--labels", str(fixture["labels"]),
+        "--min-positive-repos", "1",
+        "--min-joint-gain", "1",
+        "--min-under-closed", "1",
+        "--out-json", str(fixture["out_json"]),
+    ])
+    assert rc == 0
+    report = json.loads(fixture["out_json"].read_text(encoding="utf-8"))
+    assert report["asset_under_closed_ticket_count"] == 0.3333
+    assert report["asset_under_closed_by_rep"] == [1, 0, 0]
+    assert report["asset_under_closed_positive_seed_count"] == 1
+    assert report["gates"]["under_resolution_closure"] is False
+
+
+def test_loro_evaluator_v5_rejects_missing_interleaved_schedule(tmp_path):
     fixture = _stochastic_fixture(tmp_path)
     schedule = fixture["results_root"] / "fold_01_repo_a" / "stat_schedule.jsonl"
     events = [json.loads(line) for line in schedule.read_text(encoding="utf-8").splitlines()]

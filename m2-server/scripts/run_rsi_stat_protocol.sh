@@ -261,4 +261,4 @@ done
 
 echo "Statistical LORO runs complete."
 echo "Validate each fold (control and trial) with validate_run_artifacts.py --stochastic,"
-echo "then evaluate with evaluate_rsi_loro.py (v4) against the combined seen labels."
+echo "then evaluate with evaluate_rsi_loro.py (v5) against the combined seen labels."

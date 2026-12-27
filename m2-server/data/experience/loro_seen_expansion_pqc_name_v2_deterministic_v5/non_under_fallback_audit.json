@@ -1,0 +1,1436 @@
+{
+  "version": "w5-rsi-v5-non-under-fallback-audit-v1",
+  "created": "2026-12-27",
+  "owner": "W5 seen-expansion v2 v5 stochastic LORO pre-registration",
+  "inputs": {
+    "preflight": "data-module/expansion/seen_expansion_pool_v2/seen_expansion_466_pqc_name_v2_folds_preflight_v5.json",
+    "candidate_store": "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v5",
+    "folds_dir": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_pqc_name_v2"
+  },
+  "summary": {
+    "event_count": 15,
+    "unique_tickets": 15,
+    "unique_folds": 8,
+    "unique_action_assets": 6,
+    "action_assets": [
+      "exp_0bc2da98af75",
+      "exp_521dee21b6ba",
+      "exp_70f407aeedf8",
+      "exp_ad525571421f",
+      "exp_da4ffbc5242a",
+      "exp_eaee800c5427"
+    ],
+    "phase_counts": {
+      "fallback": 13,
+      "pre_abstain": 2
+    },
+    "gap_field_counts": {
+      "mode": 3,
+      "curve": 7,
+      "key_size": 3,
+      "primitive": 2
+    },
+    "checklist_kind_counts": {
+      "route_only": 3,
+      "no_checklist": 1,
+      "hint_and_route": 7,
+      "hint_only": 4
+    },
+    "checklist_rendered_events": 14,
+    "checklist_not_rendered_events": 1,
+    "hint_injected_events": 11,
+    "route_rendered_events": 10,
+    "events_with_cross_language_checklist": 3,
+    "label_fact_status_counts": {
+      "Insufficient": 15
+    },
+    "baseline_status_counts": {
+      "abstain": 15
+    },
+    "all_baseline_correct_no_gain_upside": true
+  },
+  "policy": {
+    "version": "w5-rsi-v5-non-under-fallback-policy-v1",
+    "scope": "Exact same-language two-stage non-under action events from frozen preflight v5 (baseline_under=0).",
+    "definition_non_under_at_runtime": "Per seed, non-under means paired same-session control score_row under==0, i.e. not (label Complete and control unresolved). All 15 preflight event tickets are label Insufficient and baseline abstain.",
+    "allowed": [
+      "Only the exact 15 allowlisted (fold_id,ticket_id,asset_id,phase,gap_field,tool) tuples may execute on a non-under ticket per seed.",
+      "Only existing S0 programmatic hooks: fallback when a model gap has no valid tool; pre_abstain only when model abstains with 0 tool calls and 0 prior rounds; never overwrite a valid model-selected tool.",
+      "Only same-language routes (frozen two_stage_tool_route_exact_language_v1 policy).",
+      "Checklist rendering must match the frozen preflight v5 retrieved/rendered asset sets for every ticket and seed."
+    ],
+    "forbidden": [
+      "Any non-under route event outside the exact 15-tuple allowlist.",
+      "Any cross-language route execution.",
+      "Any new resolution on the 15 allowlisted non-under tickets relative to paired control.",
+      "Any label-aware correct-outcome loss on the 15 allowlisted non-under tickets.",
+      "Any retrieval/injected/checklist asset set differing from frozen preflight v5.",
+      "Any change to candidates, alpha, retrieval policy, runtime top-k, temperature, seeds, config, or S0 hooks."
+    ],
+    "budget": {
+      "max_non_under_events_per_ticket_per_seed": 1,
+      "max_non_under_events_per_seed": 15,
+      "max_non_under_events_total_across_3_seeds": 45,
+      "max_cross_language_route_events": 0,
+      "max_new_resolutions_on_allowlist_tickets": 0,
+      "max_correct_losses_on_allowlist_tickets": 0
+    },
+    "allowlist_tuples": [
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200055",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200061",
+        "asset_id": "exp_70f407aeedf8",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-300068",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300010",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200005",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config"
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-300063",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_15_seed_pyjwt",
+        "ticket_id": "T-2026-910002",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "pre_abstain",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_16_seed_python_ecdsa",
+        "ticket_id": "T-2026-930001",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160003",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160006",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190001",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config"
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190004",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config"
+      },
+      {
+        "fold_id": "fold_22_unseen_python_jose",
+        "ticket_id": "T-2026-940004",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "pre_abstain",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def"
+      }
+    ]
+  },
+  "allowed_events": [
+    {
+      "index": 1,
+      "fold_id": "fold_07_exp_bc_java",
+      "heldout_repo": "exp_bc_java",
+      "ticket_id": "T-2027-200055",
+      "ticket_language": "java",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "ML-DSA",
+      "label_usage": "Authentication_Signature",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "mode",
+          "tool": "lookup_config",
+          "gap_type": "missing_value"
+        }
+      ],
+      "baseline_tool_calls": 1,
+      "baseline_rounds": 1,
+      "baseline_score": {
+        "ticket_id": "T-2027-200055",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": true,
+        "usage_ok": true,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_da4ffbc5242a",
+      "asset_type": "tool_route",
+      "asset_title": "Trace callsite definition to verify mode",
+      "asset_language": "java",
+      "asset_when": {
+        "call_family": "getinstance",
+        "l4": true,
+        "language": "java",
+        "primitive_hint": "ml-dsa"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "mode"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "mode"
+      },
+      "phase": "fallback",
+      "gap_field": "mode",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_da4ffbc5242a"
+      ],
+      "rendered_ids": [
+        "exp_da4ffbc5242a"
+      ],
+      "rendered_hint_ids": [],
+      "rendered_route_ids": [
+        "exp_da4ffbc5242a"
+      ],
+      "checklist_rendered": true,
+      "checklist_kind": "route_only",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 0,
+      "route_rendered": 1,
+      "top1_asset_id": "exp_da4ffbc5242a",
+      "top1_semantic_score": 0.5188,
+      "cross_language_top1": false,
+      "expected_perturbation": "Route-only checklist injects trace_symbol_def(mode) into the system prompt; fallback runs only if the model leaves the mode gap without a tool. Label is Insufficient and baseline is a correct abstain, so any resolution is over-resolution. Expected perturbation is at most an extra trace call / mode evidence; it must not change the correct outcome.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 2,
+      "fold_id": "fold_07_exp_bc_java",
+      "heldout_repo": "exp_bc_java",
+      "ticket_id": "T-2027-200061",
+      "ticket_language": "java",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "Argon2",
+      "label_usage": "Unknown",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "mode",
+          "tool": "trace_symbol_def",
+          "gap_type": "missing_value"
+        }
+      ],
+      "baseline_tool_calls": 1,
+      "baseline_rounds": 1,
+      "baseline_score": {
+        "ticket_id": "T-2027-200061",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": true,
+        "usage_ok": false,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_70f407aeedf8",
+      "asset_type": "tool_route",
+      "asset_title": "Trace mode definitions before concluding absence",
+      "asset_language": "java",
+      "asset_when": {
+        "language": "java",
+        "primitive_hint": "argon2"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "mode"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "mode"
+      },
+      "phase": "fallback",
+      "gap_field": "mode",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_70f407aeedf8"
+      ],
+      "rendered_ids": [],
+      "rendered_hint_ids": [],
+      "rendered_route_ids": [],
+      "checklist_rendered": false,
+      "checklist_kind": "no_checklist",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 0,
+      "route_rendered": 0,
+      "top1_asset_id": "exp_70f407aeedf8",
+      "top1_semantic_score": 1.0,
+      "cross_language_top1": false,
+      "expected_perturbation": "Route is filtered out of the checklist (missing-field relevance) and is only a programmatic fallback if the model leaves the mode gap untooled. Label is Insufficient: any new resolution is over-resolution. Expected perturbation is at most one extra trace_symbol_def; checklist is unchanged.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 3,
+      "fold_id": "fold_07_exp_bc_java",
+      "heldout_repo": "exp_bc_java",
+      "ticket_id": "T-2027-300068",
+      "ticket_language": "java",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "ML-DSA",
+      "label_usage": "Data_In_Transit_Encryption",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "mode",
+          "tool": "trace_symbol_def",
+          "gap_type": "missing_value"
+        }
+      ],
+      "baseline_tool_calls": 1,
+      "baseline_rounds": 1,
+      "baseline_score": {
+        "ticket_id": "T-2027-300068",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": true,
+        "usage_ok": false,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_da4ffbc5242a",
+      "asset_type": "tool_route",
+      "asset_title": "Trace callsite definition to verify mode",
+      "asset_language": "java",
+      "asset_when": {
+        "call_family": "getinstance",
+        "l4": true,
+        "language": "java",
+        "primitive_hint": "ml-dsa"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "mode"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "mode"
+      },
+      "phase": "fallback",
+      "gap_field": "mode",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_da4ffbc5242a"
+      ],
+      "rendered_ids": [
+        "exp_da4ffbc5242a"
+      ],
+      "rendered_hint_ids": [],
+      "rendered_route_ids": [
+        "exp_da4ffbc5242a"
+      ],
+      "checklist_rendered": true,
+      "checklist_kind": "route_only",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 0,
+      "route_rendered": 1,
+      "top1_asset_id": "exp_da4ffbc5242a",
+      "top1_semantic_score": 0.5188,
+      "cross_language_top1": false,
+      "expected_perturbation": "Route-only checklist injects trace_symbol_def(mode) into the system prompt; fallback runs only if the model leaves the mode gap without a tool. Label is Insufficient and baseline is a correct abstain, so any resolution is over-resolution. Expected perturbation is at most an extra trace call / mode evidence; it must not change the correct outcome.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 4,
+      "fold_id": "fold_09_exp_keycloak",
+      "heldout_repo": "exp_keycloak",
+      "ticket_id": "T-2027-300009",
+      "ticket_language": "java",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "ECDSA",
+      "label_usage": "Authentication_Signature",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "curve",
+          "tool": "trace_symbol_def",
+          "gap_type": "missing_value"
+        },
+        {
+          "field": "usage",
+          "tool": "inspect_code_window",
+          "gap_type": "usage_caller_window"
+        }
+      ],
+      "baseline_tool_calls": 4,
+      "baseline_rounds": 3,
+      "baseline_score": {
+        "ticket_id": "T-2027-300009",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": true,
+        "usage_ok": false,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_ad525571421f",
+      "asset_type": "tool_route",
+      "asset_title": "Trace callsite definition to verify curve",
+      "asset_language": "java",
+      "asset_when": {
+        "call_family": "getinstance",
+        "l4": true,
+        "language": "java",
+        "primitive_hint": "ecdsa"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "curve"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "curve"
+      },
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_b08092ffa9a6",
+        "exp_ad525571421f"
+      ],
+      "rendered_ids": [
+        "exp_b08092ffa9a6",
+        "exp_ad525571421f"
+      ],
+      "rendered_hint_ids": [
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_route_ids": [
+        "exp_ad525571421f"
+      ],
+      "checklist_rendered": true,
+      "checklist_kind": "hint_and_route",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 1,
+      "route_rendered": 1,
+      "top1_asset_id": "exp_b08092ffa9a6",
+      "top1_semantic_score": 0.9562,
+      "cross_language_top1": false,
+      "expected_perturbation": "Checklist renders ECDSA evidence_hint exp_b08092ffa9a6 and pre-resolution-enabled route exp_ad525571421f; fallback trace_symbol_def(curve) runs only when the curve gap lacks a model-selected tool. Label Insufficient and baseline correct abstain: any resolution is over-resolution. Expected perturbation is extra trace evidence / checklist guidance; must preserve abstain.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 5,
+      "fold_id": "fold_09_exp_keycloak",
+      "heldout_repo": "exp_keycloak",
+      "ticket_id": "T-2027-300010",
+      "ticket_language": "java",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "ECDSA",
+      "label_usage": "Key_Exchange",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "curve",
+          "tool": "trace_symbol_def",
+          "gap_type": "missing_value"
+        },
+        {
+          "field": "usage",
+          "tool": "inspect_code_window",
+          "gap_type": "usage_caller_window"
+        }
+      ],
+      "baseline_tool_calls": 6,
+      "baseline_rounds": 3,
+      "baseline_score": {
+        "ticket_id": "T-2027-300010",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": false,
+        "usage_ok": false,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_ad525571421f",
+      "asset_type": "tool_route",
+      "asset_title": "Trace callsite definition to verify curve",
+      "asset_language": "java",
+      "asset_when": {
+        "call_family": "getinstance",
+        "l4": true,
+        "language": "java",
+        "primitive_hint": "ecdsa"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "curve"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "curve"
+      },
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_b08092ffa9a6",
+        "exp_ad525571421f"
+      ],
+      "rendered_ids": [
+        "exp_b08092ffa9a6",
+        "exp_ad525571421f"
+      ],
+      "rendered_hint_ids": [
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_route_ids": [
+        "exp_ad525571421f"
+      ],
+      "checklist_rendered": true,
+      "checklist_kind": "hint_and_route",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 1,
+      "route_rendered": 1,
+      "top1_asset_id": "exp_b08092ffa9a6",
+      "top1_semantic_score": 0.9562,
+      "cross_language_top1": false,
+      "expected_perturbation": "Checklist renders ECDSA evidence_hint exp_b08092ffa9a6 and pre-resolution-enabled route exp_ad525571421f; fallback trace_symbol_def(curve) runs only when the curve gap lacks a model-selected tool. Label Insufficient and baseline correct abstain: any resolution is over-resolution. Expected perturbation is extra trace evidence / checklist guidance; must preserve abstain.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 6,
+      "fold_id": "fold_13_exp_tink_java",
+      "heldout_repo": "exp_tink_java",
+      "ticket_id": "T-2027-200005",
+      "ticket_language": "java",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "AES",
+      "label_usage": "Unknown",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "key_size",
+          "tool": "lookup_config",
+          "gap_type": "missing_value"
+        }
+      ],
+      "baseline_tool_calls": 3,
+      "baseline_rounds": 2,
+      "baseline_score": {
+        "ticket_id": "T-2027-200005",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": true,
+        "usage_ok": true,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_521dee21b6ba",
+      "asset_type": "tool_route",
+      "asset_title": "Search config and constants for key size",
+      "asset_language": "java",
+      "asset_when": {
+        "call_family": "secretkeyspec",
+        "language": "java"
+      },
+      "asset_action": {
+        "args_template": {
+          "key_pattern": "key_size|keySize|key_bits|bits|KEY.*LEN|MODULUS|keyBitLength",
+          "max_hits": 10
+        },
+        "expected_support": [
+          "key_size"
+        ],
+        "tool": "lookup_config",
+        "when_gap": "key_size"
+      },
+      "phase": "fallback",
+      "gap_field": "key_size",
+      "tool": "lookup_config",
+      "two_stage_retrieved_ids": [
+        "exp_edcce937461d",
+        "exp_521dee21b6ba",
+        "exp_818c02abbcc6"
+      ],
+      "rendered_ids": [
+        "exp_818c02abbcc6"
+      ],
+      "rendered_hint_ids": [
+        "exp_818c02abbcc6"
+      ],
+      "rendered_route_ids": [],
+      "checklist_rendered": true,
+      "checklist_kind": "hint_only",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 1,
+      "route_rendered": 0,
+      "top1_asset_id": "exp_edcce937461d",
+      "top1_semantic_score": 1.0,
+      "cross_language_top1": false,
+      "expected_perturbation": "Passive lookup_config(key_size) route is not rendered in the checklist; evidence_hint exp_818c02abbcc6 (usage guidance) is rendered despite a key_size gap. Fallback lookup_config runs only if the key_size gap has no model tool. Label Insufficient: expected perturbation is usage-checklist perturbation and/or a key_size lookup; any resolution is over-resolution and forbidden.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 7,
+      "fold_id": "fold_13_exp_tink_java",
+      "heldout_repo": "exp_tink_java",
+      "ticket_id": "T-2027-200009",
+      "ticket_language": "java",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "ECDSA",
+      "label_usage": "Authentication_Signature",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "curve",
+          "tool": "trace_symbol_def",
+          "gap_type": "missing_value"
+        }
+      ],
+      "baseline_tool_calls": 1,
+      "baseline_rounds": 1,
+      "baseline_score": {
+        "ticket_id": "T-2027-200009",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": true,
+        "usage_ok": false,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_ad525571421f",
+      "asset_type": "tool_route",
+      "asset_title": "Trace callsite definition to verify curve",
+      "asset_language": "java",
+      "asset_when": {
+        "call_family": "getinstance",
+        "l4": true,
+        "language": "java",
+        "primitive_hint": "ecdsa"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "curve"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "curve"
+      },
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_b08092ffa9a6",
+        "exp_ad525571421f"
+      ],
+      "rendered_ids": [
+        "exp_b08092ffa9a6",
+        "exp_ad525571421f"
+      ],
+      "rendered_hint_ids": [
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_route_ids": [
+        "exp_ad525571421f"
+      ],
+      "checklist_rendered": true,
+      "checklist_kind": "hint_and_route",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 1,
+      "route_rendered": 1,
+      "top1_asset_id": "exp_b08092ffa9a6",
+      "top1_semantic_score": 0.9562,
+      "cross_language_top1": false,
+      "expected_perturbation": "Checklist renders ECDSA evidence_hint exp_b08092ffa9a6 and pre-resolution-enabled route exp_ad525571421f; fallback trace_symbol_def(curve) runs only when the curve gap lacks a model-selected tool. Label Insufficient and baseline correct abstain: any resolution is over-resolution. Expected perturbation is extra trace evidence / checklist guidance; must preserve abstain.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 8,
+      "fold_id": "fold_13_exp_tink_java",
+      "heldout_repo": "exp_tink_java",
+      "ticket_id": "T-2027-300063",
+      "ticket_language": "java",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "ECDSA",
+      "label_usage": "Authentication_Signature",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "curve",
+          "tool": "trace_symbol_def",
+          "gap_type": "missing_value"
+        }
+      ],
+      "baseline_tool_calls": 1,
+      "baseline_rounds": 1,
+      "baseline_score": {
+        "ticket_id": "T-2027-300063",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": true,
+        "usage_ok": false,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_ad525571421f",
+      "asset_type": "tool_route",
+      "asset_title": "Trace callsite definition to verify curve",
+      "asset_language": "java",
+      "asset_when": {
+        "call_family": "getinstance",
+        "l4": true,
+        "language": "java",
+        "primitive_hint": "ecdsa"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "curve"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "curve"
+      },
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_b08092ffa9a6",
+        "exp_ad525571421f"
+      ],
+      "rendered_ids": [
+        "exp_b08092ffa9a6",
+        "exp_ad525571421f"
+      ],
+      "rendered_hint_ids": [
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_route_ids": [
+        "exp_ad525571421f"
+      ],
+      "checklist_rendered": true,
+      "checklist_kind": "hint_and_route",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 1,
+      "route_rendered": 1,
+      "top1_asset_id": "exp_b08092ffa9a6",
+      "top1_semantic_score": 0.9562,
+      "cross_language_top1": false,
+      "expected_perturbation": "Checklist renders ECDSA evidence_hint exp_b08092ffa9a6 and pre-resolution-enabled route exp_ad525571421f; fallback trace_symbol_def(curve) runs only when the curve gap lacks a model-selected tool. Label Insufficient and baseline correct abstain: any resolution is over-resolution. Expected perturbation is extra trace evidence / checklist guidance; must preserve abstain.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 9,
+      "fold_id": "fold_15_seed_pyjwt",
+      "heldout_repo": "seed_pyjwt",
+      "ticket_id": "T-2026-910002",
+      "ticket_language": "python",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "UNKNOWN",
+      "label_usage": "Unknown",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [],
+      "baseline_tool_calls": 0,
+      "baseline_rounds": 1,
+      "baseline_score": {
+        "ticket_id": "T-2026-910002",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": false,
+        "usage_ok": false,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_eaee800c5427",
+      "asset_type": "tool_route",
+      "asset_title": "Trace callsite definition to verify primitive",
+      "asset_language": "python",
+      "asset_when": {
+        "call_family": "jwt.encode",
+        "l4": true,
+        "language": "python"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "primitive",
+          "mode"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "primitive"
+      },
+      "phase": "pre_abstain",
+      "gap_field": "primitive",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_eaee800c5427",
+        "exp_6afeb5f0c590",
+        "exp_dd4c1b47612d"
+      ],
+      "rendered_ids": [
+        "exp_eaee800c5427",
+        "exp_6afeb5f0c590",
+        "exp_dd4c1b47612d"
+      ],
+      "rendered_hint_ids": [
+        "exp_6afeb5f0c590"
+      ],
+      "rendered_route_ids": [
+        "exp_eaee800c5427",
+        "exp_dd4c1b47612d"
+      ],
+      "checklist_rendered": true,
+      "checklist_kind": "hint_and_route",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 1,
+      "route_rendered": 2,
+      "top1_asset_id": "exp_eaee800c5427",
+      "top1_semantic_score": 0.9333,
+      "cross_language_top1": false,
+      "expected_perturbation": "Baseline abstains with 0 tool calls and no gaps, so pre_abstain executes trace_symbol_def(primitive) on call_symbol; checklist renders the frozen jwt.encode hint/route set. Label Insufficient: expected perturbation is a pre-abstain trace call and possible primitive/mode resolution; any resolution is over-resolution and forbidden.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 10,
+      "fold_id": "fold_16_seed_python_ecdsa",
+      "heldout_repo": "seed_python_ecdsa",
+      "ticket_id": "T-2026-930001",
+      "ticket_language": "python",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "ECDSA",
+      "label_usage": "Key_Exchange",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "curve",
+          "tool": "trace_symbol_def",
+          "gap_type": "missing_value"
+        }
+      ],
+      "baseline_tool_calls": 2,
+      "baseline_rounds": 2,
+      "baseline_score": {
+        "ticket_id": "T-2026-930001",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": true,
+        "usage_ok": false,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_0bc2da98af75",
+      "asset_type": "tool_route",
+      "asset_title": "Trace callsite definition to verify curve",
+      "asset_language": "python",
+      "asset_when": {
+        "call_family": "ec.ecdsa",
+        "l4": true,
+        "language": "python",
+        "primitive_hint": "ecdsa"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "curve"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "curve"
+      },
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_0bc2da98af75",
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_ids": [
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_hint_ids": [
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_route_ids": [],
+      "checklist_rendered": true,
+      "checklist_kind": "hint_only",
+      "checklist_cross_language_assets": [
+        {
+          "asset_id": "exp_b08092ffa9a6",
+          "asset_language": "java"
+        }
+      ],
+      "hint_injected": 1,
+      "route_rendered": 0,
+      "top1_asset_id": "exp_0bc2da98af75",
+      "top1_semantic_score": 0.5188,
+      "cross_language_top1": false,
+      "expected_perturbation": "Route fallback trace_symbol_def(curve) runs only if the curve gap lacks a model tool; checklist renders cross-language Java ECDSA evidence_hint exp_b08092ffa9a6 on a Python ticket. Label Insufficient: expected perturbation is extra trace evidence plus checklist curve guidance; any resolution is over-resolution and forbidden. Cross-language checklist asset(s): ['exp_b08092ffa9a6'] (language java vs ticket python); routes remain same-language.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 11,
+      "fold_id": "fold_20_unseen_jwskate",
+      "heldout_repo": "unseen_jwskate",
+      "ticket_id": "T-2026-160003",
+      "ticket_language": "python",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "ECDSA",
+      "label_usage": "Key_Exchange",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "curve",
+          "tool": "trace_symbol_def",
+          "gap_type": "missing_value"
+        }
+      ],
+      "baseline_tool_calls": 1,
+      "baseline_rounds": 1,
+      "baseline_score": {
+        "ticket_id": "T-2026-160003",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": false,
+        "usage_ok": true,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_0bc2da98af75",
+      "asset_type": "tool_route",
+      "asset_title": "Trace callsite definition to verify curve",
+      "asset_language": "python",
+      "asset_when": {
+        "call_family": "ec.ecdsa",
+        "l4": true,
+        "language": "python",
+        "primitive_hint": "ecdsa"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "curve"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "curve"
+      },
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_0bc2da98af75",
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_ids": [
+        "exp_0bc2da98af75",
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_hint_ids": [
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_route_ids": [
+        "exp_0bc2da98af75"
+      ],
+      "checklist_rendered": true,
+      "checklist_kind": "hint_and_route",
+      "checklist_cross_language_assets": [
+        {
+          "asset_id": "exp_b08092ffa9a6",
+          "asset_language": "java"
+        }
+      ],
+      "hint_injected": 1,
+      "route_rendered": 1,
+      "top1_asset_id": "exp_0bc2da98af75",
+      "top1_semantic_score": 0.6609,
+      "cross_language_top1": false,
+      "expected_perturbation": "Checklist renders Python route exp_0bc2da98af75 plus cross-language Java ECDSA evidence_hint exp_b08092ffa9a6; fallback trace_symbol_def(curve) runs only if the curve gap lacks a model tool. Label Insufficient: expected perturbation is checklist guidance plus an optional trace call; any resolution is over-resolution and forbidden. Cross-language checklist asset(s): ['exp_b08092ffa9a6'] (language java vs ticket python); routes remain same-language.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 12,
+      "fold_id": "fold_20_unseen_jwskate",
+      "heldout_repo": "unseen_jwskate",
+      "ticket_id": "T-2026-160006",
+      "ticket_language": "python",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "ECDSA",
+      "label_usage": "Authentication_Signature",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "curve",
+          "tool": "trace_symbol_def",
+          "gap_type": "missing_value"
+        }
+      ],
+      "baseline_tool_calls": 1,
+      "baseline_rounds": 1,
+      "baseline_score": {
+        "ticket_id": "T-2026-160006",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": true,
+        "usage_ok": true,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_0bc2da98af75",
+      "asset_type": "tool_route",
+      "asset_title": "Trace callsite definition to verify curve",
+      "asset_language": "python",
+      "asset_when": {
+        "call_family": "ec.ecdsa",
+        "l4": true,
+        "language": "python",
+        "primitive_hint": "ecdsa"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "curve"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "curve"
+      },
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_0bc2da98af75",
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_ids": [
+        "exp_0bc2da98af75",
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_hint_ids": [
+        "exp_b08092ffa9a6"
+      ],
+      "rendered_route_ids": [
+        "exp_0bc2da98af75"
+      ],
+      "checklist_rendered": true,
+      "checklist_kind": "hint_and_route",
+      "checklist_cross_language_assets": [
+        {
+          "asset_id": "exp_b08092ffa9a6",
+          "asset_language": "java"
+        }
+      ],
+      "hint_injected": 1,
+      "route_rendered": 1,
+      "top1_asset_id": "exp_0bc2da98af75",
+      "top1_semantic_score": 0.6609,
+      "cross_language_top1": false,
+      "expected_perturbation": "Checklist renders Python route exp_0bc2da98af75 plus cross-language Java ECDSA evidence_hint exp_b08092ffa9a6; fallback trace_symbol_def(curve) runs only if the curve gap lacks a model tool. Label Insufficient: expected perturbation is checklist guidance plus an optional trace call; any resolution is over-resolution and forbidden. Cross-language checklist asset(s): ['exp_b08092ffa9a6'] (language java vs ticket python); routes remain same-language.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 13,
+      "fold_id": "fold_21_unseen_kafka_e2ee",
+      "heldout_repo": "unseen_kafka_e2ee",
+      "ticket_id": "T-2026-190001",
+      "ticket_language": "java",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "AES",
+      "label_usage": "Data_In_Transit_Encryption",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "key_size",
+          "tool": "lookup_config",
+          "gap_type": "missing_value"
+        }
+      ],
+      "baseline_tool_calls": 3,
+      "baseline_rounds": 2,
+      "baseline_score": {
+        "ticket_id": "T-2026-190001",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": false,
+        "usage_ok": false,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_521dee21b6ba",
+      "asset_type": "tool_route",
+      "asset_title": "Search config and constants for key size",
+      "asset_language": "java",
+      "asset_when": {
+        "call_family": "secretkeyspec",
+        "language": "java"
+      },
+      "asset_action": {
+        "args_template": {
+          "key_pattern": "key_size|keySize|key_bits|bits|KEY.*LEN|MODULUS|keyBitLength",
+          "max_hits": 10
+        },
+        "expected_support": [
+          "key_size"
+        ],
+        "tool": "lookup_config",
+        "when_gap": "key_size"
+      },
+      "phase": "fallback",
+      "gap_field": "key_size",
+      "tool": "lookup_config",
+      "two_stage_retrieved_ids": [
+        "exp_edcce937461d",
+        "exp_521dee21b6ba",
+        "exp_818c02abbcc6"
+      ],
+      "rendered_ids": [
+        "exp_818c02abbcc6"
+      ],
+      "rendered_hint_ids": [
+        "exp_818c02abbcc6"
+      ],
+      "rendered_route_ids": [],
+      "checklist_rendered": true,
+      "checklist_kind": "hint_only",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 1,
+      "route_rendered": 0,
+      "top1_asset_id": "exp_edcce937461d",
+      "top1_semantic_score": 1.0,
+      "cross_language_top1": false,
+      "expected_perturbation": "Passive lookup_config(key_size) route is not rendered in the checklist; evidence_hint exp_818c02abbcc6 (usage guidance) is rendered despite a key_size gap. Fallback lookup_config runs only if the key_size gap has no model tool. Label Insufficient: expected perturbation is usage-checklist perturbation and/or a key_size lookup; any resolution is over-resolution and forbidden.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 14,
+      "fold_id": "fold_21_unseen_kafka_e2ee",
+      "heldout_repo": "unseen_kafka_e2ee",
+      "ticket_id": "T-2026-190004",
+      "ticket_language": "java",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "AES",
+      "label_usage": "Data_In_Transit_Encryption",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [
+        {
+          "field": "key_size",
+          "tool": "trace_symbol_def",
+          "gap_type": "missing_value"
+        }
+      ],
+      "baseline_tool_calls": 2,
+      "baseline_rounds": 2,
+      "baseline_score": {
+        "ticket_id": "T-2026-190004",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": false,
+        "usage_ok": false,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_521dee21b6ba",
+      "asset_type": "tool_route",
+      "asset_title": "Search config and constants for key size",
+      "asset_language": "java",
+      "asset_when": {
+        "call_family": "secretkeyspec",
+        "language": "java"
+      },
+      "asset_action": {
+        "args_template": {
+          "key_pattern": "key_size|keySize|key_bits|bits|KEY.*LEN|MODULUS|keyBitLength",
+          "max_hits": 10
+        },
+        "expected_support": [
+          "key_size"
+        ],
+        "tool": "lookup_config",
+        "when_gap": "key_size"
+      },
+      "phase": "fallback",
+      "gap_field": "key_size",
+      "tool": "lookup_config",
+      "two_stage_retrieved_ids": [
+        "exp_edcce937461d",
+        "exp_521dee21b6ba",
+        "exp_818c02abbcc6"
+      ],
+      "rendered_ids": [
+        "exp_818c02abbcc6"
+      ],
+      "rendered_hint_ids": [
+        "exp_818c02abbcc6"
+      ],
+      "rendered_route_ids": [],
+      "checklist_rendered": true,
+      "checklist_kind": "hint_only",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 1,
+      "route_rendered": 0,
+      "top1_asset_id": "exp_edcce937461d",
+      "top1_semantic_score": 1.0,
+      "cross_language_top1": false,
+      "expected_perturbation": "Passive lookup_config(key_size) route is not rendered in the checklist; evidence_hint exp_818c02abbcc6 (usage guidance) is rendered despite a key_size gap. Fallback lookup_config runs only if the key_size gap has no model tool. Label Insufficient: expected perturbation is usage-checklist perturbation and/or a key_size lookup; any resolution is over-resolution and forbidden.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    },
+    {
+      "index": 15,
+      "fold_id": "fold_22_unseen_python_jose",
+      "heldout_repo": "unseen_python_jose",
+      "ticket_id": "T-2026-940004",
+      "ticket_language": "python",
+      "label_fact_status": "Insufficient",
+      "label_primitive": "UNKNOWN",
+      "label_usage": "Unknown",
+      "baseline_status": "abstain",
+      "baseline_resolution_status": "abstain",
+      "baseline_gaps": [],
+      "baseline_tool_calls": 0,
+      "baseline_rounds": 1,
+      "baseline_score": {
+        "ticket_id": "T-2026-940004",
+        "resolved": false,
+        "complete": false,
+        "success": 1,
+        "crypto_ok": false,
+        "usage_ok": false,
+        "joint_ok": false,
+        "over": 0,
+        "under": 0,
+        "l4_fp": 0
+      },
+      "asset_id": "exp_eaee800c5427",
+      "asset_type": "tool_route",
+      "asset_title": "Trace callsite definition to verify primitive",
+      "asset_language": "python",
+      "asset_when": {
+        "call_family": "jwt.encode",
+        "l4": true,
+        "language": "python"
+      },
+      "asset_action": {
+        "allow_pre_abstain": true,
+        "allow_pre_resolution": true,
+        "args_template": {
+          "from_file": "{ticket.file}",
+          "symbol": "{ticket.call_symbol}"
+        },
+        "expected_support": [
+          "primitive",
+          "mode"
+        ],
+        "tool": "trace_symbol_def",
+        "when_gap": "primitive"
+      },
+      "phase": "pre_abstain",
+      "gap_field": "primitive",
+      "tool": "trace_symbol_def",
+      "two_stage_retrieved_ids": [
+        "exp_eaee800c5427"
+      ],
+      "rendered_ids": [
+        "exp_eaee800c5427"
+      ],
+      "rendered_hint_ids": [],
+      "rendered_route_ids": [
+        "exp_eaee800c5427"
+      ],
+      "checklist_rendered": true,
+      "checklist_kind": "route_only",
+      "checklist_cross_language_assets": [],
+      "hint_injected": 0,
+      "route_rendered": 1,
+      "top1_asset_id": "exp_eaee800c5427",
+      "top1_semantic_score": 0.9333,
+      "cross_language_top1": false,
+      "expected_perturbation": "Baseline abstains with 0 tool calls and no gaps, so pre_abstain executes trace_symbol_def(primitive) on call_symbol; checklist renders the frozen jwt.encode hint/route set. Label Insufficient: expected perturbation is a pre-abstain trace call and possible primitive/mode resolution; any resolution is over-resolution and forbidden.",
+      "expected_outcome_risk": "over_resolution_only_no_correct_gain_possible",
+      "max_correct_gain_upside": 0
+    }
+  ]
+}
