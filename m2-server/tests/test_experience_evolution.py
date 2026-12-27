@@ -169,6 +169,8 @@ def test_deterministic_proposer_emits_valid_grounded_assets():
     ]
     labels = [_label("T-2026-010001"), _label("T-2026-010002")]
     rows = [_row("T-2026-010001"), _row("T-2026-010002")]
+    for row in rows:
+        row["tool_calls"] = 0
     cards, _ = build_failure_cards(
         rows, tickets, labels, _manifest(), through_batch="batch1",
         source_model="same_policy")
@@ -771,6 +773,18 @@ def test_shape_gate_requires_actionability_and_semantic_anchor():
         {**route_no_flag, "action": {**route_no_flag["action"],
                                      "allow_pre_resolution": True}},
         [resolved_card]) == []
+    unsupported_pre = make_asset(
+        asset_type="tool_route", title="Check usage caller",
+        when={"call_family": "jwt.encode", "primitive_hint": "hmac"},
+        action={"tool": "find_calls", "when_gap": "usage",
+                "expected_support": ["usage"],
+                "allow_pre_resolution": True,
+                "args_template": {"symbol": "{ticket.call}", "max_hits": 10}},
+        provenance={"source_card_ids": ["c3"]},
+    )
+    assert any(
+        v.startswith("shape_pre_resolution_field_unsupported")
+        for v in shape_gate_violations(unsupported_pre, [resolved_card]))
     language_only = {**route_no_flag, "when": {"language": "python"}}
     anchor = shape_gate_violations(
         {**language_only, "action": {**language_only["action"],
@@ -870,6 +884,77 @@ def test_deterministic_proposer_emits_pre_abstain_tool_route():
         "symbol": "{ticket.call_symbol}",
         "from_file": "{ticket.file}",
     }
+
+
+def test_deterministic_proposer_uses_source_rule_anchor_when_call_family_missing():
+    cards = []
+    for index in range(2):
+        cards.append({
+            "card_id": f"fc_kdf_{index}",
+            "batch": "exp_core_01",
+            "structural": {
+                "language": "python", "call_family": None,
+                "primitive_hint": "unknown", "l4": False,
+                "source_rule_id": "py_kdf_derive",
+            },
+            "target": {
+                "fact_status": "Complete", "primitive": "HKDF",
+                "usage_context": "Data_At_Rest_Encryption",
+            },
+            "predicted": {"primitive": "HKDF", "mode": None},
+            "feedback": {
+                "failure_keys": ["under_resolution:mode"],
+                "failure_kinds": ["under_resolution"],
+                "gap_fields": ["mode"], "gap_types": {"mode": "missing_value"},
+                "resolution_status": "abstain", "tool_calls": 1,
+            },
+        })
+    assets = propose_deterministic(cards, min_support=2)
+    hints = [asset for asset in assets if asset["asset_type"] == "evidence_hint"]
+    assert len(hints) == 1
+    assert hints[0]["when"] == {
+        "language": "python", "source_rule_id": "py_kdf_derive"}
+    assert not any(set(asset["when"]) == {"language"} for asset in assets)
+
+
+def test_deterministic_proposer_sets_pre_resolution_for_resolved_cluster():
+    cards = []
+    for index in range(2):
+        cards.append({
+            "card_id": f"fc_pqc_{index}",
+            "batch": "exp_core_01",
+            "structural": {
+                "language": "java", "call_family": "getinstance",
+                "primitive_hint": "ml-kem", "l4": False,
+                "source_rule_id": "java_get_instance",
+            },
+            "target": {
+                "fact_status": "Complete", "primitive": "ML-KEM",
+                "usage_context": "Key_Exchange",
+            },
+            "predicted": {"primitive": None, "mode": None},
+            "feedback": {
+                "failure_keys": ["under_resolution:unspecified"],
+                "failure_kinds": ["under_resolution"],
+                "gap_fields": [], "resolution_status": "resolved",
+                "tool_calls": 0,
+            },
+        })
+    assets = propose_deterministic(cards, min_support=2)
+    routes = [asset for asset in assets if asset["asset_type"] == "tool_route"]
+    assert len(routes) == 1
+    assert routes[0]["action"].get("allow_pre_resolution") is True
+    assert "allow_pre_abstain" not in routes[0]["action"]
+    assert shape_gate_violations(routes[0], cards) == []
+
+
+def test_deterministic_proposer_omits_inert_route_but_keeps_hint():
+    cards = _synthetic_failure_cards()
+    for card in cards:
+        card["feedback"]["tool_calls"] = 1
+    assets = propose_deterministic(cards, min_support=2)
+    assert any(asset["asset_type"] == "evidence_hint" for asset in assets)
+    assert not any(asset["asset_type"] == "tool_route" for asset in assets)
 
 
 def test_proposer_cli_uses_compact_prompt_and_accepts_model_output(tmp_path, monkeypatch):

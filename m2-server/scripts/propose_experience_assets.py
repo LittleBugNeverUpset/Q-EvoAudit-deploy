@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
         else "modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest"
     )
     role = args.proposer_role or (
-        "deterministic_v1" if args.mode == "deterministic"
+        "deterministic_v2" if args.mode == "deterministic"
         else _safe_role(model_name)
     )
 

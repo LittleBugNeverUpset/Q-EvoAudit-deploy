@@ -624,6 +624,7 @@ _SEMANTIC_TRIGGER_ANCHORS = {
     "call_family", "source_rule_id", "primitive_hint", "l4", "l4_subtype",
     "api_tokens", "evidence_signals",
 }
+_PRE_RESOLUTION_FIELDS = {"primitive", "mode", "curve", "key_size"}
 
 
 def shape_gate_violations(asset: dict[str, Any],
@@ -659,6 +660,16 @@ def shape_gate_violations(asset: dict[str, Any],
         violations.append(
             "shape_resolved_without_gap_requires_pre_resolution: cluster "
             "resolves without a gap; set action.allow_pre_resolution=true")
+    when_gap = action.get("when_gap")
+    pre_fields = (when_gap if isinstance(when_gap, list) else [when_gap])
+    if (action.get("allow_pre_resolution")
+            and "resolved_without_gap" in shapes
+            and not any(str(field or "") in _PRE_RESOLUTION_FIELDS
+                        for field in pre_fields)):
+        violations.append(
+            "shape_pre_resolution_field_unsupported: S0 pre-resolution "
+            f"supports only {sorted(_PRE_RESOLUTION_FIELDS)}; when_gap cannot "
+            "be satisfied by a pre-resolution route")
     return violations
 
 
@@ -863,6 +874,12 @@ def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any
         failure_keys, language, call_family, primitive, l4 = group_key
         raw = json.dumps(group_key, ensure_ascii=False, sort_keys=True)
         cluster_id = "fcl_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+        source_rules = sorted({
+            str((card.get("structural") or {}).get("source_rule_id"))
+            for card in members
+            if (card.get("structural") or {}).get("source_rule_id")
+        })
+        shape_counts = Counter(failure_card_shape(card) for card in members)
         out.append({
             "cluster_id": cluster_id,
             "failure_keys": list(failure_keys),
@@ -870,6 +887,9 @@ def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any
             "call_family": call_family,
             "primitive_hint": primitive,
             "l4": l4,
+            "source_rule_id": source_rules[0] if len(source_rules) == 1 else None,
+            "source_rule_ids": source_rules,
+            "failure_shapes": dict(sorted(shape_counts.items())),
             "count": len(members),
             "card_ids": sorted(str(card["card_id"]) for card in members),
             "batches": sorted({str(card.get("batch") or "") for card in members}),
@@ -1026,6 +1046,17 @@ def _cluster_when(cluster: dict[str, Any]) -> dict[str, Any]:
         when["primitive_hint"] = cluster["primitive_hint"]
     if cluster.get("l4"):
         when["l4"] = True
+    # If no structural semantic anchor survived (for example HKDF wrapper
+    # failures with null call_family and unknown primitive), fall back to a
+    # unique source rule so the trigger cannot collapse to language only.
+    if not any(key in when for key in _SEMANTIC_TRIGGER_ANCHORS):
+        source_rule_id = cluster.get("source_rule_id")
+        if not source_rule_id:
+            source_rules = cluster.get("source_rule_ids") or []
+            if len(source_rules) == 1:
+                source_rule_id = source_rules[0]
+        if source_rule_id:
+            when["source_rule_id"] = source_rule_id
     return when
 
 
@@ -1183,6 +1214,29 @@ def _hint_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def _cluster_shapes(cluster: dict[str, Any]) -> set[str]:
+    counts = cluster.get("failure_shapes") or {}
+    return {str(shape) for shape, count in counts.items() if count}
+
+
+def _route_action_with_flags(
+    action: dict[str, Any],
+    cluster: dict[str, Any],
+) -> dict[str, Any]:
+    """Attach pre-hook flags only when the cluster shape requires them."""
+    shapes = _cluster_shapes(cluster)
+    fields = action.get("when_gap")
+    field_list = fields if isinstance(fields, list) else [fields]
+    if "abstain_without_gap" in shapes:
+        action["allow_pre_abstain"] = True
+    if ("resolved_without_gap" in shapes
+            and not shapes & {"abstain_without_gap", "gap_without_tool"}
+            and any(str(field or "") in _PRE_RESOLUTION_FIELDS
+                    for field in field_list)):
+        action["allow_pre_resolution"] = True
+    return action
+
+
 def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
     keys = list(cluster.get("failure_keys") or [])
     when = _cluster_when(cluster)
@@ -1190,19 +1244,19 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
         explicit_when = dict(when)
         if cluster.get("primitive_hint") and "primitive_hint" not in explicit_when:
             explicit_when["primitive_hint"] = cluster["primitive_hint"]
+        action = _route_action_with_flags({
+            "tool": "trace_symbol_def",
+            "when_gap": "primitive",
+            "expected_support": ["primitive", "mode"],
+            "args_template": {
+                "symbol": "{ticket.call_symbol}",
+                "from_file": "{ticket.file}",
+            },
+        }, cluster)
         return {
             "title": "Trace called symbol definition before abstaining",
             "when": explicit_when,
-            "action": {
-                "tool": "trace_symbol_def",
-                "when_gap": "primitive",
-                "expected_support": ["primitive", "mode"],
-                "allow_pre_abstain": True,
-                "args_template": {
-                    "symbol": "{ticket.call_symbol}",
-                    "from_file": "{ticket.file}",
-                },
-            },
+            "action": action,
             "tags": ["under_resolution", "tool_route", "pre_abstain"],
             "rationale": (
                 "Complete tickets abstained without emitting any gap; trace the "
@@ -1215,12 +1269,12 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
         return {
             "title": "Inspect callers for usage evidence",
             "when": when,
-            "action": {
+            "action": _route_action_with_flags({
                 "tool": "find_calls",
                 "when_gap": "usage",
                 "expected_support": ["usage"],
                 "args_template": {"symbol": "{ticket.call}", "max_hits": 10},
-            },
+            }, cluster),
             "tags": ["usage", "tool_route"],
             "rationale": "Route usage gaps to direct callsites for consumer evidence.",
         }
@@ -1228,14 +1282,14 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
         return {
             "title": "Trace curve definitions before abstaining",
             "when": when,
-            "action": {
+            "action": _route_action_with_flags({
                 "tool": "trace_symbol_def",
                 "when_gap": "curve",
                 "expected_support": ["curve"],
                 "args_template": {
                     "symbol": "{gap.field}", "from_file": "{ticket.file}",
                 },
-            },
+            }, cluster),
             "tags": ["curve", "tool_route"],
             "rationale": "Route curve gaps to symbol definitions before concluding absence.",
         }
@@ -1243,7 +1297,7 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
         return {
             "title": "Search config and constants for key size",
             "when": when,
-            "action": {
+            "action": _route_action_with_flags({
                 "tool": "lookup_config",
                 "when_gap": "key_size",
                 "expected_support": ["key_size"],
@@ -1253,7 +1307,7 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
                     ),
                     "max_hits": 10,
                 },
-            },
+            }, cluster),
             "tags": ["key_size", "tool_route"],
             "rationale": "Route key-size gaps to configuration and constant keys.",
         }
@@ -1271,6 +1325,10 @@ def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 
     go through the same schema and grounding checks.
     """
     cards = list(cards)
+    card_by_id = {
+        str(card.get("card_id") or ""): card for card in cards
+        if card.get("card_id")
+    }
     clusters = [cluster for cluster in cluster_failure_cards(cards)
                 if int(cluster.get("count") or 0) >= max(1, int(min_support))]
     proposals: list[dict[str, Any]] = []
@@ -1292,7 +1350,7 @@ def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 
             if coverage_aware and len(proposals) >= proposal_limit:
                 break
             provenance = {
-                "proposer": "deterministic_v1",
+                "proposer": "deterministic_v2",
                 "failure_cluster_id": cluster["cluster_id"],
                 "source_card_ids": list(cluster["card_ids"][:16]),
                 "support": int(cluster["count"]),
@@ -1312,6 +1370,13 @@ def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 
                 parent_id=None,
             )
             if evidence_policy_violations(asset):
+                continue
+            matched_cards = [
+                card_by_id[str(card_id)]
+                for card_id in cluster.get("card_ids") or []
+                if str(card_id) in card_by_id
+            ]
+            if shape_gate_violations(asset, matched_cards):
                 continue
             proposals.append(asset)
         if coverage_aware and len(proposals) >= proposal_limit:

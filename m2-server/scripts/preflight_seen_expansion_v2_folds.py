@@ -64,17 +64,17 @@ DEFAULT_LABELS = (
 )
 DEFAULT_CANDIDATES = (
     ROOT
-    / "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic"
+    / "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v2"
 )
 DEFAULT_OUT_JSON = (
     ROOT
     / "data-module/expansion/seen_expansion_pool_v2/"
-    "seen_expansion_466_pqc_name_v2_folds_preflight.json"
+    "seen_expansion_466_pqc_name_v2_folds_preflight_v2.json"
 )
 DEFAULT_OUT_MD = (
     ROOT
     / "data-module/expansion/seen_expansion_pool_v2/"
-    "seen_expansion_466_pqc_name_v2_folds_preflight.md"
+    "seen_expansion_466_pqc_name_v2_folds_preflight_v2.md"
 )
 CRYPTO_FIELDS = ("primitive", "mode", "curve", "key_size")
 PRE_ABSTAIN_GAP_FIELDS = set(CRYPTO_FIELDS) | {"usage"}
@@ -838,9 +838,9 @@ def _render_md(report: dict[str, Any]) -> str:
         "",
         "## Overall — all deterministic candidates (diagnostic only)",
         "",
-        "The deterministic proposer does not apply the shape gate; these "
-        "numbers include gate-invalid broad assets (for example a "
-        "language-only evidence hint) that displace valid assets at top-k.",
+        "Diagnostic only: v2 deterministic proposals are filtered by the "
+        "shape gate before output, so any remaining violation rows here "
+        "indicate a mismatch between proposer and preflight card matching.",
         "",
         *_base_summary_lines(summary),
         f"- Gate violations: {summary['violation_counts']}",
@@ -1172,7 +1172,7 @@ def main(argv: list[str] | None = None) -> int:
     pooled_gate["candidate_schema_errors"] = schema_errors_total
 
     report = {
-        "version": "seen-expansion-466-v2-folds-preflight-v1",
+        "version": "seen-expansion-466-v2-folds-preflight-v2",
         "scope": {
             "folds_version": "seen-expansion-loro-fold-v2",
             "folds_dir": str(args.folds_dir),
