@@ -1,0 +1,1814 @@
+{
+  "fold_id": "fold_04_exp_argon2_cffi",
+  "heldout_repo": "exp_argon2_cffi",
+  "heldout_tickets": 9,
+  "train_tickets": 457,
+  "train_failure_cards": 100,
+  "candidate_rows": 12,
+  "candidate_by_type": {
+    "evidence_hint": 11,
+    "tool_route": 1
+  },
+  "gate_pass_rows": 10,
+  "route_rows": 1,
+  "route_gate_pass": 0,
+  "route_non_inert": 0,
+  "route_gate_pass_non_inert": 0,
+  "hint_rows": 11,
+  "hint_injected_assets": 1,
+  "gate_pass_by_type": {
+    "evidence_hint": 10
+  },
+  "gate_route_rows": 0,
+  "gate_route_non_inert": 0,
+  "gate_hint_rows": 10,
+  "gate_hint_injected": 0,
+  "violation_counts": {
+    "trigger_missing_semantic_anchor": 1,
+    "shape_resolved_without_gap_requires_pre_resolution": 1
+  },
+  "evidence_policy_violation_rows": 0,
+  "metrics": {
+    "tickets": 9,
+    "under_tickets": 1,
+    "under_with_family": 1,
+    "retrieved_strict": 9,
+    "retrieved_two_stage": 9,
+    "under_retrieved_strict": 1,
+    "under_retrieved_two_stage": 1,
+    "rendered_strict": 9,
+    "rendered_two_stage": 9,
+    "under_rendered_strict": 1,
+    "under_rendered_two_stage": 1,
+    "hint_injected_strict": 9,
+    "hint_injected_two_stage": 9,
+    "hint_injected_under_strict": 1,
+    "hint_injected_under_two_stage": 1,
+    "route_rendered_strict": 0,
+    "route_rendered_two_stage": 0,
+    "actionable_strict_tickets": [],
+    "actionable_two_stage_tickets": [],
+    "actionable_under_strict_tickets": [],
+    "actionable_under_two_stage_tickets": [],
+    "phase_events_strict": {},
+    "phase_events_two_stage": {},
+    "phase_under_events_strict": {},
+    "phase_under_events_two_stage": {},
+    "cross_language_top1_strict": 0,
+    "cross_language_top1_two_stage": 0,
+    "top1_asset_language_missing_strict": 0,
+    "top1_asset_language_missing_two_stage": 0,
+    "family_available_tickets": 0,
+    "family_available_gate_pass_tickets": 0,
+    "family_recalled_strict_tickets": 0,
+    "family_recalled_two_stage_tickets": 0,
+    "under_family_available_tickets": 0,
+    "under_family_available_gate_pass_tickets": 0,
+    "under_family_recalled_strict_tickets": 0,
+    "under_family_recalled_two_stage_tickets": 0,
+    "semantic_score_count": 9,
+    "semantic_score_mean": 1.0,
+    "semantic_score_sum": 9.0,
+    "semantic_score_min": 1.0,
+    "semantic_score_lt_025": 0,
+    "semantic_score_lt_050": 0
+  },
+  "metrics_gate_pass": {
+    "tickets": 9,
+    "under_tickets": 1,
+    "under_with_family": 1,
+    "retrieved_strict": 0,
+    "retrieved_two_stage": 0,
+    "under_retrieved_strict": 0,
+    "under_retrieved_two_stage": 0,
+    "rendered_strict": 0,
+    "rendered_two_stage": 0,
+    "under_rendered_strict": 0,
+    "under_rendered_two_stage": 0,
+    "hint_injected_strict": 0,
+    "hint_injected_two_stage": 0,
+    "hint_injected_under_strict": 0,
+    "hint_injected_under_two_stage": 0,
+    "route_rendered_strict": 0,
+    "route_rendered_two_stage": 0,
+    "actionable_strict_tickets": [],
+    "actionable_two_stage_tickets": [],
+    "actionable_under_strict_tickets": [],
+    "actionable_under_two_stage_tickets": [],
+    "phase_events_strict": {},
+    "phase_events_two_stage": {},
+    "phase_under_events_strict": {},
+    "phase_under_events_two_stage": {},
+    "cross_language_top1_strict": 0,
+    "cross_language_top1_two_stage": 0,
+    "top1_asset_language_missing_strict": 0,
+    "top1_asset_language_missing_two_stage": 0,
+    "family_available_tickets": 0,
+    "family_available_gate_pass_tickets": 0,
+    "family_recalled_strict_tickets": 0,
+    "family_recalled_two_stage_tickets": 0,
+    "under_family_available_tickets": 0,
+    "under_family_available_gate_pass_tickets": 0,
+    "under_family_recalled_strict_tickets": 0,
+    "under_family_recalled_two_stage_tickets": 0,
+    "semantic_score_count": 0,
+    "semantic_score_mean": null,
+    "semantic_score_sum": 0.0,
+    "semantic_score_min": null,
+    "semantic_score_lt_025": 0,
+    "semantic_score_lt_050": 0
+  },
+  "assets": [
+    {
+      "asset_id": "exp_133003ba9024",
+      "asset_type": "evidence_hint",
+      "title": "Check callsite and definitions before abstaining",
+      "when": {
+        "call_family": "getinstance",
+        "language": "java",
+        "primitive_hint": "ml-kem"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "ML-KEM",
+          "Key_Exchange"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 3,
+      "matched_shapes": {
+        "resolved_without_gap": 3
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": [],
+      "gate_pass_only": {
+        "retrieved_strict": 0,
+        "retrieved_two_stage": 0,
+        "rendered_strict": 0,
+        "rendered_two_stage": 0,
+        "action_events_strict": 0,
+        "action_events_two_stage": 0,
+        "actionable_tickets_strict": [],
+        "actionable_tickets_two_stage": [],
+        "action_phases": {},
+        "inert_verdict": "INERT"
+      }
+    },
+    {
+      "asset_id": "exp_212bd0ed204e",
+      "asset_type": "evidence_hint",
+      "title": "Use direct consumer evidence for usage",
+      "when": {
+        "call_family": "getinstance",
+        "language": "java",
+        "primitive_hint": "aes"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "AES",
+          "Data_At_Rest_Encryption"
+        ],
+        [
+          "AES",
+          "Key_Exchange"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 4,
+      "matched_shapes": {
+        "gaps_already_have_tools": 3,
+        "resolved_without_gap": 1
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": [],
+      "gate_pass_only": {
+        "retrieved_strict": 0,
+        "retrieved_two_stage": 0,
+        "rendered_strict": 0,
+        "rendered_two_stage": 0,
+        "action_events_strict": 0,
+        "action_events_two_stage": 0,
+        "actionable_tickets_strict": [],
+        "actionable_tickets_two_stage": [],
+        "action_phases": {},
+        "inert_verdict": "INERT"
+      }
+    },
+    {
+      "asset_id": "exp_562e6fbe47be",
+      "asset_type": "evidence_hint",
+      "title": "Resolve curve or mode from the explicit callsite",
+      "when": {
+        "call_family": "signingkey.generate",
+        "l4": true,
+        "language": "python"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "ECDSA",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 2,
+      "matched_shapes": {
+        "gap_without_tool": 2
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": [],
+      "gate_pass_only": {
+        "retrieved_strict": 0,
+        "retrieved_two_stage": 0,
+        "rendered_strict": 0,
+        "rendered_two_stage": 0,
+        "action_events_strict": 0,
+        "action_events_two_stage": 0,
+        "actionable_tickets_strict": [],
+        "actionable_tickets_two_stage": [],
+        "action_phases": {},
+        "inert_verdict": "INERT"
+      }
+    },
+    {
+      "asset_id": "exp_6aba12178a2e",
+      "asset_type": "evidence_hint",
+      "title": "Check callsite and definitions before abstaining",
+      "when": {
+        "language": "python"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "HKDF",
+          "Data_At_Rest_Encryption"
+        ]
+      ],
+      "retrieved_strict": 9,
+      "retrieved_two_stage": 9,
+      "rendered_strict": 9,
+      "rendered_two_stage": 9,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "PROMPT-INJECTED",
+      "matched_cards": 51,
+      "matched_shapes": {
+        "gap_without_tool": 9,
+        "abstain_without_gap": 14,
+        "resolved_without_gap": 20,
+        "gaps_already_have_tools": 7,
+        "resolved_with_tools": 1
+      },
+      "gate_pass": false,
+      "violations": [
+        "trigger_missing_semantic_anchor: when needs at least one of ['api_tokens', 'call_family', 'evidence_signals', 'l4', 'l4_subtype', 'primitive_hint', 'source_rule_id'] beyond language"
+      ],
+      "evidence_policy_violations": []
+    },
+    {
+      "asset_id": "exp_6afeb5f0c590",
+      "asset_type": "evidence_hint",
+      "title": "Check callsite and definitions before abstaining",
+      "when": {
+        "call_family": "jwt.encode",
+        "l4": true,
+        "language": "python"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "HMAC",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 14,
+      "matched_shapes": {
+        "abstain_without_gap": 10,
+        "gap_without_tool": 3,
+        "resolved_without_gap": 1
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": [],
+      "gate_pass_only": {
+        "retrieved_strict": 0,
+        "retrieved_two_stage": 0,
+        "rendered_strict": 0,
+        "rendered_two_stage": 0,
+        "action_events_strict": 0,
+        "action_events_two_stage": 0,
+        "actionable_tickets_strict": [],
+        "actionable_tickets_two_stage": [],
+        "action_phases": {},
+        "inert_verdict": "INERT"
+      }
+    },
+    {
+      "asset_id": "exp_96c59686b67d",
+      "asset_type": "tool_route",
+      "title": "Inspect callers for usage evidence",
+      "when": {
+        "call_family": "getinstance",
+        "language": "java",
+        "primitive_hint": "aes"
+      },
+      "when_gap": "usage",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "AES",
+          "Data_At_Rest_Encryption"
+        ],
+        [
+          "AES",
+          "Key_Exchange"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 4,
+      "matched_shapes": {
+        "gaps_already_have_tools": 3,
+        "resolved_without_gap": 1
+      },
+      "gate_pass": false,
+      "violations": [
+        "shape_resolved_without_gap_requires_pre_resolution: cluster resolves without a gap; set action.allow_pre_resolution=true"
+      ],
+      "evidence_policy_violations": []
+    },
+    {
+      "asset_id": "exp_981a69015bb3",
+      "asset_type": "evidence_hint",
+      "title": "Check callsite and definitions before abstaining",
+      "when": {
+        "call_family": "getinstance",
+        "language": "java",
+        "primitive_hint": "sha-512"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "SHA-512",
+          "Cache_Key"
+        ],
+        [
+          "SHA-512",
+          "Token_Signing"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 3,
+      "matched_shapes": {
+        "resolved_without_gap": 1,
+        "resolved_with_tools": 1,
+        "gaps_already_have_tools": 1
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": [],
+      "gate_pass_only": {
+        "retrieved_strict": 0,
+        "retrieved_two_stage": 0,
+        "rendered_strict": 0,
+        "rendered_two_stage": 0,
+        "action_events_strict": 0,
+        "action_events_two_stage": 0,
+        "actionable_tickets_strict": [],
+        "actionable_tickets_two_stage": [],
+        "action_phases": {},
+        "inert_verdict": "INERT"
+      }
+    },
+    {
+      "asset_id": "exp_9a59d5713a2c",
+      "asset_type": "evidence_hint",
+      "title": "Use direct consumer evidence for usage",
+      "when": {
+        "call_family": "getmd5digest",
+        "language": "java",
+        "primitive_hint": "md5"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "MD5",
+          "Password_Hashing"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 3,
+      "matched_shapes": {
+        "gaps_already_have_tools": 3
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": [],
+      "gate_pass_only": {
+        "retrieved_strict": 0,
+        "retrieved_two_stage": 0,
+        "rendered_strict": 0,
+        "rendered_two_stage": 0,
+        "action_events_strict": 0,
+        "action_events_two_stage": 0,
+        "actionable_tickets_strict": [],
+        "actionable_tickets_two_stage": [],
+        "action_phases": {},
+        "inert_verdict": "INERT"
+      }
+    },
+    {
+      "asset_id": "exp_9b786f27fca7",
+      "asset_type": "evidence_hint",
+      "title": "Resolve curve or mode from the explicit callsite",
+      "when": {
+        "call_family": "bcrypt.kdf",
+        "l4": true,
+        "language": "python",
+        "primitive_hint": "bcrypt"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "bcrypt",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 2,
+      "matched_shapes": {
+        "resolved_without_gap": 2
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": [],
+      "gate_pass_only": {
+        "retrieved_strict": 0,
+        "retrieved_two_stage": 0,
+        "rendered_strict": 0,
+        "rendered_two_stage": 0,
+        "action_events_strict": 0,
+        "action_events_two_stage": 0,
+        "actionable_tickets_strict": [],
+        "actionable_tickets_two_stage": [],
+        "action_phases": {},
+        "inert_verdict": "INERT"
+      }
+    },
+    {
+      "asset_id": "exp_9b8d2d6b673e",
+      "asset_type": "evidence_hint",
+      "title": "Check callsite and definitions before abstaining",
+      "when": {
+        "call_family": "check_password",
+        "l4": true,
+        "language": "python"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "MD5",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 2,
+      "matched_shapes": {
+        "abstain_without_gap": 2
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": [],
+      "gate_pass_only": {
+        "retrieved_strict": 0,
+        "retrieved_two_stage": 0,
+        "rendered_strict": 0,
+        "rendered_two_stage": 0,
+        "action_events_strict": 0,
+        "action_events_two_stage": 0,
+        "actionable_tickets_strict": [],
+        "actionable_tickets_two_stage": [],
+        "action_phases": {},
+        "inert_verdict": "INERT"
+      }
+    },
+    {
+      "asset_id": "exp_b08092ffa9a6",
+      "asset_type": "evidence_hint",
+      "title": "Resolve curve or mode from the explicit callsite",
+      "when": {
+        "call_family": "getinstance",
+        "l4": true,
+        "language": "java",
+        "primitive_hint": "ecdsa"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "ECDSA",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 2,
+      "matched_shapes": {
+        "resolved_without_gap": 2
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": [],
+      "gate_pass_only": {
+        "retrieved_strict": 0,
+        "retrieved_two_stage": 0,
+        "rendered_strict": 0,
+        "rendered_two_stage": 0,
+        "action_events_strict": 0,
+        "action_events_two_stage": 0,
+        "actionable_tickets_strict": [],
+        "actionable_tickets_two_stage": [],
+        "action_phases": {},
+        "inert_verdict": "INERT"
+      }
+    },
+    {
+      "asset_id": "exp_eddc404e4031",
+      "asset_type": "evidence_hint",
+      "title": "Use direct consumer evidence for usage",
+      "when": {
+        "call_family": "getinstance",
+        "language": "java",
+        "primitive_hint": "sha-256"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "SHA-256",
+          "Non_Security_Checksum"
+        ],
+        [
+          "SHA-256",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 2,
+      "matched_shapes": {
+        "gaps_already_have_tools": 2
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": [],
+      "gate_pass_only": {
+        "retrieved_strict": 0,
+        "retrieved_two_stage": 0,
+        "rendered_strict": 0,
+        "rendered_two_stage": 0,
+        "action_events_strict": 0,
+        "action_events_two_stage": 0,
+        "actionable_tickets_strict": [],
+        "actionable_tickets_two_stage": [],
+        "action_phases": {},
+        "inert_verdict": "INERT"
+      }
+    }
+  ],
+  "assets_gate_pass": [
+    {
+      "asset_id": "exp_133003ba9024",
+      "asset_type": "evidence_hint",
+      "title": "Check callsite and definitions before abstaining",
+      "when": {
+        "call_family": "getinstance",
+        "language": "java",
+        "primitive_hint": "ml-kem"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "ML-KEM",
+          "Key_Exchange"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 3,
+      "matched_shapes": {
+        "resolved_without_gap": 3
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": []
+    },
+    {
+      "asset_id": "exp_212bd0ed204e",
+      "asset_type": "evidence_hint",
+      "title": "Use direct consumer evidence for usage",
+      "when": {
+        "call_family": "getinstance",
+        "language": "java",
+        "primitive_hint": "aes"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "AES",
+          "Data_At_Rest_Encryption"
+        ],
+        [
+          "AES",
+          "Key_Exchange"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 4,
+      "matched_shapes": {
+        "gaps_already_have_tools": 3,
+        "resolved_without_gap": 1
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": []
+    },
+    {
+      "asset_id": "exp_562e6fbe47be",
+      "asset_type": "evidence_hint",
+      "title": "Resolve curve or mode from the explicit callsite",
+      "when": {
+        "call_family": "signingkey.generate",
+        "l4": true,
+        "language": "python"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "ECDSA",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 2,
+      "matched_shapes": {
+        "gap_without_tool": 2
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": []
+    },
+    {
+      "asset_id": "exp_6afeb5f0c590",
+      "asset_type": "evidence_hint",
+      "title": "Check callsite and definitions before abstaining",
+      "when": {
+        "call_family": "jwt.encode",
+        "l4": true,
+        "language": "python"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "HMAC",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 14,
+      "matched_shapes": {
+        "abstain_without_gap": 10,
+        "gap_without_tool": 3,
+        "resolved_without_gap": 1
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": []
+    },
+    {
+      "asset_id": "exp_981a69015bb3",
+      "asset_type": "evidence_hint",
+      "title": "Check callsite and definitions before abstaining",
+      "when": {
+        "call_family": "getinstance",
+        "language": "java",
+        "primitive_hint": "sha-512"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "SHA-512",
+          "Cache_Key"
+        ],
+        [
+          "SHA-512",
+          "Token_Signing"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 3,
+      "matched_shapes": {
+        "resolved_without_gap": 1,
+        "resolved_with_tools": 1,
+        "gaps_already_have_tools": 1
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": []
+    },
+    {
+      "asset_id": "exp_9a59d5713a2c",
+      "asset_type": "evidence_hint",
+      "title": "Use direct consumer evidence for usage",
+      "when": {
+        "call_family": "getmd5digest",
+        "language": "java",
+        "primitive_hint": "md5"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "MD5",
+          "Password_Hashing"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 3,
+      "matched_shapes": {
+        "gaps_already_have_tools": 3
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": []
+    },
+    {
+      "asset_id": "exp_9b786f27fca7",
+      "asset_type": "evidence_hint",
+      "title": "Resolve curve or mode from the explicit callsite",
+      "when": {
+        "call_family": "bcrypt.kdf",
+        "l4": true,
+        "language": "python",
+        "primitive_hint": "bcrypt"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "bcrypt",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 2,
+      "matched_shapes": {
+        "resolved_without_gap": 2
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": []
+    },
+    {
+      "asset_id": "exp_9b8d2d6b673e",
+      "asset_type": "evidence_hint",
+      "title": "Check callsite and definitions before abstaining",
+      "when": {
+        "call_family": "check_password",
+        "l4": true,
+        "language": "python"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "MD5",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 2,
+      "matched_shapes": {
+        "abstain_without_gap": 2
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": []
+    },
+    {
+      "asset_id": "exp_b08092ffa9a6",
+      "asset_type": "evidence_hint",
+      "title": "Resolve curve or mode from the explicit callsite",
+      "when": {
+        "call_family": "getinstance",
+        "l4": true,
+        "language": "java",
+        "primitive_hint": "ecdsa"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "ECDSA",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 2,
+      "matched_shapes": {
+        "resolved_without_gap": 2
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": []
+    },
+    {
+      "asset_id": "exp_eddc404e4031",
+      "asset_type": "evidence_hint",
+      "title": "Use direct consumer evidence for usage",
+      "when": {
+        "call_family": "getinstance",
+        "language": "java",
+        "primitive_hint": "sha-256"
+      },
+      "when_gap": "",
+      "allow_pre_abstain": false,
+      "allow_pre_resolution": false,
+      "target_families": [
+        [
+          "SHA-256",
+          "Non_Security_Checksum"
+        ],
+        [
+          "SHA-256",
+          "Test_Vector"
+        ]
+      ],
+      "retrieved_strict": 0,
+      "retrieved_two_stage": 0,
+      "rendered_strict": 0,
+      "rendered_two_stage": 0,
+      "action_events_strict": 0,
+      "action_events_two_stage": 0,
+      "actionable_tickets_strict": [],
+      "actionable_tickets_two_stage": [],
+      "action_phases": {},
+      "inert_verdict": "INERT",
+      "matched_cards": 2,
+      "matched_shapes": {
+        "gaps_already_have_tools": 2
+      },
+      "gate_pass": true,
+      "violations": [],
+      "evidence_policy_violations": []
+    }
+  ],
+  "families": {
+    "Argon2\u0000Password_Hashing": {
+      "tickets": 4,
+      "under_tickets": 1,
+      "available_tickets": 0,
+      "available_gate_pass_tickets": 0,
+      "recalled_strict_tickets": 0,
+      "recalled_two_stage_tickets": 0,
+      "under_available_tickets": 0,
+      "under_available_gate_pass_tickets": 0,
+      "under_recalled_strict_tickets": 0,
+      "under_recalled_two_stage_tickets": 0
+    },
+    "Argon2\u0000Test_Vector": {
+      "tickets": 3,
+      "under_tickets": 0,
+      "available_tickets": 0,
+      "available_gate_pass_tickets": 0,
+      "recalled_strict_tickets": 0,
+      "recalled_two_stage_tickets": 0,
+      "under_available_tickets": 0,
+      "under_available_gate_pass_tickets": 0,
+      "under_recalled_strict_tickets": 0,
+      "under_recalled_two_stage_tickets": 0
+    }
+  },
+  "families_gate_pass": {
+    "Argon2\u0000Password_Hashing": {
+      "tickets": 4,
+      "under_tickets": 1,
+      "available_tickets": 0,
+      "available_gate_pass_tickets": 0,
+      "recalled_strict_tickets": 0,
+      "recalled_two_stage_tickets": 0,
+      "under_available_tickets": 0,
+      "under_available_gate_pass_tickets": 0,
+      "under_recalled_strict_tickets": 0,
+      "under_recalled_two_stage_tickets": 0
+    },
+    "Argon2\u0000Test_Vector": {
+      "tickets": 3,
+      "under_tickets": 0,
+      "available_tickets": 0,
+      "available_gate_pass_tickets": 0,
+      "recalled_strict_tickets": 0,
+      "recalled_two_stage_tickets": 0,
+      "under_available_tickets": 0,
+      "under_available_gate_pass_tickets": 0,
+      "under_recalled_strict_tickets": 0,
+      "under_recalled_two_stage_tickets": 0
+    }
+  },
+  "tickets": [
+    {
+      "ticket_id": "T-2027-300029",
+      "baseline_under": 1,
+      "target_family": [
+        "Argon2",
+        "Password_Hashing"
+      ],
+      "strict": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": 1.0,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300030",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Password_Hashing"
+      ],
+      "strict": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": 1.0,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300031",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Password_Hashing"
+      ],
+      "strict": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": 1.0,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300032",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Password_Hashing"
+      ],
+      "strict": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": 1.0,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300033",
+      "baseline_under": 0,
+      "target_family": null,
+      "strict": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": 1.0,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300034",
+      "baseline_under": 0,
+      "target_family": null,
+      "strict": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": 1.0,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300035",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Test_Vector"
+      ],
+      "strict": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": 1.0,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300036",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Test_Vector"
+      ],
+      "strict": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": 1.0,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300037",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Test_Vector"
+      ],
+      "strict": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "rendered_ids": [
+          "exp_6aba12178a2e"
+        ],
+        "hint_injected": 1,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": "exp_6aba12178a2e",
+        "top1_semantic_score": 1.0,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    }
+  ],
+  "tickets_gate_pass": [
+    {
+      "ticket_id": "T-2027-300029",
+      "baseline_under": 1,
+      "target_family": [
+        "Argon2",
+        "Password_Hashing"
+      ],
+      "strict": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300030",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Password_Hashing"
+      ],
+      "strict": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300031",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Password_Hashing"
+      ],
+      "strict": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300032",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Password_Hashing"
+      ],
+      "strict": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300033",
+      "baseline_under": 0,
+      "target_family": null,
+      "strict": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300034",
+      "baseline_under": 0,
+      "target_family": null,
+      "strict": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300035",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Test_Vector"
+      ],
+      "strict": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300036",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Test_Vector"
+      ],
+      "strict": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    },
+    {
+      "ticket_id": "T-2027-300037",
+      "baseline_under": 0,
+      "target_family": [
+        "Argon2",
+        "Test_Vector"
+      ],
+      "strict": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      },
+      "two_stage": {
+        "retrieved_ids": [],
+        "rendered_ids": [],
+        "hint_injected": 0,
+        "route_rendered": 0,
+        "action_events": [],
+        "top1_asset_id": null,
+        "top1_semantic_score": null,
+        "cross_language_top1": false,
+        "family_available": false,
+        "family_gate_pass_available": false,
+        "family_recalled": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "deterministic",
+  "coverage_aware": true,
+  "proposer_role": "deterministic_v1",
+  "through_batch": null,
+  "inputs": {
+    "cards": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v2/fold_19_unseen_jeap_crypto/train_failure_cards.jsonl",
+      "sha256": "3a77b13d8f4fb455c3f58c4f1cac85478afe0a5cf2be82a141526568a1f2c003",
+      "count": 101
+    },
+    "existing_assets": null
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/loro_seen_expansion_pqc_name_v2_deterministic/fold_19_unseen_jeap_crypto/candidates.jsonl",
+      "sha256": "2a483330687d21b1409a0011a1aa6456aab27ff710136ef47bf286e167c6d3dd",
+      "count": 12
+    },
+    "new_assets": 12,
+    "rejected": 0
+  },
+  "new_asset_ids": [
+    "exp_212bd0ed204e",
+    "exp_981a69015bb3",
+    "exp_eddc404e4031",
+    "exp_133003ba9024",
+    "exp_6afeb5f0c590",
+    "exp_9a59d5713a2c",
+    "exp_9b8d2d6b673e",
+    "exp_562e6fbe47be",
+    "exp_6aba12178a2e",
+    "exp_9b786f27fca7",
+    "exp_b08092ffa9a6",
+    "exp_96c59686b67d"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 76,
+    "coverage_aware": true,
+    "target_families": 36,
+    "chunks": 0,
+    "prompt_chars": [],
+    "max_prompt_chars": 0
+  }
+}
