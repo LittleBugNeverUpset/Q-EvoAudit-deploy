@@ -457,6 +457,35 @@ def test_two_stage_retrieval_broadens_soft_context_with_primitive_safety():
         [asset], java_jwt, retrieval_mode="two_stage")) == 1
 
 
+def test_two_stage_tool_route_requires_matching_language():
+    route = make_asset(
+        asset_type="tool_route",
+        title="Trace ECDSA callsite definition",
+        when={
+            "language": "python", "call_family": "sign",
+            "primitive_hint": "ecdsa",
+        },
+        action={
+            "tool": "trace_symbol_def", "when_gap": "curve",
+            "expected_support": ["curve"],
+            "allow_pre_resolution": True,
+            "args_template": {
+                "symbol": "{ticket.call_symbol}", "from_file": "{ticket.file}",
+            },
+        },
+        tags=["ecdsa", "curve", "tool_route"],
+        status="kept",
+    )
+    python_ticket = ticket_features(_retrieval_ticket(
+        "python", "sign", primitive="ECDSA"))
+    java_ticket = ticket_features(_retrieval_ticket(
+        "java", "sign", primitive="ECDSA"))
+    assert len(retrieve_assets(
+        [route], python_ticket, retrieval_mode="two_stage")) == 1
+    assert retrieve_assets(
+        [route], java_ticket, retrieval_mode="two_stage") == []
+
+
 def test_two_stage_concrete_primitive_route_rejects_unknown_java_getinstance():
     route = make_asset(
         asset_type="tool_route",

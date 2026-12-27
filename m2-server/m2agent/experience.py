@@ -1218,6 +1218,17 @@ def retrieve_assets(assets: Iterable[dict[str, Any]], features: dict[str, Any],
                 + 0.3 * relevance + 0.2 * reliability, 4)
             extra: dict[str, Any] = {}
         else:
+            # Tool routes are language-specific execution templates (their
+            # placeholder tool calls and trained shapes come from one
+            # language). Keep language as a soft recall signal for evidence
+            # hints, but require an exact language match for tool_route so a
+            # Java route cannot fire on a Python ticket (or vice versa).
+            if asset.get("asset_type") == "tool_route":
+                when_language = when.get("language")
+                if (when_language is not None
+                        and not condition_matches(
+                            {"language": when_language}, features)):
+                    continue
             semantic_score, matched_keys, mismatched_keys, matched_tokens = (
                 _two_stage_semantic_score(asset, features))
             if semantic_score < 0:

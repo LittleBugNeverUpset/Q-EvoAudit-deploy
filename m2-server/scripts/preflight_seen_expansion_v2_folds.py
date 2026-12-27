@@ -66,22 +66,23 @@ DEFAULT_LABELS = (
 )
 DEFAULT_CANDIDATES = (
     ROOT
-    / "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v4"
+    / "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v5"
 )
 DEFAULT_OUT_JSON = (
     ROOT
     / "data-module/expansion/seen_expansion_pool_v2/"
-    "seen_expansion_466_pqc_name_v2_folds_preflight_v4.json"
+    "seen_expansion_466_pqc_name_v2_folds_preflight_v5.json"
 )
 DEFAULT_OUT_MD = (
     ROOT
     / "data-module/expansion/seen_expansion_pool_v2/"
-    "seen_expansion_466_pqc_name_v2_folds_preflight_v4.md"
+    "seen_expansion_466_pqc_name_v2_folds_preflight_v5.md"
 )
 CRYPTO_FIELDS = ("primitive", "mode", "curve", "key_size")
 PRE_ABSTAIN_GAP_FIELDS = set(CRYPTO_FIELDS) | {"usage"}
 PRE_RESOLUTION_FIELDS = set(CRYPTO_FIELDS) | {"usage"}
 SCHEMA_PROFILE = "expansion-v1"
+RETRIEVAL_POLICY = "two_stage_tool_route_exact_language_v1"
 MAX_TASKS_PER_ROUND = 2
 PHASES = ("gap_fill", "fallback", "pre_abstain", "pre_resolution")
 
@@ -911,8 +912,10 @@ def _render_md(report: dict[str, Any]) -> str:
         "",
         "Scope: 23 repo-level LORO folds over the frozen seen-expansion v2 "
         "pool (466 tickets / 23 repos), using the frozen 466 A0 baseline "
-        "(`w5-pqc-name-fix-v1`). No model/GPU call; no asset promotion; "
-        "W4-heldout 152, unseen-dev 154, and test_v1 untouched.",
+        "(`w5-pqc-name-fix-v1`). Retrieval policy: "
+        f"`{report['scope'].get('retrieval_policy')}`. No model/GPU call; "
+        "no asset promotion; W4-heldout 152, unseen-dev 154, and test_v1 "
+        "untouched.",
         "",
         "## Overall — gate-passing candidates only (primary)",
         "",
@@ -1288,7 +1291,7 @@ def main(argv: list[str] | None = None) -> int:
     pooled_gate["candidate_schema_errors"] = schema_errors_total
 
     report = {
-        "version": "seen-expansion-466-v2-folds-preflight-v4",
+        "version": "seen-expansion-466-v2-folds-preflight-v5",
         "scope": {
             "folds_version": "seen-expansion-loro-fold-v2",
             "folds_dir": str(args.folds_dir),
@@ -1315,6 +1318,7 @@ def main(argv: list[str] | None = None) -> int:
             "runtime_top_k": 3,
             "runtime_statuses": ["candidate"],
             "schema_profile": SCHEMA_PROFILE,
+            "retrieval_policy": RETRIEVAL_POLICY,
             "gpu_or_model_calls": 0,
             "asset_promotions": 0,
             "w4_heldout_152_touched": False,
