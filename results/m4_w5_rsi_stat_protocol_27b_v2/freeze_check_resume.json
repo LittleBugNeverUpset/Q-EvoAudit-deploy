@@ -1,0 +1,18 @@
+{
+  "version": "w5-rsi-v5-freeze-check-v1",
+  "manifest": "data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v5/freeze_manifest.json",
+  "manifest_sha256": "4766408480e92522d967fe78ad1d25781cc27dcf7db023e8b28144880c3fbf1d",
+  "server_root": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/m2-server",
+  "workspace_root": "/home/littlebug/Workspace/Projects",
+  "checked_files": 233,
+  "candidate_folds": 23,
+  "candidate_rows": 630,
+  "unique_assets": 31,
+  "candidate_by_type": {
+    "evidence_hint": 262,
+    "tool_route": 368
+  },
+  "prompt_identity_ok": true,
+  "passed": true,
+  "errors": []
+}

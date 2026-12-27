@@ -5740,3 +5740,468 @@ experience assets (trial-including-candidates): active=0 candidates=26 total=26
 [18/28] T-2027-300018 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
 [19/28] T-2027-300019 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
 [20/28] T-2027-300020 abstain rounds=3 tools=6 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[21/28] T-2027-300021 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[22/28] T-2027-300022 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[23/28] T-2027-300023 accepted rounds=3 tools=3 kb=0 exp=2 routes=1 usage=evidence_v2_ambiguous
+[24/28] T-2027-300024 abstain rounds=3 tools=4 kb=0 exp=2 routes=0 usage=evidence_v2_ambiguous
+[25/28] T-2027-300025 accepted rounds=1 tools=0 kb=0 exp=1 routes=0 usage=test_rule
+[26/28] T-2027-300026 abstain rounds=1 tools=1 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[27/28] T-2027-300027 accepted rounds=1 tools=0 kb=0 exp=1 routes=0 usage=test_rule
+[28/28] T-2027-300028 accepted rounds=2 tools=1 kb=0 exp=2 routes=1 usage=test_rule
+{
+  "tickets": 28,
+  "outcomes": {
+    "abstain": 18,
+    "accepted": 10
+  },
+  "usage_resolution": {
+    "evidence_v2_direct": 9,
+    "evidence_v2_insufficient": 9,
+    "evidence_v2_ambiguous": 5,
+    "unknown": 2,
+    "test_rule": 3
+  },
+  "resolution_status": {
+    "abstain": 18,
+    "resolved": 4,
+    "manual_review": 6
+  },
+  "knowledge_counts": {
+    "0": 28
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+  "schema_profile": "expansion-v1",
+  "s0_agent_version": "w5.s0.v4+expansion-v1",
+  "s0_system_prompt_sha256": "7d56be3473663e11c91cbaff91295ba77a528bb1149c972aef9f83f2c495e9a9",
+  "experience_hint_delivery": "system_checklist",
+  "usage_evidence_rules_version": "w5-usage-evidence-v3",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 102,
+  "temperature": 0.3,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-pqc-name-fix-v1",
+    "schema_profile": "expansion-v1"
+  },
+  "knowledge_enabled": false,
+  "experience_assets": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v5/fold_09_exp_keycloak/candidates.jsonl",
+  "experience_assets_sha256": "18c5507f21b60ada399385ea0247403daa6fb5a1b23fd396630fbe02ca5c86c4",
+  "experience_assets_count": 26,
+  "experience_top_k": 3,
+  "experience_retrieval_mode": "two_stage",
+  "experience_include_candidates": true,
+  "experience_asset_statuses": [
+    "kept",
+    "passed",
+    "candidate"
+  ],
+  "experience_counts": {
+    "0": 14,
+    "1": 4,
+    "2": 10
+  },
+  "experience_injected_counts": {
+    "0": 4,
+    "1": 8,
+    "2": 2
+  },
+  "experience_delivery_counts": {
+    "programmatic_only": 4,
+    "system_checklist": 10
+  },
+  "experience_routes_applied": {
+    "find_calls": 3,
+    "trace_symbol_def": 2
+  },
+  "forced_diagnostic_tool": null,
+  "errors": [],
+  "elapsed_s": 515.14,
+  "out": "../results/m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/rep2/results.jsonl",
+  "usage_audit_status": {
+    "resolved": 12,
+    "insufficient": 11,
+    "ambiguous": 5
+  }
+}
+run dir: ../results/m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/rep2
+== LORO stat fold=fold_09_exp_keycloak rep=2 seed=102 arm=control order=1 temperature=0.3
+== model=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest think=false config=data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json seeds=101,102,103
+== m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/a0_control rep2 config=data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json tickets=data/rsi_batches/loro_seen_expansion_pqc_name_v2/fold_09_exp_keycloak/eval_repo.jsonl seed=102 temperature=0.3
+[1/28] T-2027-300001 abstain rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[2/28] T-2027-300002 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[3/28] T-2027-300003 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[4/28] T-2027-300004 abstain rounds=2 tools=2 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[5/28] T-2027-300005 abstain rounds=2 tools=2 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[6/28] T-2027-300006 accepted rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[7/28] T-2027-300007 abstain rounds=3 tools=3 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[8/28] T-2027-300008 abstain rounds=2 tools=2 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[9/28] T-2027-300009 abstain rounds=3 tools=5 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[10/28] T-2027-300010 abstain rounds=3 tools=5 kb=0 exp=0 routes=0 usage=unknown
+[11/28] T-2027-300011 abstain rounds=2 tools=1 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[12/28] T-2027-300012 abstain rounds=1 tools=1 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[13/28] T-2027-300013 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[14/28] T-2027-300014 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[15/28] T-2027-300015 abstain rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[16/28] T-2027-300016 accepted rounds=3 tools=3 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[17/28] T-2027-300017 accepted rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[18/28] T-2027-300018 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[19/28] T-2027-300019 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[20/28] T-2027-300020 abstain rounds=3 tools=6 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[21/28] T-2027-300021 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[22/28] T-2027-300022 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[23/28] T-2027-300023 accepted rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[24/28] T-2027-300024 abstain rounds=2 tools=3 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[25/28] T-2027-300025 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=test_rule
+[26/28] T-2027-300026 abstain rounds=1 tools=1 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[27/28] T-2027-300027 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=test_rule
+[28/28] T-2027-300028 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=test_rule
+{
+  "tickets": 28,
+  "outcomes": {
+    "abstain": 18,
+    "accepted": 10
+  },
+  "usage_resolution": {
+    "evidence_v2_direct": 9,
+    "evidence_v2_insufficient": 10,
+    "evidence_v2_ambiguous": 5,
+    "unknown": 1,
+    "test_rule": 3
+  },
+  "resolution_status": {
+    "abstain": 18,
+    "resolved": 4,
+    "manual_review": 6
+  },
+  "knowledge_counts": {
+    "0": 28
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+  "schema_profile": "expansion-v1",
+  "s0_agent_version": "w5.s0.v4+expansion-v1",
+  "s0_system_prompt_sha256": "7d56be3473663e11c91cbaff91295ba77a528bb1149c972aef9f83f2c495e9a9",
+  "experience_hint_delivery": "system_checklist",
+  "usage_evidence_rules_version": "w5-usage-evidence-v3",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 102,
+  "temperature": 0.3,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-pqc-name-fix-v1",
+    "schema_profile": "expansion-v1"
+  },
+  "knowledge_enabled": false,
+  "experience_assets": null,
+  "experience_assets_sha256": null,
+  "experience_assets_count": 0,
+  "experience_top_k": 3,
+  "experience_retrieval_mode": "strict",
+  "experience_include_candidates": false,
+  "experience_asset_statuses": [
+    "kept",
+    "passed"
+  ],
+  "experience_counts": {
+    "0": 28
+  },
+  "experience_injected_counts": {},
+  "experience_delivery_counts": {},
+  "experience_routes_applied": {},
+  "forced_diagnostic_tool": null,
+  "errors": [],
+  "elapsed_s": 518.28,
+  "out": "../results/m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/a0_control/rep2/results.jsonl",
+  "usage_audit_status": {
+    "resolved": 12,
+    "insufficient": 11,
+    "ambiguous": 5
+  }
+}
+run dir: ../results/m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/a0_control/rep2
+== LORO stat fold=fold_09_exp_keycloak rep=3 seed=103 arm=control order=0 temperature=0.3
+== model=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest think=false config=data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json seeds=101,102,103
+== m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/a0_control rep3 config=data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json tickets=data/rsi_batches/loro_seen_expansion_pqc_name_v2/fold_09_exp_keycloak/eval_repo.jsonl seed=103 temperature=0.3
+[1/28] T-2027-300001 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[2/28] T-2027-300002 abstain rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[3/28] T-2027-300003 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[4/28] T-2027-300004 abstain rounds=2 tools=2 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[5/28] T-2027-300005 abstain rounds=3 tools=3 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[6/28] T-2027-300006 accepted rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[7/28] T-2027-300007 abstain rounds=3 tools=3 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[8/28] T-2027-300008 abstain rounds=2 tools=2 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[9/28] T-2027-300009 abstain rounds=3 tools=5 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[10/28] T-2027-300010 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=unknown
+[11/28] T-2027-300011 abstain rounds=2 tools=1 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[12/28] T-2027-300012 abstain rounds=2 tools=2 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[13/28] T-2027-300013 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[14/28] T-2027-300014 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[15/28] T-2027-300015 abstain rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[16/28] T-2027-300016 accepted rounds=3 tools=3 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[17/28] T-2027-300017 accepted rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[18/28] T-2027-300018 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[19/28] T-2027-300019 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[20/28] T-2027-300020 abstain rounds=3 tools=6 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[21/28] T-2027-300021 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[22/28] T-2027-300022 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[23/28] T-2027-300023 accepted rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[24/28] T-2027-300024 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[25/28] T-2027-300025 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=test_rule
+[26/28] T-2027-300026 accepted rounds=1 tools=1 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[27/28] T-2027-300027 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=test_rule
+[28/28] T-2027-300028 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=test_rule
+{
+  "tickets": 28,
+  "outcomes": {
+    "accepted": 11,
+    "abstain": 17
+  },
+  "usage_resolution": {
+    "evidence_v2_direct": 9,
+    "evidence_v2_insufficient": 10,
+    "evidence_v2_ambiguous": 5,
+    "unknown": 1,
+    "test_rule": 3
+  },
+  "resolution_status": {
+    "resolved": 4,
+    "abstain": 17,
+    "manual_review": 7
+  },
+  "knowledge_counts": {
+    "0": 28
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+  "schema_profile": "expansion-v1",
+  "s0_agent_version": "w5.s0.v4+expansion-v1",
+  "s0_system_prompt_sha256": "7d56be3473663e11c91cbaff91295ba77a528bb1149c972aef9f83f2c495e9a9",
+  "experience_hint_delivery": "system_checklist",
+  "usage_evidence_rules_version": "w5-usage-evidence-v3",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 103,
+  "temperature": 0.3,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-pqc-name-fix-v1",
+    "schema_profile": "expansion-v1"
+  },
+  "knowledge_enabled": false,
+  "experience_assets": null,
+  "experience_assets_sha256": null,
+  "experience_assets_count": 0,
+  "experience_top_k": 3,
+  "experience_retrieval_mode": "strict",
+  "experience_include_candidates": false,
+  "experience_asset_statuses": [
+    "kept",
+    "passed"
+  ],
+  "experience_counts": {
+    "0": 28
+  },
+  "experience_injected_counts": {},
+  "experience_delivery_counts": {},
+  "experience_routes_applied": {},
+  "forced_diagnostic_tool": null,
+  "errors": [],
+  "elapsed_s": 877.1,
+  "out": "../results/m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/a0_control/rep3/results.jsonl",
+  "usage_audit_status": {
+    "resolved": 12,
+    "insufficient": 11,
+    "ambiguous": 5
+  }
+}
+run dir: ../results/m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/a0_control/rep3
+== LORO stat fold=fold_09_exp_keycloak rep=3 seed=103 arm=trial order=1 temperature=0.3
+experience assets (trial-including-candidates): active=0 candidates=26 total=26
+== model=modelscope.cn/AtomicChat/Qwen3.6-27B-UDT-MTP-GGUF:latest think=false config=data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json seeds=101,102,103
+== m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak rep3 config=data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json tickets=data/rsi_batches/loro_seen_expansion_pqc_name_v2/fold_09_exp_keycloak/eval_repo.jsonl seed=103 temperature=0.3
+[1/28] T-2027-300001 accepted rounds=1 tools=0 kb=0 exp=1 routes=0 usage=evidence_v2_direct
+[2/28] T-2027-300002 abstain rounds=1 tools=1 kb=0 exp=1 routes=0 usage=evidence_v2_direct
+[3/28] T-2027-300003 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[4/28] T-2027-300004 abstain rounds=2 tools=2 kb=0 exp=2 routes=0 usage=evidence_v2_direct
+[5/28] T-2027-300005 abstain rounds=2 tools=2 kb=0 exp=2 routes=0 usage=evidence_v2_direct
+[6/28] T-2027-300006 accepted rounds=3 tools=3 kb=0 exp=2 routes=1 usage=evidence_v2_ambiguous
+[7/28] T-2027-300007 abstain rounds=2 tools=3 kb=0 exp=2 routes=0 usage=evidence_v2_direct
+[8/28] T-2027-300008 abstain rounds=2 tools=2 kb=0 exp=2 routes=0 usage=evidence_v2_direct
+[9/28] T-2027-300009 abstain rounds=1 tools=2 kb=0 exp=2 routes=1 usage=unknown
+[10/28] T-2027-300010 abstain rounds=1 tools=2 kb=0 exp=2 routes=1 usage=unknown
+[11/28] T-2027-300011 abstain rounds=2 tools=1 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[12/28] T-2027-300012 abstain rounds=2 tools=2 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[13/28] T-2027-300013 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[14/28] T-2027-300014 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_ambiguous
+[15/28] T-2027-300015 abstain rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_direct
+[16/28] T-2027-300016 accepted rounds=3 tools=3 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[17/28] T-2027-300017 accepted rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[18/28] T-2027-300018 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[19/28] T-2027-300019 accepted rounds=1 tools=0 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[20/28] T-2027-300020 abstain rounds=3 tools=6 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[21/28] T-2027-300021 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[22/28] T-2027-300022 abstain rounds=3 tools=4 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[23/28] T-2027-300023 accepted rounds=3 tools=3 kb=0 exp=2 routes=1 usage=evidence_v2_ambiguous
+[24/28] T-2027-300024 abstain rounds=3 tools=4 kb=0 exp=2 routes=0 usage=evidence_v2_ambiguous
+[25/28] T-2027-300025 accepted rounds=1 tools=0 kb=0 exp=1 routes=0 usage=test_rule
+[26/28] T-2027-300026 accepted rounds=1 tools=1 kb=0 exp=0 routes=0 usage=evidence_v2_insufficient
+[27/28] T-2027-300027 accepted rounds=1 tools=0 kb=0 exp=1 routes=0 usage=test_rule
+[28/28] T-2027-300028 accepted rounds=2 tools=1 kb=0 exp=2 routes=1 usage=test_rule
+{
+  "tickets": 28,
+  "outcomes": {
+    "accepted": 11,
+    "abstain": 17
+  },
+  "usage_resolution": {
+    "evidence_v2_direct": 9,
+    "evidence_v2_insufficient": 9,
+    "evidence_v2_ambiguous": 5,
+    "unknown": 2,
+    "test_rule": 3
+  },
+  "resolution_status": {
+    "resolved": 4,
+    "abstain": 17,
+    "manual_review": 7
+  },
+  "knowledge_counts": {
+    "0": 28
+  },
+  "knowledge_base": null,
+  "knowledge_base_sha256": null,
+  "knowledge_entries": 0,
+  "knowledge_top_k": 0,
+  "knowledge_kind": null,
+  "scaffold_config": "data/w5_candidate_configs/u2_2_pqc_name_fix_v1_expansion_v1.json",
+  "schema_profile": "expansion-v1",
+  "s0_agent_version": "w5.s0.v4+expansion-v1",
+  "s0_system_prompt_sha256": "7d56be3473663e11c91cbaff91295ba77a528bb1149c972aef9f83f2c495e9a9",
+  "experience_hint_delivery": "system_checklist",
+  "usage_evidence_rules_version": "w5-usage-evidence-v3",
+  "num_ctx": 8192,
+  "max_tokens": 4096,
+  "seed": 103,
+  "temperature": 0.3,
+  "think": "false",
+  "loop_config": {
+    "max_rounds": 3,
+    "max_tool_calls": 8,
+    "max_tasks_per_round": 2,
+    "from_file_required": false,
+    "retry_alternate_tool": false,
+    "require_inspect_on_required_gap": false,
+    "trace_constants": false,
+    "trace_modulus": false,
+    "trace_recursive_constants": false,
+    "multi_hypothesis": false,
+    "hypothesis_k": 1,
+    "usage_resolver": "evidence_v2",
+    "usage_recall_threshold": 0.1,
+    "max_usage_gaps": 2,
+    "crypto_fix": true,
+    "crypto_fix_rules_version": "w5-pqc-name-fix-v1",
+    "schema_profile": "expansion-v1"
+  },
+  "knowledge_enabled": false,
+  "experience_assets": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v5/fold_09_exp_keycloak/candidates.jsonl",
+  "experience_assets_sha256": "18c5507f21b60ada399385ea0247403daa6fb5a1b23fd396630fbe02ca5c86c4",
+  "experience_assets_count": 26,
+  "experience_top_k": 3,
+  "experience_retrieval_mode": "two_stage",
+  "experience_include_candidates": true,
+  "experience_asset_statuses": [
+    "kept",
+    "passed",
+    "candidate"
+  ],
+  "experience_counts": {
+    "0": 14,
+    "1": 4,
+    "2": 10
+  },
+  "experience_injected_counts": {
+    "0": 4,
+    "1": 8,
+    "2": 2
+  },
+  "experience_delivery_counts": {
+    "programmatic_only": 4,
+    "system_checklist": 10
+  },
+  "experience_routes_applied": {
+    "find_calls": 3,
+    "trace_symbol_def": 2
+  },
+  "forced_diagnostic_tool": null,
+  "errors": [],
+  "elapsed_s": 851.51,
+  "out": "../results/m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/rep3/results.jsonl",
+  "usage_audit_status": {
+    "resolved": 12,
+    "insufficient": 11,
+    "ambiguous": 5
+  }
+}
+run dir: ../results/m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/rep3
+cannot mark fold_09_exp_keycloak: schedule event count mismatch

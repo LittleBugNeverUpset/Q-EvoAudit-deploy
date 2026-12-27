@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_14_exp_tink_py",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "a984da8a5a90659ffe3a589dba9c4ce0f46d1eeb264140a8b78718ddf4300906",
+  "candidate_count": 28,
+  "completed_at": "2026-12-27T18:37:54.821670+00:00"
+}

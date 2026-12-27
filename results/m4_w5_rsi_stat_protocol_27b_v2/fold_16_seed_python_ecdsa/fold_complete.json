@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_16_seed_python_ecdsa",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "567730cace5af32a59f199862a084cf57ff838e96b9f41d830183f8a2a3c4f53",
+  "candidate_count": 27,
+  "completed_at": "2026-12-27T19:11:17.175620+00:00"
+}

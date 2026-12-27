@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_09_exp_keycloak",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "18c5507f21b60ada399385ea0247403daa6fb5a1b23fd396630fbe02ca5c86c4",
+  "candidate_count": 26,
+  "completed_at": "2026-12-27T17:14:20.034309+00:00"
+}
