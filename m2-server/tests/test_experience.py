@@ -438,12 +438,16 @@ def test_two_stage_retrieval_broadens_soft_context_with_primitive_safety():
     assert broad[0]["mismatched_keys"] == ["l4", "primitive_hint"]
     assert "jwt" in broad[0]["matched_tokens"]
 
-    # Primitive conflict and unrelated call families must not be recalled.
+    # Primitive conflict, unknown primitive, and unrelated call families must
+    # not be recalled by concrete-primitive assets through a generic call token.
     ecdsa_jwt = ticket_features(_retrieval_ticket(
         "python", "jwt.encode", primitive="ECDSA"))
+    unknown_jwt = ticket_features(_retrieval_ticket(
+        "python", "jwt.encode", primitive="UNKNOWN"))
     base64_call = ticket_features(_retrieval_ticket(
         "python", "base64.encode"))
     assert retrieve_assets([asset], ecdsa_jwt, retrieval_mode="two_stage") == []
+    assert retrieve_assets([asset], unknown_jwt, retrieval_mode="two_stage") == []
     assert retrieve_assets([asset], base64_call, retrieval_mode="two_stage") == []
 
     # Language is a soft context signal when call/primitive anchors agree.
@@ -451,6 +455,32 @@ def test_two_stage_retrieval_broadens_soft_context_with_primitive_safety():
         "java", "jwt.encode", primitive="HMAC"))
     assert len(retrieve_assets(
         [asset], java_jwt, retrieval_mode="two_stage")) == 1
+
+
+def test_two_stage_concrete_primitive_route_rejects_unknown_java_getinstance():
+    route = make_asset(
+        asset_type="tool_route",
+        title="Trace ML-KEM getInstance definitions",
+        when={
+            "language": "java", "call_family": "getinstance",
+            "primitive_hint": "ml-kem", "l4": False,
+        },
+        action={
+            "tool": "trace_symbol_def", "when_gap": "primitive",
+            "expected_support": ["primitive"],
+            "args_template": {
+                "symbol": "{ticket.call_symbol}", "from_file": "{ticket.file}",
+            },
+        },
+        tags=["ml-kem", "usage"],
+        status="kept",
+    )
+    mlkem_ticket = ticket_features(_retrieval_ticket(
+        "java", "getInstance", primitive="ML-KEM"))
+    unknown_ticket = ticket_features(_retrieval_ticket(
+        "java", "getInstance", primitive="UNKNOWN"))
+    assert len(retrieve_assets([route], mlkem_ticket, retrieval_mode="two_stage")) == 1
+    assert retrieve_assets([route], unknown_ticket, retrieval_mode="two_stage") == []
 
 
 def test_two_stage_retrieval_keeps_generic_assets_context_bound():

@@ -742,16 +742,18 @@ def test_failure_card_shape_classifies_tool_gap_shapes():
 def test_shape_gate_requires_actionability_and_semantic_anchor():
     abstain_card = _shape_card(
         "c1", resolution_status="abstain", gap_fields=[], tool_calls=0)
-    inert_card = _shape_card(
+    fallback_card = _shape_card(
         "c2", resolution_status="manual_review", gap_fields=["mode"],
         tool_calls=2)
     resolved_card = _shape_card(
         "c3", resolution_status="resolved", gap_fields=[], tool_calls=0)
+    resolved_tools_card = _shape_card(
+        "c4", resolution_status="resolved", gap_fields=[], tool_calls=1)
     route_no_flag = make_asset(
         asset_type="tool_route", title="Trace JWT encode definitions",
         when={"call_family": "jwt.encode", "primitive_hint": "hmac"},
-        action={"tool": "trace_symbol_def", "when_gap": "mode",
-                "expected_support": ["mode"],
+        action={"tool": "trace_symbol_def", "when_gap": "primitive",
+                "expected_support": ["primitive"],
                 "args_template": {"symbol": "{ticket.call_symbol}",
                                   "from_file": "{ticket.file}"}},
         provenance={"source_card_ids": ["c1"]},
@@ -763,9 +765,9 @@ def test_shape_gate_requires_actionability_and_semantic_anchor():
         {**route_no_flag, "action": {**route_no_flag["action"],
                                      "allow_pre_abstain": True}},
         [abstain_card]) == []
-    inert = shape_gate_violations(route_no_flag, [inert_card])
-    assert any(v.startswith("shape_gaps_already_have_tools_route_inert")
-               for v in inert)
+    # A valid model-selected gap tool can still run the route as a
+    # supplemental S0 fallback when a per-round slot remains.
+    assert shape_gate_violations(route_no_flag, [fallback_card]) == []
     resolved = shape_gate_violations(route_no_flag, [resolved_card])
     assert any(v.startswith("shape_resolved_without_gap_requires_pre_resolution")
                for v in resolved)
@@ -773,6 +775,9 @@ def test_shape_gate_requires_actionability_and_semantic_anchor():
         {**route_no_flag, "action": {**route_no_flag["action"],
                                      "allow_pre_resolution": True}},
         [resolved_card]) == []
+    inert = shape_gate_violations(route_no_flag, [resolved_tools_card])
+    assert any(v.startswith("shape_resolved_with_tools_route_inert")
+               for v in inert)
     unsupported_pre = make_asset(
         asset_type="tool_route", title="Check usage caller",
         when={"call_family": "jwt.encode", "primitive_hint": "hmac"},
@@ -805,23 +810,23 @@ def test_shape_gate_requires_actionability_and_semantic_anchor():
         action={"guidance": "Inspect explicit source evidence before resolving."},
         provenance={"source_card_ids": ["c2"]},
     )
-    assert shape_gate_violations(hint_semantic, [inert_card]) == []
+    assert shape_gate_violations(hint_semantic, [fallback_card]) == []
 
 
 def test_model_proposal_enforces_shape_gate():
     cards = [
         _shape_card("c1", resolution_status="abstain", gap_fields=[],
                     tool_calls=0),
-        _shape_card("c2", resolution_status="manual_review", gap_fields=["mode"],
-                    tool_calls=2),
+        _shape_card("c2", resolution_status="resolved", gap_fields=[],
+                    tool_calls=1),
     ]
     base = {
         "assets": [{
             "asset_type": "tool_route",
             "title": "Trace JWT encode symbols",
             "when": {"call_family": "jwt.encode", "primitive_hint": "hmac"},
-            "action": {"tool": "trace_symbol_def", "when_gap": "mode",
-                       "expected_support": ["mode"],
+            "action": {"tool": "trace_symbol_def", "when_gap": "primitive",
+                       "expected_support": ["primitive"],
                        "args_template": {"symbol": "{ticket.call_symbol}",
                                          "from_file": "{ticket.file}"}},
             "rationale": "Seen JWT gap cluster.",
@@ -841,7 +846,7 @@ def test_model_proposal_enforces_shape_gate():
     accepted, rejected = propose_from_model_payload(
         fixed, cards[1:2], model_role="local_27b")
     assert accepted == []
-    assert "shape_gaps_already_have_tools_route_inert" in rejected[0]["reason"]
+    assert "shape_resolved_with_tools_route_inert" in rejected[0]["reason"]
 
 
 def test_proposer_clusters_expose_failure_shapes_and_route_requirements():
@@ -858,12 +863,12 @@ def test_proposer_clusters_expose_failure_shapes_and_route_requirements():
         "abstain_without_gap": 1, "gaps_already_have_tools": 1}
     assert set(cluster["route_requirements"]) == {
         "tool_route requires allow_pre_abstain=true (gap is never emitted)",
-        "tool_route is inert because the gap already has a valid tool; "
-        "use evidence_hint or omit",
+        "tool_route can execute only as a supplemental S0 fallback when a "
+        "per-round slot remains; align when_gap with an emitted gap field",
     }
     assert "obey them deterministically" in messages[0]["content"]
     assert "allow_pre_abstain=true" in messages[0]["content"]
-    assert "must use evidence_hint or be omitted" in messages[0]["content"]
+    assert "supplemental S0 fallback" in messages[0]["content"]
 
 
 def test_deterministic_proposer_emits_pre_abstain_tool_route():
@@ -946,6 +951,126 @@ def test_deterministic_proposer_sets_pre_resolution_for_resolved_cluster():
     assert routes[0]["action"].get("allow_pre_resolution") is True
     assert "allow_pre_abstain" not in routes[0]["action"]
     assert shape_gate_violations(routes[0], cards) == []
+
+
+def test_deterministic_proposer_emits_usage_route_for_mlkem_usage_cluster():
+    cards = []
+    for index in range(2):
+        cards.append({
+            "card_id": f"fc_mlkem_{index}",
+            "batch": "exp_core_01",
+            "structural": {
+                "language": "java", "call_family": "getinstance",
+                "primitive_hint": "ml-kem", "l4": False,
+                "source_rule_id": "java_get_instance",
+            },
+            "target": {
+                "fact_status": "Complete", "primitive": "ML-KEM",
+                "mode_or_curve": "ML-KEM-768",
+                "usage_context": "Key_Exchange",
+            },
+            "predicted": {
+                "primitive": "ML-KEM", "mode": "ML-KEM-768",
+                "usage": "Unknown",
+            },
+            "feedback": {
+                "failure_keys": ["under_resolution:unspecified"],
+                "failure_kinds": ["under_resolution"],
+                "gap_fields": [], "resolution_status": "resolved",
+                "tool_calls": 0,
+            },
+        })
+    assets = propose_deterministic(cards, min_support=2)
+    routes = [asset for asset in assets if asset["asset_type"] == "tool_route"]
+    assert len(routes) == 1
+    action = routes[0]["action"]
+    assert action["tool"] == "find_calls"
+    assert action["when_gap"] == "usage"
+    assert action["expected_support"] == ["usage"]
+    assert not action.get("allow_pre_resolution")
+    assert not action.get("allow_pre_abstain")
+    assert shape_gate_violations(routes[0], cards) == []
+
+    old_primitive_route = make_asset(
+        asset_type="tool_route",
+        title="Trace ML-KEM getInstance definitions",
+        when=routes[0]["when"],
+        action={
+            "tool": "trace_symbol_def", "when_gap": "primitive",
+            "expected_support": ["primitive"],
+            "allow_pre_resolution": True,
+            "args_template": {
+                "symbol": "{ticket.call_symbol}", "from_file": "{ticket.file}",
+            },
+        },
+        provenance={"source_card_ids": [card["card_id"] for card in cards]},
+    )
+    violations = shape_gate_violations(old_primitive_route, cards)
+    assert any(v.startswith("route_field_mismatch") for v in violations)
+    assert any(v.startswith("route_expected_support_mismatch") for v in violations)
+
+
+def test_preflight_replays_supplemental_s0_fallback_when_slot_remains():
+    script_path = (
+        Path(__file__).resolve().parents[1]
+        / "scripts" / "preflight_seen_expansion_v2_folds.py"
+    )
+    spec = importlib.util.spec_from_file_location("preflight_test", script_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    route = make_asset(
+        asset_type="tool_route",
+        title="Find ML-KEM getInstance callers",
+        when={"language": "java", "call_family": "getinstance",
+              "primitive_hint": "ml-kem", "l4": False},
+        action={
+            "tool": "find_calls", "when_gap": "usage",
+            "expected_support": ["usage"],
+            "args_template": {"symbol": "{ticket.call}", "max_hits": 10},
+        },
+        tags=["ml-kem", "usage", "tool_route", "fallback"],
+        status="kept",
+    )
+    ticket = {
+        "ticket_id": "T-2027-200053",
+        "file": "src/Main.java",
+        "line": 42,
+        "language": "java",
+        "candidate": {"primitive": "ML-KEM", "call": "Cipher.getInstance"},
+    }
+    row = {
+        "status": "manual_review",
+        "tool_calls": 1,
+        "rounds": 1,
+        "gaps": [{
+            "field": "usage", "gap_type": "missing_usage",
+            "why": "usage is unknown", "tool": "inspect_code_window",
+            "args": {"file": "src/Main.java", "line": 42, "radius": 20},
+        }],
+    }
+    events = module._phase_events([route], ticket, row)
+    assert events == [{
+        "phase": "fallback",
+        "asset_id": route["asset_id"],
+        "field": "usage",
+        "tool": "find_calls",
+    }]
+    # Two gaps share the two per-round slots: the first model tool plus one
+    # fallback consume the round, so the second gap does not run.
+    two_gaps = {**row, "tool_calls": 2, "gaps": [
+        {**row["gaps"][0], "field": "usage"},
+        {"field": "usage", "gap_type": "missing_usage", "why": "usage",
+         "tool": "inspect_code_window",
+         "args": {"file": "src/Main.java", "line": 42, "radius": 20}},
+    ]}
+    events = module._phase_events([route], ticket, two_gaps)
+    assert events == [{
+        "phase": "fallback",
+        "asset_id": route["asset_id"],
+        "field": "usage",
+        "tool": "find_calls",
+    }]
 
 
 def test_deterministic_proposer_omits_inert_route_but_keeps_hint():

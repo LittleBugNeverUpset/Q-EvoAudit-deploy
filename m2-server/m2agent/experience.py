@@ -1142,7 +1142,11 @@ def _two_stage_semantic_score(
     when = asset.get("when") or {}
     asset_primitive = _asset_primitive_tokens(asset)
     ticket_primitive = _ticket_primitive_tokens(features)
-    if asset_primitive and ticket_primitive and not (asset_primitive & ticket_primitive):
+    # A concrete-primitive asset must never be recalled onto a ticket whose
+    # primitive is unknown or belongs to a different family just because a
+    # generic call_family/language token (for example Java getInstance) agrees.
+    if asset_primitive and (
+            not ticket_primitive or not (asset_primitive & ticket_primitive)):
         return -1.0, [], sorted(when), []
     asset_tokens = _asset_domain_tokens(asset)
     ticket_tokens = _ticket_domain_tokens(features)

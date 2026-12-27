@@ -581,9 +581,10 @@ def failure_card_shape(card: dict[str, Any]) -> str:
 
     The shapes drive deterministic route-actionability constraints:
     ``abstain_without_gap`` only fires through ``allow_pre_abstain``,
-    ``gaps_already_have_tools`` / ``resolved_with_tools`` are inert for any
-    passive route, and ``resolved_without_gap`` only fires through
-    ``allow_pre_resolution`` when a target field is null.
+    ``gap_without_tool`` can be filled directly, ``gaps_already_have_tools``
+    can still use a supplemental fallback slot in S0, ``resolved_with_tools``
+    is inert for passive routes, and ``resolved_without_gap`` only fires
+    through ``allow_pre_resolution`` when a supported crypto field is null.
     """
     feedback = card.get("feedback") or {}
     resolution = str(feedback.get("resolution_status") or "")
@@ -611,13 +612,14 @@ SHAPE_ROUTE_REQUIREMENTS = {
     "gap_without_tool": (
         "tool_route can fill the emitted gap (no pre flag required)"),
     "gaps_already_have_tools": (
-        "tool_route is inert because the gap already has a valid tool; "
-        "use evidence_hint or omit"),
+        "tool_route can execute only as a supplemental S0 fallback when a "
+        "per-round slot remains; align when_gap with an emitted gap field"),
     "resolved_without_gap": (
-        "tool_route requires allow_pre_resolution=true for a null target field"),
+        "tool_route requires allow_pre_resolution=true for a supported null "
+        "crypto field; a usage route can still be a passive gap fallback"),
     "resolved_with_tools": (
-        "tool_route is inert because the model already called tools; "
-        "use evidence_hint or omit"),
+        "passive tool_route is inert because the model already called tools "
+        "and no gap remains; use evidence_hint or omit"),
     "other": "verify the hook shape before proposing a tool_route",
 }
 _SEMANTIC_TRIGGER_ANCHORS = {
@@ -625,6 +627,79 @@ _SEMANTIC_TRIGGER_ANCHORS = {
     "api_tokens", "evidence_signals",
 }
 _PRE_RESOLUTION_FIELDS = {"primitive", "mode", "curve", "key_size"}
+_UNRESOLVED_FIELD_PRIORITY = ("primitive", "curve", "mode", "key_size", "usage")
+_UNKNOWN_VALUES = {"", "unknown", "none", "null", "n/a", "na"}
+
+
+def _norm_unresolved_value(value: Any) -> str:
+    return str(value or "").strip().lower()
+
+
+def _failure_card_unresolved_sets(
+    card: dict[str, Any],
+) -> tuple[set[str], set[str]]:
+    """Return (explicit, inferred) unresolved fact fields for one failure card.
+
+    Explicit fields come from failure keys / gap fields.  Inferred fields come
+    from comparing the predicted fact with the target label, which resolves
+    generic ``under_resolution:unspecified`` clusters (for example an ML-KEM
+    call whose primitive/mode are already correct but whose usage is Unknown).
+    """
+    feedback = card.get("feedback") or {}
+    predicted = card.get("predicted") or {}
+    target = card.get("target") or {}
+    explicit: set[str] = set()
+    for key in feedback.get("failure_keys") or []:
+        key = str(key or "")
+        if not key.startswith("under_resolution:"):
+            continue
+        suffix = key.split(":", 1)[1]
+        if suffix in {"primitive", "mode", "curve", "key_size", "usage"}:
+            explicit.add(suffix)
+        elif suffix == "mode_or_curve":
+            explicit |= {"mode", "curve"}
+    for field in feedback.get("gap_fields") or []:
+        name = str(field or "")
+        if name in {"primitive", "mode", "curve", "key_size", "usage"}:
+            explicit.add(name)
+    for field in (feedback.get("gap_types") or {}):
+        name = str(field or "")
+        if name in {"primitive", "mode", "curve", "key_size", "usage"}:
+            explicit.add(name)
+
+    inferred: set[str] = set()
+    target_primitive = _norm_unresolved_value(target.get("primitive"))
+    if target_primitive and target_primitive not in _UNKNOWN_VALUES:
+        predicted_primitive = _norm_unresolved_value(predicted.get("primitive"))
+        if predicted_primitive != target_primitive:
+            inferred.add("primitive")
+    target_mode_curve = _norm_unresolved_value(target.get("mode_or_curve"))
+    if target_mode_curve and target_mode_curve not in _UNKNOWN_VALUES:
+        predicted_modes = {
+            _norm_unresolved_value(predicted.get("mode")),
+            _norm_unresolved_value(predicted.get("curve")),
+        }
+        if target_mode_curve not in predicted_modes and not (
+                explicit & {"mode", "curve"}):
+            # A mode_or_curve mismatch without an explicit mode/curve key is
+            # treated as a mode gap; explicit keys above keep the exact field.
+            inferred.add("mode")
+    target_key_size = target.get("key_size")
+    predicted_key_size = predicted.get("key_size")
+    if (target_key_size is not None
+            and str(target_key_size) != str(predicted_key_size)):
+        inferred.add("key_size")
+    target_usage = _norm_unresolved_value(target.get("usage_context"))
+    if target_usage and target_usage not in _UNKNOWN_VALUES:
+        predicted_usage = _norm_unresolved_value(predicted.get("usage"))
+        if predicted_usage != target_usage:
+            inferred.add("usage")
+    return explicit, inferred
+
+
+def failure_card_unresolved_fields(card: dict[str, Any]) -> set[str]:
+    explicit, inferred = _failure_card_unresolved_sets(card)
+    return explicit | inferred
 
 
 def shape_gate_violations(asset: dict[str, Any],
@@ -645,27 +720,46 @@ def shape_gate_violations(asset: dict[str, Any],
     if asset.get("asset_type") != "tool_route":
         return violations
     shapes = {failure_card_shape(card) for card in cards}
+    unresolved_fields: set[str] = set()
+    for card in cards:
+        unresolved_fields |= failure_card_unresolved_fields(card)
     action = asset.get("action") or {}
+    when_gap = action.get("when_gap")
+    pre_fields = [str(field or "") for field in (
+        when_gap if isinstance(when_gap, list) else [when_gap])]
+    gap_field_set = {field for field in pre_fields if field}
+    if unresolved_fields and not (gap_field_set & unresolved_fields):
+        violations.append(
+            "route_field_mismatch: when_gap "
+            f"{sorted(gap_field_set)} does not match card unresolved fields "
+            f"{sorted(unresolved_fields)}")
+    expected_support = {
+        str(field) for field in (action.get("expected_support") or []) if field
+    }
+    if (unresolved_fields and expected_support
+            and not (expected_support & unresolved_fields)):
+        violations.append(
+            "route_expected_support_mismatch: expected_support "
+            f"{sorted(expected_support)} does not cover card unresolved fields "
+            f"{sorted(unresolved_fields)}")
     if "abstain_without_gap" in shapes and not action.get("allow_pre_abstain"):
         violations.append(
             "shape_abstain_without_gap_requires_pre_abstain: cluster cards "
             "abstain without a gap; set action.allow_pre_abstain=true")
-    if shapes and shapes <= {"gaps_already_have_tools", "resolved_with_tools"}:
+    if shapes and shapes <= {"resolved_with_tools", "other"}:
         violations.append(
-            "shape_gaps_already_have_tools_route_inert: model already called "
-            "tools for these gaps; use evidence_hint or omit the route")
+            "shape_resolved_with_tools_route_inert: model already called "
+            "tools and no gap remains; use evidence_hint or omit the route")
+    pre_capable = bool(gap_field_set & _PRE_RESOLUTION_FIELDS)
     if ("resolved_without_gap" in shapes
-            and not shapes & {"abstain_without_gap", "gap_without_tool"}
+            and not shapes & {"abstain_without_gap", "gap_without_tool",
+                              "gaps_already_have_tools"}
+            and pre_capable
             and not action.get("allow_pre_resolution")):
         violations.append(
             "shape_resolved_without_gap_requires_pre_resolution: cluster "
             "resolves without a gap; set action.allow_pre_resolution=true")
-    when_gap = action.get("when_gap")
-    pre_fields = (when_gap if isinstance(when_gap, list) else [when_gap])
-    if (action.get("allow_pre_resolution")
-            and "resolved_without_gap" in shapes
-            and not any(str(field or "") in _PRE_RESOLUTION_FIELDS
-                        for field in pre_fields)):
+    if (action.get("allow_pre_resolution") and not pre_capable):
         violations.append(
             "shape_pre_resolution_field_unsupported: S0 pre-resolution "
             f"supports only {sorted(_PRE_RESOLUTION_FIELDS)}; when_gap cannot "
@@ -880,6 +974,14 @@ def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any
             if (card.get("structural") or {}).get("source_rule_id")
         })
         shape_counts = Counter(failure_card_shape(card) for card in members)
+        unresolved_counts: Counter = Counter()
+        explicit_unresolved_counts: Counter = Counter()
+        for card in members:
+            explicit, inferred = _failure_card_unresolved_sets(card)
+            for field in explicit | inferred:
+                unresolved_counts[field] += 1
+            for field in explicit:
+                explicit_unresolved_counts[field] += 1
         out.append({
             "cluster_id": cluster_id,
             "failure_keys": list(failure_keys),
@@ -890,6 +992,9 @@ def cluster_failure_cards(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any
             "source_rule_id": source_rules[0] if len(source_rules) == 1 else None,
             "source_rule_ids": source_rules,
             "failure_shapes": dict(sorted(shape_counts.items())),
+            "unresolved_fields": dict(sorted(unresolved_counts.items())),
+            "explicit_unresolved_fields": dict(sorted(
+                explicit_unresolved_counts.items())),
             "count": len(members),
             "card_ids": sorted(str(card["card_id"]) for card in members),
             "batches": sorted({str(card.get("batch") or "") for card in members}),
@@ -1011,6 +1116,14 @@ def compact_failure_card_clusters(
             for card in members
         )
         shape_counts = Counter(failure_card_shape(card) for card in members)
+        unresolved_counts: Counter = Counter()
+        explicit_unresolved_counts: Counter = Counter()
+        for card in members:
+            explicit, inferred = _failure_card_unresolved_sets(card)
+            for field in explicit | inferred:
+                unresolved_counts[field] += 1
+            for field in explicit:
+                explicit_unresolved_counts[field] += 1
         route_requirements = sorted({
             SHAPE_ROUTE_REQUIREMENTS[shape]
             for shape in shape_counts if shape in SHAPE_ROUTE_REQUIREMENTS
@@ -1027,6 +1140,9 @@ def compact_failure_card_clusters(
             ][:8],
             "resolution_status_counts": dict(sorted(resolution_counts.items())),
             "failure_shapes": dict(sorted(shape_counts.items())),
+            "unresolved_fields": dict(sorted(unresolved_counts.items())),
+            "explicit_unresolved_fields": dict(sorted(
+                explicit_unresolved_counts.items())),
             "route_requirements": route_requirements,
             "target_examples": _top_json_counts(
                 [card.get("target") for card in members], max_examples),
@@ -1237,10 +1353,56 @@ def _route_action_with_flags(
     return action
 
 
+def _cluster_route_field(cluster: dict[str, Any]) -> str | None:
+    """Pick the route gap field aligned with the cluster's unresolved fields.
+
+    Explicit failure fields win over predicted-vs-target inference so a
+    ``under_resolution:usage`` cluster produces a usage route even when the
+    predicted primitive is also absent.  Generic ``unspecified`` clusters
+    fall back to inferred fields (for example ML-KEM predicted usage Unknown
+    with primitive/mode already matching the target).
+    """
+    explicit = {
+        field for field, count in (
+            cluster.get("explicit_unresolved_fields") or {}).items()
+        if count
+    }
+    inferred = {
+        field for field, count in (
+            cluster.get("unresolved_fields") or {}).items()
+        if count
+    }
+    for pool in (explicit, inferred):
+        for field in _UNRESOLVED_FIELD_PRIORITY:
+            if field in pool:
+                return field
+    return None
+
+
 def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
     keys = list(cluster.get("failure_keys") or [])
     when = _cluster_when(cluster)
-    if any(key == "under_resolution:unspecified" for key in keys) and cluster.get("call_family"):
+    primary_field = _cluster_route_field(cluster)
+    l4 = bool(cluster.get("l4"))
+    if primary_field == "usage" and not l4:
+        return {
+            "title": "Inspect callers for usage evidence",
+            "when": when,
+            "action": _route_action_with_flags({
+                "tool": "find_calls",
+                "when_gap": "usage",
+                "expected_support": ["usage"],
+                "args_template": {"symbol": "{ticket.call}", "max_hits": 10},
+            }, cluster),
+            "tags": ["usage", "tool_route", "fallback"],
+            "rationale": (
+                "Seen failure cluster left usage unresolved or Unknown; route "
+                "the emitted usage gap to direct callsites for consumer evidence."
+            ),
+        }
+    if (any(key == "under_resolution:unspecified" for key in keys)
+            and cluster.get("call_family")
+            and primary_field != "usage"):
         explicit_when = dict(when)
         if cluster.get("primitive_hint") and "primitive_hint" not in explicit_when:
             explicit_when["primitive_hint"] = cluster["primitive_hint"]
@@ -1263,7 +1425,7 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
                 "called symbol definition before accepting the abstention."
             ),
         }
-    if not when or cluster.get("l4"):
+    if not when or l4:
         return None
     if any(key.endswith(":usage") for key in keys):
         return {
@@ -1275,10 +1437,10 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
                 "expected_support": ["usage"],
                 "args_template": {"symbol": "{ticket.call}", "max_hits": 10},
             }, cluster),
-            "tags": ["usage", "tool_route"],
+            "tags": ["usage", "tool_route", "fallback"],
             "rationale": "Route usage gaps to direct callsites for consumer evidence.",
         }
-    if any(key.endswith(":curve") for key in keys):
+    if primary_field == "curve" or any(key.endswith(":curve") for key in keys):
         return {
             "title": "Trace curve definitions before abstaining",
             "when": when,
@@ -1293,7 +1455,7 @@ def _route_for_cluster(cluster: dict[str, Any]) -> dict[str, Any] | None:
             "tags": ["curve", "tool_route"],
             "rationale": "Route curve gaps to symbol definitions before concluding absence.",
         }
-    if any(key.endswith(":key_size") for key in keys):
+    if primary_field == "key_size" or any(key.endswith(":key_size") for key in keys):
         return {
             "title": "Search config and constants for key size",
             "when": when,
@@ -1350,7 +1512,7 @@ def propose_deterministic(cards: Iterable[dict[str, Any]], *, max_assets: int = 
             if coverage_aware and len(proposals) >= proposal_limit:
                 break
             provenance = {
-                "proposer": "deterministic_v2",
+                "proposer": "deterministic_v3",
                 "failure_cluster_id": cluster["cluster_id"],
                 "source_card_ids": list(cluster["card_ids"][:16]),
                 "support": int(cluster["count"]),
@@ -1561,17 +1723,23 @@ def build_proposer_messages(cards: list[dict[str, Any]],
         "cluster, set allow_pre_abstain=true on the one read-only route so S0 can "
         "execute it before accepting abstention. Do not repeat a gap the "
         "baseline already emits; prefer a concrete tool_route or a sharper evidence "
-        "distinction. Each cluster lists failure_shapes and route_requirements; obey "
-        "them deterministically: abstain_without_gap clusters require "
-        "allow_pre_abstain=true on any tool_route, resolved_without_gap clusters "
-        "require allow_pre_resolution=true, and gaps_already_have_tools or "
-        "resolved_with_tools clusters must use evidence_hint or be omitted because a "
-        "passive tool_route is inert there. If a required value is omitted at the callsite because of a "
-        "library default, propose an evidence route to inspect the definition and read "
-        "that visible default; never guess the default value. Remember that a "
-        "tool_route only fills a missing or non-whitelisted tool: never propose a "
-        "route for a gap that already has a valid baseline tool, and never propose "
-        "a generic inspect window when the baseline already emits one. For "
+        "distinction. Each cluster lists failure_shapes, unresolved_fields and "
+        "route_requirements; obey them deterministically: abstain_without_gap "
+        "clusters require allow_pre_abstain=true on any tool_route, "
+        "resolved_without_gap clusters require allow_pre_resolution=true only for a "
+        "supported null crypto field (primitive/mode/curve/key_size), and a "
+        "gaps_already_have_tools cluster can still use a passive tool_route as a "
+        "supplemental S0 fallback slot when the gap already has a valid tool; "
+        "resolved_with_tools clusters must use evidence_hint or be omitted because "
+        "the tool already ran and no gap remains. Align action.when_gap and "
+        "expected_support with the cluster's unresolved_fields (for example a "
+        "usage-unresolved cluster needs when_gap=usage). If a required value is "
+        "omitted at the callsite because of a library default, propose an evidence "
+        "route to inspect the definition and read that visible default; never guess "
+        "the default value. Remember that a tool_route only fills a missing or "
+        "non-whitelisted tool or runs as one supplemental fallback if a per-round "
+        "slot remains; it never overwrites a valid model-selected tool, and never "
+        "propose a generic inspect window when the baseline already emits one. For "
         "transferable assets, prefer semantic anchors (primitive, API token, "
         "call family) over a conjunction of language + l4 + exact call_family; "
         "treat language/l4/difficulty as soft context unless the evidence path "

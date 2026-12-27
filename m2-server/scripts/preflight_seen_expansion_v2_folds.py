@@ -10,8 +10,9 @@ For each fold this script:
 3. replays strict and two-stage retrieval on the held-out repo using the
    runtime ``top_k=3`` semantics, and counts prompt rendering via
    ``render_experience_hints``;
-4. replays the three executable route hooks (gap fill, pre-abstain,
-   pre-resolution) against the frozen A0 baseline row shapes;
+4. replays the four executable S0 route hooks (gap fill, supplemental
+   fallback, pre-abstain, pre-resolution) against the frozen A0 baseline
+   row shapes;
 5. reports target-family availability/recall and cross-language precision.
 
 This is a deterministic diagnostic only.  It does not call a model, promote
@@ -64,22 +65,23 @@ DEFAULT_LABELS = (
 )
 DEFAULT_CANDIDATES = (
     ROOT
-    / "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v2"
+    / "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v3"
 )
 DEFAULT_OUT_JSON = (
     ROOT
     / "data-module/expansion/seen_expansion_pool_v2/"
-    "seen_expansion_466_pqc_name_v2_folds_preflight_v2.json"
+    "seen_expansion_466_pqc_name_v2_folds_preflight_v3.json"
 )
 DEFAULT_OUT_MD = (
     ROOT
     / "data-module/expansion/seen_expansion_pool_v2/"
-    "seen_expansion_466_pqc_name_v2_folds_preflight_v2.md"
+    "seen_expansion_466_pqc_name_v2_folds_preflight_v3.md"
 )
 CRYPTO_FIELDS = ("primitive", "mode", "curve", "key_size")
 PRE_ABSTAIN_GAP_FIELDS = set(CRYPTO_FIELDS) | {"usage"}
 SCHEMA_PROFILE = "expansion-v1"
-PHASES = ("gap_fill", "pre_abstain", "pre_resolution")
+MAX_TASKS_PER_ROUND = 2
+PHASES = ("gap_fill", "fallback", "pre_abstain", "pre_resolution")
 
 
 def _json_load(path: Path) -> Any:
@@ -186,27 +188,57 @@ def _phase_events(
     tool_calls = int(row.get("tool_calls") or 0)
     rounds = int(row.get("rounds") or 0)
 
-    # Programmatic gap fill: only fills a gap that has no model-selected tool.
+    # Programmatic gap loop: mirrors S0 per-round execution.
+    # 1) a route fills a gap that has no model-selected tool (gap_fill);
+    # 2) a route supplements a valid model-selected tool when a per-round
+    #    slot remains (fallback; it never overwrites the model tool).
+    executed = 0
     for gap in gaps:
+        if executed >= MAX_TASKS_PER_ROUND:
+            break
         field = str(gap.get("field") or "")
         current_tool = gap.get("tool")
-        if current_tool in ALLOWED_TOOLS:
-            continue
         hint = find_experience_tool_route(retrieved, field)
-        if hint is None:
+        route_filled = False
+        if hint is not None and current_tool not in ALLOWED_TOOLS:
+            gap_copy = copy.deepcopy(gap)
+            gap_copy["tool"] = None
+            gap_copy["args"] = {}
+            applied = apply_experience_tool_routes(
+                [gap_copy], [hint], ticket, only_missing=True)
+            if applied:
+                route_filled = True
+                executed += 1
+                events.append({
+                    "phase": "gap_fill",
+                    "asset_id": hint.get("asset_id"),
+                    "field": field,
+                    "tool": (hint.get("action") or {}).get("tool"),
+                })
+        if current_tool not in ALLOWED_TOOLS:
+            # S0 skips gaps that still have no valid tool (including filled
+            # routes, which already ran inside the route-fill branch).
             continue
-        gap_copy = copy.deepcopy(gap)
-        gap_copy["tool"] = None
-        gap_copy["args"] = {}
-        applied = apply_experience_tool_routes(
-            [gap_copy], [hint], ticket, only_missing=True)
-        if applied:
-            events.append({
-                "phase": "gap_fill",
-                "asset_id": hint.get("asset_id"),
+        executed += 1
+        if (hint is not None and not route_filled
+                and executed < MAX_TASKS_PER_ROUND):
+            route_gap = {
                 "field": field,
-                "tool": (hint.get("action") or {}).get("tool"),
-            })
+                "gap_type": str(gap.get("gap_type") or ""),
+                "why": str(gap.get("why") or ""),
+                "tool": None,
+                "args": {},
+            }
+            applied = apply_experience_tool_routes(
+                [route_gap], [hint], ticket, only_missing=True)
+            if applied:
+                executed += 1
+                events.append({
+                    "phase": "fallback",
+                    "asset_id": hint.get("asset_id"),
+                    "field": field,
+                    "tool": (hint.get("action") or {}).get("tool"),
+                })
 
     # Pre-abstain hook: only fires before accepting an abstain.
     if (row.get("status") == "abstain" and tool_calls == 0 and rounds < 3):
@@ -838,7 +870,7 @@ def _render_md(report: dict[str, Any]) -> str:
         "",
         "## Overall — all deterministic candidates (diagnostic only)",
         "",
-        "Diagnostic only: v2 deterministic proposals are filtered by the "
+        "Diagnostic only: v3 deterministic proposals are filtered by the "
         "shape gate before output, so any remaining violation rows here "
         "indicate a mismatch between proposer and preflight card matching.",
         "",
@@ -894,8 +926,9 @@ def _render_md(report: dict[str, Any]) -> str:
         "(`score_row`).",
         "- Actionability is a baseline-shape replay: S0 runtime semantics are "
         "mirrored (top-k=3, `render_experience_hints`, gap fill only when no "
-        "model tool is present, `allow_pre_abstain` / `allow_pre_resolution`), "
-        "but outcome effects cannot be measured without a model trial.",
+        "model tool is present, supplemental fallback when a per-round slot "
+        "remains, `allow_pre_abstain` / `allow_pre_resolution`), but outcome "
+        "effects cannot be measured without a model trial.",
         "- Target-family availability uses asset provenance/matched training "
         "cards; recall uses retrieved assets at runtime top-k=3.",
         "- Deterministic proposer settings: coverage-aware, max_assets=12, "
@@ -1172,7 +1205,7 @@ def main(argv: list[str] | None = None) -> int:
     pooled_gate["candidate_schema_errors"] = schema_errors_total
 
     report = {
-        "version": "seen-expansion-466-v2-folds-preflight-v2",
+        "version": "seen-expansion-466-v2-folds-preflight-v3",
         "scope": {
             "folds_version": "seen-expansion-loro-fold-v2",
             "folds_dir": str(args.folds_dir),
