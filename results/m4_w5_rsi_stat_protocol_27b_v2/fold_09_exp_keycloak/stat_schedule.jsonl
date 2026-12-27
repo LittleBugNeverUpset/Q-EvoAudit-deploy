@@ -1,0 +1,2 @@
+{"fold_id": "fold_09_exp_keycloak", "rep": 1, "seed": 101, "arm": "control", "order_in_pair": 0, "temperature": 0.3, "started_at": "2026-12-28T00:01:54+08:00", "finished_at": "2026-12-28T00:10:43+08:00", "run_dir": "../results/m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/a0_control/rep1"}
+{"fold_id": "fold_09_exp_keycloak", "rep": 1, "seed": 101, "arm": "trial", "order_in_pair": 1, "temperature": 0.3, "started_at": "2026-12-28T00:10:43+08:00", "finished_at": "2026-12-28T00:19:15+08:00", "run_dir": "../results/m4_w5_rsi_stat_protocol_27b_v2/fold_09_exp_keycloak/rep1"}

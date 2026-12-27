@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_06_exp_aws_encryption_sdk_python",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "7e2ab3394d722b9f1cf8880e62bc849a21db5f7db0b60693a4b374924dcab838",
+  "candidate_count": 27,
+  "completed_at": "2026-12-27T15:06:05.862502+00:00"
+}

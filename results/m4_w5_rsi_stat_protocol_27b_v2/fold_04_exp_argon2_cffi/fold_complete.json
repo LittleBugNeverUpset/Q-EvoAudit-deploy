@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_04_exp_argon2_cffi",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "22cb704b180f9558d6727395de7da635440f2e532509e07f5d179e0ca12c2ab4",
+  "candidate_count": 28,
+  "completed_at": "2026-12-27T14:05:44.792445+00:00"
+}

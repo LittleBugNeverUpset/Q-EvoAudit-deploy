@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_07_exp_bc_java",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "88b2125051b567818705c64f0c91293b6572c7539bb38e0292d56edd0988381a",
+  "candidate_count": 26,
+  "completed_at": "2026-12-27T15:40:37.257421+00:00"
+}
