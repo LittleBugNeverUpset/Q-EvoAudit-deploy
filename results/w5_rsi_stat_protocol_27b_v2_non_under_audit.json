@@ -1,0 +1,2844 @@
+{
+  "version": "w5-rsi-v5-non-under-audit-v1",
+  "audit_version": "w5-rsi-v5-non-under-fallback-audit-v1",
+  "policy": {
+    "version": "w5-rsi-v5-non-under-fallback-policy-v1",
+    "scope": "Exact same-language two-stage non-under action events from frozen preflight v5 (baseline_under=0).",
+    "definition_non_under_at_runtime": "Per seed, non-under means paired same-session control score_row under==0, i.e. not (label Complete and control unresolved). All 15 preflight event tickets are label Insufficient and baseline abstain.",
+    "allowed": [
+      "Only the exact 15 allowlisted (fold_id,ticket_id,asset_id,phase,gap_field,tool) tuples may execute on a non-under ticket per seed.",
+      "Only existing S0 programmatic hooks: fallback when a model gap has no valid tool; pre_abstain only when model abstains with 0 tool calls and 0 prior rounds; never overwrite a valid model-selected tool.",
+      "Only same-language routes (frozen two_stage_tool_route_exact_language_v1 policy).",
+      "Checklist rendering must match the frozen preflight v5 retrieved/rendered asset sets for every ticket and seed."
+    ],
+    "forbidden": [
+      "Any non-under route event outside the exact 15-tuple allowlist.",
+      "Any cross-language route execution.",
+      "Any new resolution on the 15 allowlisted non-under tickets relative to paired control.",
+      "Any label-aware correct-outcome loss on the 15 allowlisted non-under tickets.",
+      "Any retrieval/injected/checklist asset set differing from frozen preflight v5.",
+      "Any change to candidates, alpha, retrieval policy, runtime top-k, temperature, seeds, config, or S0 hooks."
+    ],
+    "budget": {
+      "max_non_under_events_per_ticket_per_seed": 1,
+      "max_non_under_events_per_seed": 15,
+      "max_non_under_events_total_across_3_seeds": 45,
+      "max_cross_language_route_events": 0,
+      "max_new_resolutions_on_allowlist_tickets": 0,
+      "max_correct_losses_on_allowlist_tickets": 0
+    },
+    "allowlist_tuples": [
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200055",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200061",
+        "asset_id": "exp_70f407aeedf8",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-300068",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300010",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200005",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config"
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-300063",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_15_seed_pyjwt",
+        "ticket_id": "T-2026-910002",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "pre_abstain",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_16_seed_python_ecdsa",
+        "ticket_id": "T-2026-930001",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160003",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160006",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190001",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config"
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190004",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config"
+      },
+      {
+        "fold_id": "fold_22_unseen_python_jose",
+        "ticket_id": "T-2026-940004",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "pre_abstain",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def"
+      }
+    ]
+  },
+  "inputs": {
+    "audit": {
+      "path": "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v5/non_under_fallback_audit.json",
+      "sha256": "22e8d8ea5111c2ff39e11f63b82ee273292b7260989fbf04dd4391cc75f14038"
+    },
+    "results_root": "deploy/results/m4_w5_rsi_stat_protocol_27b_v2",
+    "folds_dir": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_pqc_name_v2",
+    "candidates_root": "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v2_deterministic_v5",
+    "labels": {
+      "path": "data-module/expansion/seen_expansion_pool_v2/seen_expansion_466_labels.jsonl",
+      "sha256": "ffb4b7f1313b4b1d4cb07457b3cc899c0d5dd0623f8961b6db029c3e858f5281"
+    },
+    "preflight": {
+      "path": "data-module/expansion/seen_expansion_pool_v2/seen_expansion_466_pqc_name_v2_folds_preflight_v5.json",
+      "sha256": "1d7716b2142202d09fdfb5dc89556a1cb0546236a997c02f36cdddd92cb9674a"
+    }
+  },
+  "summary": {
+    "folds_checked": 23,
+    "reps": [
+      1,
+      2,
+      3
+    ],
+    "allowlist_event_count": 15,
+    "allowlist_ticket_count": 15,
+    "observed_non_under_event_count": 95,
+    "observed_allowlisted_event_count": 38,
+    "missing_allowlist_event_count": 2,
+    "unexpected_non_under_event_count": 57,
+    "non_under_events_by_rep": {
+      "1": 31,
+      "2": 32,
+      "3": 32
+    },
+    "max_non_under_events_per_seed": 15,
+    "max_non_under_events_per_ticket_per_seed": 1,
+    "observed_non_under_events": [
+      {
+        "fold_id": "fold_03_exp_apache_shiro",
+        "ticket_id": "T-2027-100031",
+        "asset_id": "exp_eeb9e7fb533c",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_03_exp_apache_shiro",
+        "ticket_id": "T-2027-100043",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+        "ticket_id": "T-2027-200084",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+        "ticket_id": "T-2027-200085",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+        "ticket_id": "T-2027-200093",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+        "ticket_id": "T-2027-200084",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+        "ticket_id": "T-2027-200085",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+        "ticket_id": "T-2027-200093",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+        "ticket_id": "T-2027-200084",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+        "ticket_id": "T-2027-200085",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+        "ticket_id": "T-2027-200093",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200055",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200056",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200061",
+        "asset_id": "exp_70f407aeedf8",
+        "phase": "pre_resolution",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200066",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-300068",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200055",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200056",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200061",
+        "asset_id": "exp_70f407aeedf8",
+        "phase": "pre_resolution",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200066",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-300068",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200056",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200066",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-300066",
+        "asset_id": "exp_70f407aeedf8",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-300068",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_08_exp_django",
+        "ticket_id": "T-2027-100099",
+        "asset_id": "exp_e1ee3f7b39b5",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_08_exp_django",
+        "ticket_id": "T-2027-100099",
+        "asset_id": "exp_e1ee3f7b39b5",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_08_exp_django",
+        "ticket_id": "T-2027-100099",
+        "asset_id": "exp_e1ee3f7b39b5",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300010",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300028",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300010",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300028",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300010",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300028",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_10_exp_netty",
+        "ticket_id": "T-2027-200076",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_10_exp_netty",
+        "ticket_id": "T-2027-200076",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_10_exp_netty",
+        "ticket_id": "T-2027-200076",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_12_exp_pyca_cryptography",
+        "ticket_id": "T-2027-100009",
+        "asset_id": "exp_e1ee3f7b39b5",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_12_exp_pyca_cryptography",
+        "ticket_id": "T-2027-100025",
+        "asset_id": "exp_e1ee3f7b39b5",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_12_exp_pyca_cryptography",
+        "ticket_id": "T-2027-100009",
+        "asset_id": "exp_e1ee3f7b39b5",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_12_exp_pyca_cryptography",
+        "ticket_id": "T-2027-100025",
+        "asset_id": "exp_e1ee3f7b39b5",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_12_exp_pyca_cryptography",
+        "ticket_id": "T-2027-100009",
+        "asset_id": "exp_e1ee3f7b39b5",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_12_exp_pyca_cryptography",
+        "ticket_id": "T-2027-100025",
+        "asset_id": "exp_e1ee3f7b39b5",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200005",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200011",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200015",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-300063",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-300065",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200005",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200011",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200015",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-300063",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-300065",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200005",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200011",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200015",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-300063",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-300065",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_15_seed_pyjwt",
+        "ticket_id": "T-2026-910002",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "pre_abstain",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_15_seed_pyjwt",
+        "ticket_id": "T-2026-910002",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "pre_abstain",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_15_seed_pyjwt",
+        "ticket_id": "T-2026-910002",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "pre_abstain",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_16_seed_python_ecdsa",
+        "ticket_id": "T-2026-930001",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_16_seed_python_ecdsa",
+        "ticket_id": "T-2026-930001",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_16_seed_python_ecdsa",
+        "ticket_id": "T-2026-930001",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_18_unseen_javacard_fido2",
+        "ticket_id": "T-2026-620007",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_18_unseen_javacard_fido2",
+        "ticket_id": "T-2026-620008",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_18_unseen_javacard_fido2",
+        "ticket_id": "T-2026-620007",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_18_unseen_javacard_fido2",
+        "ticket_id": "T-2026-620008",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_18_unseen_javacard_fido2",
+        "ticket_id": "T-2026-620007",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_18_unseen_javacard_fido2",
+        "ticket_id": "T-2026-620008",
+        "asset_id": "exp_edcce937461d",
+        "phase": "pre_resolution",
+        "gap_field": "usage",
+        "tool": "find_calls",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160003",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160006",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-560014",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160003",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160006",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160012",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-560014",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160003",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160006",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-560014",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190001",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190004",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190001",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190004",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190001",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190004",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "java",
+        "asset_languages": [
+          "java"
+        ]
+      },
+      {
+        "fold_id": "fold_22_unseen_python_jose",
+        "ticket_id": "T-2026-940004",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "fallback",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_22_unseen_python_jose",
+        "ticket_id": "T-2026-940004",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "fallback",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      },
+      {
+        "fold_id": "fold_22_unseen_python_jose",
+        "ticket_id": "T-2026-940004",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "fallback",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true,
+        "ticket_language": "python",
+        "asset_languages": [
+          "python"
+        ]
+      }
+    ],
+    "observed_allowlisted_events": [
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200055",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-300068",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200055",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-300068",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-300068",
+        "asset_id": "exp_da4ffbc5242a",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300010",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300010",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_09_exp_keycloak",
+        "ticket_id": "T-2027-300010",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200005",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-300063",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200005",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-300063",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200005",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-200009",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_13_exp_tink_java",
+        "ticket_id": "T-2027-300063",
+        "asset_id": "exp_ad525571421f",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_15_seed_pyjwt",
+        "ticket_id": "T-2026-910002",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "pre_abstain",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_15_seed_pyjwt",
+        "ticket_id": "T-2026-910002",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "pre_abstain",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_15_seed_pyjwt",
+        "ticket_id": "T-2026-910002",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "pre_abstain",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_16_seed_python_ecdsa",
+        "ticket_id": "T-2026-930001",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_16_seed_python_ecdsa",
+        "ticket_id": "T-2026-930001",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_16_seed_python_ecdsa",
+        "ticket_id": "T-2026-930001",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160003",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160006",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160003",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160006",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160003",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_20_unseen_jwskate",
+        "ticket_id": "T-2026-160006",
+        "asset_id": "exp_0bc2da98af75",
+        "phase": "fallback",
+        "gap_field": "curve",
+        "tool": "trace_symbol_def",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190001",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190004",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 1,
+        "seed": 101,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190001",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190004",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 2,
+        "seed": 102,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190001",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      },
+      {
+        "fold_id": "fold_21_unseen_kafka_e2ee",
+        "ticket_id": "T-2026-190004",
+        "asset_id": "exp_521dee21b6ba",
+        "phase": "fallback",
+        "gap_field": "key_size",
+        "tool": "lookup_config",
+        "rep": 3,
+        "seed": 103,
+        "same_language": true
+      }
+    ],
+    "missing_allowlist_events": [
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "ticket_id": "T-2027-200061",
+        "asset_id": "exp_70f407aeedf8",
+        "phase": "fallback",
+        "gap_field": "mode",
+        "tool": "trace_symbol_def"
+      },
+      {
+        "fold_id": "fold_22_unseen_python_jose",
+        "ticket_id": "T-2026-940004",
+        "asset_id": "exp_eaee800c5427",
+        "phase": "pre_abstain",
+        "gap_field": "primitive",
+        "tool": "trace_symbol_def"
+      }
+    ],
+    "cross_language_route_event_count": 0,
+    "checklist_rows_checked": 1398,
+    "checklist_rows_missing_preflight": 0,
+    "checklist_mismatch_count": 0,
+    "allowlist_ticket_outcome_count": 45,
+    "new_resolution_count": 3,
+    "correct_loss_count": 3,
+    "new_resolutions": [
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "rep": 1,
+        "seed": 101,
+        "ticket_id": "T-2027-200055",
+        "label_fact_status": "Insufficient",
+        "base_resolved": false,
+        "trial_resolved": true,
+        "base_correct": true,
+        "trial_correct": false,
+        "new_resolution": true,
+        "correct_loss": true
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "rep": 2,
+        "seed": 102,
+        "ticket_id": "T-2027-300068",
+        "label_fact_status": "Insufficient",
+        "base_resolved": false,
+        "trial_resolved": true,
+        "base_correct": true,
+        "trial_correct": false,
+        "new_resolution": true,
+        "correct_loss": true
+      },
+      {
+        "fold_id": "fold_22_unseen_python_jose",
+        "rep": 1,
+        "seed": 101,
+        "ticket_id": "T-2026-940004",
+        "label_fact_status": "Insufficient",
+        "base_resolved": false,
+        "trial_resolved": true,
+        "base_correct": true,
+        "trial_correct": false,
+        "new_resolution": true,
+        "correct_loss": true
+      }
+    ],
+    "correct_losses": [
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "rep": 1,
+        "seed": 101,
+        "ticket_id": "T-2027-200055",
+        "label_fact_status": "Insufficient",
+        "base_resolved": false,
+        "trial_resolved": true,
+        "base_correct": true,
+        "trial_correct": false,
+        "new_resolution": true,
+        "correct_loss": true
+      },
+      {
+        "fold_id": "fold_07_exp_bc_java",
+        "rep": 2,
+        "seed": 102,
+        "ticket_id": "T-2027-300068",
+        "label_fact_status": "Insufficient",
+        "base_resolved": false,
+        "trial_resolved": true,
+        "base_correct": true,
+        "trial_correct": false,
+        "new_resolution": true,
+        "correct_loss": true
+      },
+      {
+        "fold_id": "fold_22_unseen_python_jose",
+        "rep": 1,
+        "seed": 101,
+        "ticket_id": "T-2026-940004",
+        "label_fact_status": "Insufficient",
+        "base_resolved": false,
+        "trial_resolved": true,
+        "base_correct": true,
+        "trial_correct": false,
+        "new_resolution": true,
+        "correct_loss": true
+      }
+    ],
+    "violation_count": 66
+  },
+  "violations": [
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_03_exp_apache_shiro",
+      "rep": 3,
+      "ticket_id": "T-2027-100031",
+      "asset_id": "exp_eeb9e7fb533c",
+      "phase": "fallback",
+      "gap_field": "mode",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_03_exp_apache_shiro",
+      "rep": 3,
+      "ticket_id": "T-2027-100043",
+      "asset_id": "exp_521dee21b6ba",
+      "phase": "fallback",
+      "gap_field": "key_size",
+      "tool": "lookup_config",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+      "rep": 1,
+      "ticket_id": "T-2027-200084",
+      "asset_id": "exp_ad525571421f",
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+      "rep": 1,
+      "ticket_id": "T-2027-200085",
+      "asset_id": "exp_ad525571421f",
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+      "rep": 1,
+      "ticket_id": "T-2027-200093",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+      "rep": 2,
+      "ticket_id": "T-2027-200084",
+      "asset_id": "exp_ad525571421f",
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+      "rep": 2,
+      "ticket_id": "T-2027-200085",
+      "asset_id": "exp_ad525571421f",
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+      "rep": 2,
+      "ticket_id": "T-2027-200093",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+      "rep": 3,
+      "ticket_id": "T-2027-200084",
+      "asset_id": "exp_ad525571421f",
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+      "rep": 3,
+      "ticket_id": "T-2027-200085",
+      "asset_id": "exp_ad525571421f",
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+      "rep": 3,
+      "ticket_id": "T-2027-200093",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "non_under_new_resolution",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 1,
+      "ticket_id": "T-2027-200055",
+      "base_resolved": false,
+      "trial_resolved": true
+    },
+    {
+      "kind": "non_under_correct_loss",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 1,
+      "ticket_id": "T-2027-200055"
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 1,
+      "ticket_id": "T-2027-200056",
+      "asset_id": "exp_da4ffbc5242a",
+      "phase": "fallback",
+      "gap_field": "mode",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 1,
+      "ticket_id": "T-2027-200061",
+      "asset_id": "exp_70f407aeedf8",
+      "phase": "pre_resolution",
+      "gap_field": "mode",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 1,
+      "ticket_id": "T-2027-200066",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 2,
+      "ticket_id": "T-2027-200056",
+      "asset_id": "exp_da4ffbc5242a",
+      "phase": "fallback",
+      "gap_field": "mode",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 2,
+      "ticket_id": "T-2027-200061",
+      "asset_id": "exp_70f407aeedf8",
+      "phase": "pre_resolution",
+      "gap_field": "mode",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 2,
+      "ticket_id": "T-2027-200066",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "non_under_new_resolution",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 2,
+      "ticket_id": "T-2027-300068",
+      "base_resolved": false,
+      "trial_resolved": true
+    },
+    {
+      "kind": "non_under_correct_loss",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 2,
+      "ticket_id": "T-2027-300068"
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 3,
+      "ticket_id": "T-2027-200056",
+      "asset_id": "exp_da4ffbc5242a",
+      "phase": "fallback",
+      "gap_field": "mode",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 3,
+      "ticket_id": "T-2027-200066",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_07_exp_bc_java",
+      "rep": 3,
+      "ticket_id": "T-2027-300066",
+      "asset_id": "exp_70f407aeedf8",
+      "phase": "fallback",
+      "gap_field": "mode",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_08_exp_django",
+      "rep": 1,
+      "ticket_id": "T-2027-100099",
+      "asset_id": "exp_e1ee3f7b39b5",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_08_exp_django",
+      "rep": 2,
+      "ticket_id": "T-2027-100099",
+      "asset_id": "exp_e1ee3f7b39b5",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_08_exp_django",
+      "rep": 3,
+      "ticket_id": "T-2027-100099",
+      "asset_id": "exp_e1ee3f7b39b5",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_09_exp_keycloak",
+      "rep": 1,
+      "ticket_id": "T-2027-300028",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_09_exp_keycloak",
+      "rep": 2,
+      "ticket_id": "T-2027-300028",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_09_exp_keycloak",
+      "rep": 3,
+      "ticket_id": "T-2027-300028",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_10_exp_netty",
+      "rep": 1,
+      "ticket_id": "T-2027-200076",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_10_exp_netty",
+      "rep": 2,
+      "ticket_id": "T-2027-200076",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_10_exp_netty",
+      "rep": 3,
+      "ticket_id": "T-2027-200076",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_12_exp_pyca_cryptography",
+      "rep": 1,
+      "ticket_id": "T-2027-100009",
+      "asset_id": "exp_e1ee3f7b39b5",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_12_exp_pyca_cryptography",
+      "rep": 1,
+      "ticket_id": "T-2027-100025",
+      "asset_id": "exp_e1ee3f7b39b5",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_12_exp_pyca_cryptography",
+      "rep": 2,
+      "ticket_id": "T-2027-100009",
+      "asset_id": "exp_e1ee3f7b39b5",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_12_exp_pyca_cryptography",
+      "rep": 2,
+      "ticket_id": "T-2027-100025",
+      "asset_id": "exp_e1ee3f7b39b5",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_12_exp_pyca_cryptography",
+      "rep": 3,
+      "ticket_id": "T-2027-100009",
+      "asset_id": "exp_e1ee3f7b39b5",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_12_exp_pyca_cryptography",
+      "rep": 3,
+      "ticket_id": "T-2027-100025",
+      "asset_id": "exp_e1ee3f7b39b5",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_13_exp_tink_java",
+      "rep": 1,
+      "ticket_id": "T-2027-200011",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_13_exp_tink_java",
+      "rep": 1,
+      "ticket_id": "T-2027-200015",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_13_exp_tink_java",
+      "rep": 1,
+      "ticket_id": "T-2027-300065",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_13_exp_tink_java",
+      "rep": 2,
+      "ticket_id": "T-2027-200011",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_13_exp_tink_java",
+      "rep": 2,
+      "ticket_id": "T-2027-200015",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_13_exp_tink_java",
+      "rep": 2,
+      "ticket_id": "T-2027-300065",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_13_exp_tink_java",
+      "rep": 3,
+      "ticket_id": "T-2027-200011",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_13_exp_tink_java",
+      "rep": 3,
+      "ticket_id": "T-2027-200015",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_13_exp_tink_java",
+      "rep": 3,
+      "ticket_id": "T-2027-300065",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_18_unseen_javacard_fido2",
+      "rep": 1,
+      "ticket_id": "T-2026-620007",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_18_unseen_javacard_fido2",
+      "rep": 1,
+      "ticket_id": "T-2026-620008",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_18_unseen_javacard_fido2",
+      "rep": 2,
+      "ticket_id": "T-2026-620007",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_18_unseen_javacard_fido2",
+      "rep": 2,
+      "ticket_id": "T-2026-620008",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_18_unseen_javacard_fido2",
+      "rep": 3,
+      "ticket_id": "T-2026-620007",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_18_unseen_javacard_fido2",
+      "rep": 3,
+      "ticket_id": "T-2026-620008",
+      "asset_id": "exp_edcce937461d",
+      "phase": "pre_resolution",
+      "gap_field": "usage",
+      "tool": "find_calls",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_20_unseen_jwskate",
+      "rep": 1,
+      "ticket_id": "T-2026-560014",
+      "asset_id": "exp_0bc2da98af75",
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_20_unseen_jwskate",
+      "rep": 2,
+      "ticket_id": "T-2026-160012",
+      "asset_id": "exp_0bc2da98af75",
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_20_unseen_jwskate",
+      "rep": 2,
+      "ticket_id": "T-2026-560014",
+      "asset_id": "exp_0bc2da98af75",
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_20_unseen_jwskate",
+      "rep": 3,
+      "ticket_id": "T-2026-560014",
+      "asset_id": "exp_0bc2da98af75",
+      "phase": "fallback",
+      "gap_field": "curve",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_22_unseen_python_jose",
+      "rep": 1,
+      "ticket_id": "T-2026-940004",
+      "asset_id": "exp_eaee800c5427",
+      "phase": "fallback",
+      "gap_field": "primitive",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "non_under_new_resolution",
+      "fold_id": "fold_22_unseen_python_jose",
+      "rep": 1,
+      "ticket_id": "T-2026-940004",
+      "base_resolved": false,
+      "trial_resolved": true
+    },
+    {
+      "kind": "non_under_correct_loss",
+      "fold_id": "fold_22_unseen_python_jose",
+      "rep": 1,
+      "ticket_id": "T-2026-940004"
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_22_unseen_python_jose",
+      "rep": 2,
+      "ticket_id": "T-2026-940004",
+      "asset_id": "exp_eaee800c5427",
+      "phase": "fallback",
+      "gap_field": "primitive",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "unexpected_non_under_event",
+      "fold_id": "fold_22_unseen_python_jose",
+      "rep": 3,
+      "ticket_id": "T-2026-940004",
+      "asset_id": "exp_eaee800c5427",
+      "phase": "fallback",
+      "gap_field": "primitive",
+      "tool": "trace_symbol_def",
+      "same_language": true
+    },
+    {
+      "kind": "per_seed_budget_exceeded",
+      "rep": 1,
+      "observed": 31,
+      "limit": 15
+    },
+    {
+      "kind": "per_seed_budget_exceeded",
+      "rep": 2,
+      "observed": 32,
+      "limit": 15
+    },
+    {
+      "kind": "per_seed_budget_exceeded",
+      "rep": 3,
+      "observed": 32,
+      "limit": 15
+    }
+  ],
+  "gates": {
+    "allowlisted_non_under_events_only": false,
+    "non_under_event_budget_valid": false,
+    "cross_language_routes_zero": true,
+    "non_under_outcome_guard": false,
+    "checklist_matches_preflight": true,
+    "all_folds_reps_present": true
+  },
+  "passed_all_constraints": false
+}
