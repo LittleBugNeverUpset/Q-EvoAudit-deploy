@@ -1,0 +1,354 @@
+{
+  "version": "w5-seen-expansion-v3-p0-preflight-v2",
+  "created": "2026-12-28",
+  "policy": {
+    "retrieval_mode": "two_stage_exact_language",
+    "route_policy": "p0_guard_v1",
+    "exact_language_all_asset_types": true,
+    "structural_trigger_keys": [
+      "language",
+      "l4",
+      "call_family",
+      "primitive_hint"
+    ],
+    "disable_usage_pre_resolution": true,
+    "non_usage_pre_resolution_requires_missing_field": true,
+    "pre_abstain_requires_missing_field": true,
+    "gap_fill_requires_missing_field": true,
+    "fallback_requires_primitive_hint_not_progressed_missing_field": true,
+    "max_route_events_per_ticket": 1,
+    "post_route_outcome_guard": true
+  },
+  "inputs": {
+    "folds_dir": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_pqc_name_v3",
+    "labels": "data-module/expansion/seen_expansion_pool_v3/seen_expansion_566_labels.jsonl",
+    "candidates_root": "deploy/m2-server/data/experience/loro_seen_expansion_pqc_name_v3_deterministic_v2",
+    "observed_results_root": "deploy/results/m4_w5_rsi_stat_protocol_27b_v3",
+    "labels_split": "seen_expansion_pool_v3",
+    "heldout_touched": false,
+    "unseen_dev_touched": false,
+    "test_v1_touched": false
+  },
+  "summary": {
+    "folds": 23,
+    "tickets": 566,
+    "candidate_rows": 644,
+    "unique_assets": 36,
+    "baseline_under_tickets": 83,
+    "raw_retrieved_tickets": 261,
+    "raw_retrieved_assets": 388,
+    "tickets_with_hint_retrieved": 124,
+    "tickets_with_route_retrieved": 202,
+    "tickets_rendered": 125,
+    "rendered_assets": 135,
+    "tickets_with_hint_rendered": 124,
+    "tickets_with_route_rendered": 11,
+    "structural_mismatch_routes_retrieved": 181,
+    "structural_mismatch_routes_rendered": 0,
+    "cross_language_retrieved": 0,
+    "shape_rows_evaluated": 1132,
+    "shape_sources": {
+      "baseline_A0_rep1.jsonl": 566,
+      "baseline_A0_rep2.jsonl": 566
+    },
+    "envelope_events": 8,
+    "envelope_events_by_phase": {
+      "fallback": 8
+    },
+    "envelope_events_under": 8,
+    "envelope_events_under_by_phase": {
+      "fallback": 8
+    },
+    "envelope_events_non_under": 0,
+    "envelope_events_non_under_by_phase": {},
+    "envelope_under_tickets": 8,
+    "envelope_non_under_tickets": 0,
+    "max_non_under_events_per_ticket": 0,
+    "worst_case_non_under_per_seed": 0,
+    "worst_case_non_under_total_3seeds": 0,
+    "source_event_counts": {
+      "row_shape": 8
+    },
+    "historical_route_events_observed": 0,
+    "historical_route_events_retained_by_p0": 0,
+    "historical_route_events_dropped_by_p0": 0,
+    "historical_dropped_reasons": {},
+    "synthetic_all_phase_sensitivity": {
+      "under_tickets": {
+        "fallback": 8,
+        "gap_fill": 9
+      },
+      "non_under_tickets": {
+        "fallback": 3,
+        "gap_fill": 14
+      },
+      "note": "Hypothetical phase flips beyond all observed control/trial row shapes; reported for risk transparency, not a runtime allowlist. Runtime audit permits zero non-under events."
+    }
+  },
+  "gates": {
+    "completed_all_folds": true,
+    "candidate_library_complete": true,
+    "all_candidates_gate_pass": true,
+    "all_assets_privacy_policy_clean": true,
+    "cross_language_retrieval_zero": true,
+    "structurally_mismatched_route_not_rendered": true,
+    "observed_phase_envelope_non_under_zero": true,
+    "non_under_per_ticket_budget": true,
+    "non_under_per_seed_budget": true,
+    "non_under_total_budget_3seeds": true,
+    "non_under_new_resolution_zero": true,
+    "non_under_correct_loss_zero": true,
+    "phase_consistency": true,
+    "all_under_events_route_only_hooks": true,
+    "historical_phase_templates_explained": true
+  },
+  "passed_all_gates": true,
+  "non_under_events": [],
+  "under_events": [
+    {
+      "fold_id": "fold_07_exp_bc_java",
+      "ticket_id": "T-2027-300070",
+      "source": "row_shape:baseline_A0_rep1.jsonl",
+      "baseline_under": true,
+      "phase": "fallback",
+      "asset_id": "exp_edcce937461d",
+      "gap_field": "usage",
+      "tool": "find_calls"
+    },
+    {
+      "fold_id": "fold_07_exp_bc_java",
+      "ticket_id": "T-2027-300071",
+      "source": "row_shape:baseline_A0_rep1.jsonl",
+      "baseline_under": true,
+      "phase": "fallback",
+      "asset_id": "exp_edcce937461d",
+      "gap_field": "usage",
+      "tool": "find_calls"
+    },
+    {
+      "fold_id": "fold_07_exp_bc_java",
+      "ticket_id": "T-2027-400061",
+      "source": "row_shape:baseline_A0_rep1.jsonl",
+      "baseline_under": true,
+      "phase": "fallback",
+      "asset_id": "exp_edcce937461d",
+      "gap_field": "usage",
+      "tool": "find_calls"
+    },
+    {
+      "fold_id": "fold_07_exp_bc_java",
+      "ticket_id": "T-2027-400062",
+      "source": "row_shape:baseline_A0_rep1.jsonl",
+      "baseline_under": true,
+      "phase": "fallback",
+      "asset_id": "exp_edcce937461d",
+      "gap_field": "usage",
+      "tool": "find_calls"
+    },
+    {
+      "fold_id": "fold_07_exp_bc_java",
+      "ticket_id": "T-2027-400063",
+      "source": "row_shape:baseline_A0_rep1.jsonl",
+      "baseline_under": true,
+      "phase": "fallback",
+      "asset_id": "exp_edcce937461d",
+      "gap_field": "usage",
+      "tool": "find_calls"
+    },
+    {
+      "fold_id": "fold_07_exp_bc_java",
+      "ticket_id": "T-2027-400064",
+      "source": "row_shape:baseline_A0_rep1.jsonl",
+      "baseline_under": true,
+      "phase": "fallback",
+      "asset_id": "exp_edcce937461d",
+      "gap_field": "usage",
+      "tool": "find_calls"
+    },
+    {
+      "fold_id": "fold_19_unseen_jeap_crypto",
+      "ticket_id": "T-2027-400073",
+      "source": "row_shape:baseline_A0_rep1.jsonl",
+      "baseline_under": true,
+      "phase": "fallback",
+      "asset_id": "exp_edcce937461d",
+      "gap_field": "usage",
+      "tool": "find_calls"
+    },
+    {
+      "fold_id": "fold_19_unseen_jeap_crypto",
+      "ticket_id": "T-2027-400074",
+      "source": "row_shape:baseline_A0_rep1.jsonl",
+      "baseline_under": true,
+      "phase": "fallback",
+      "asset_id": "exp_edcce937461d",
+      "gap_field": "usage",
+      "tool": "find_calls"
+    }
+  ],
+  "gate_failures": [],
+  "cross_language_retrieved_examples": [],
+  "per_fold": {
+    "fold_01_exp_apache_commons_codec": {
+      "tickets": 50,
+      "baseline_under": 4,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_02_exp_apache_commons_crypto": {
+      "tickets": 3,
+      "baseline_under": 0,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_03_exp_apache_shiro": {
+      "tickets": 30,
+      "baseline_under": 3,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_04_exp_argon2_cffi": {
+      "tickets": 9,
+      "baseline_under": 1,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_05_exp_aws_encryption_sdk_java": {
+      "tickets": 22,
+      "baseline_under": 5,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_06_exp_aws_encryption_sdk_python": {
+      "tickets": 26,
+      "baseline_under": 5,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_07_exp_bc_java": {
+      "tickets": 37,
+      "baseline_under": 14,
+      "events_total": 12,
+      "events_non_under": 0,
+      "events_under": 12
+    },
+    "fold_08_exp_django": {
+      "tickets": 44,
+      "baseline_under": 6,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_09_exp_keycloak": {
+      "tickets": 34,
+      "baseline_under": 5,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_10_exp_netty": {
+      "tickets": 16,
+      "baseline_under": 3,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_11_exp_pyca_bcrypt": {
+      "tickets": 6,
+      "baseline_under": 0,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_12_exp_pyca_cryptography": {
+      "tickets": 47,
+      "baseline_under": 1,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_13_exp_tink_java": {
+      "tickets": 35,
+      "baseline_under": 5,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_14_exp_tink_py": {
+      "tickets": 40,
+      "baseline_under": 7,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_15_seed_pyjwt": {
+      "tickets": 37,
+      "baseline_under": 0,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_16_seed_python_ecdsa": {
+      "tickets": 35,
+      "baseline_under": 2,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_17_seed_python_rsa": {
+      "tickets": 11,
+      "baseline_under": 0,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_18_unseen_javacard_fido2": {
+      "tickets": 13,
+      "baseline_under": 3,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_19_unseen_jeap_crypto": {
+      "tickets": 12,
+      "baseline_under": 4,
+      "events_total": 4,
+      "events_non_under": 0,
+      "events_under": 4
+    },
+    "fold_20_unseen_jwskate": {
+      "tickets": 22,
+      "baseline_under": 0,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_21_unseen_kafka_e2ee": {
+      "tickets": 4,
+      "baseline_under": 0,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_22_unseen_python_jose": {
+      "tickets": 29,
+      "baseline_under": 13,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    },
+    "fold_23_unseen_spring_ruoyi": {
+      "tickets": 4,
+      "baseline_under": 2,
+      "events_total": 0,
+      "events_non_under": 0,
+      "events_under": 0
+    }
+  }
+}
