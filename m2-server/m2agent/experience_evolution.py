@@ -769,6 +769,20 @@ def shape_gate_violations(asset: dict[str, Any],
         violations.append(
             "shape_abstain_without_gap_requires_pre_abstain: cluster cards "
             "abstain without a gap; set action.allow_pre_abstain=true")
+    if action.get("allow_pre_abstain"):
+        statuses = {
+            str((card.get("target") or {}).get("fact_status") or "")
+            .strip().lower()
+            for card in cards
+        }
+        statuses.discard("")
+        if "complete" in statuses and statuses & {
+                "insufficient", "unknown"}:
+            violations.append(
+                "label_conflict_pre_abstain: trigger-matched cards mix "
+                "Complete and unresolved/Insufficient targets under one "
+                "structural context; a pre-abstain route cannot separate "
+                "conflicting label policies")
     if shapes and shapes <= {"resolved_with_tools", "other"}:
         violations.append(
             "shape_resolved_with_tools_route_inert: model already called "
@@ -1598,7 +1612,7 @@ def _route_action_with_flags(
     shapes = _cluster_shapes(cluster)
     fields = action.get("when_gap")
     field_list = fields if isinstance(fields, list) else [fields]
-    if "abstain_without_gap" in shapes or _is_over_resolution_cluster(cluster):
+    if "abstain_without_gap" in shapes:
         action["allow_pre_abstain"] = True
     pre_fields = set(_PRE_RESOLUTION_SUPPORTED_FIELDS)
     if not allow_usage_pre_resolution:
@@ -1901,6 +1915,17 @@ def propose_deterministic(
                 for card_id in cluster.get("card_ids") or []
                 if str(card_id) in card_by_id
             ]
+            matched_ids = {
+                str(card.get("card_id") or "") for card in matched_cards
+            }
+            for card in cards:
+                if condition_matches(
+                        asset.get("when") or {},
+                        card.get("structural") or {}):
+                    card_id = str(card.get("card_id") or "")
+                    if card_id and card_id not in matched_ids:
+                        matched_cards.append(card)
+                        matched_ids.add(card_id)
             if shape_gate_violations(asset, matched_cards):
                 continue
             proposals.append(asset)

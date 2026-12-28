@@ -1,0 +1,73 @@
+{
+  "version": "w5-rsi-proposer-v1",
+  "mode": "deterministic",
+  "coverage_aware": true,
+  "proposer_role": "deterministic_v4",
+  "through_batch": null,
+  "inputs": {
+    "cards": {
+      "path": "data/rsi_batches/loro_seen_expansion_pqc_name_v3/fold_14_exp_tink_py/train_failure_cards.jsonl",
+      "sha256": "21bf4dc815907560896cac8b34c599fdd39f17d5cb3b9b5ece58a782418f4267",
+      "count": 129
+    },
+    "existing_assets": null
+  },
+  "outputs": {
+    "assets": {
+      "path": "data/experience/loro_seen_expansion_pqc_name_v3_deterministic_v2/fold_14_exp_tink_py/candidates.jsonl",
+      "sha256": "f4732f24356d56d582e84dca157297e0a35a3f8ebcec85db124d5593052183e4",
+      "count": 28
+    },
+    "new_assets": 28,
+    "rejected": 0
+  },
+  "new_asset_ids": [
+    "exp_eddc404e4031",
+    "exp_818c02abbcc6",
+    "exp_981a69015bb3",
+    "exp_7ddec9ef0fcf",
+    "exp_133003ba9024",
+    "exp_6afeb5f0c590",
+    "exp_9a59d5713a2c",
+    "exp_9b8d2d6b673e",
+    "exp_562e6fbe47be",
+    "exp_5365d210df50",
+    "exp_9b786f27fca7",
+    "exp_82dc4eeb758e",
+    "exp_9b270894c56c",
+    "exp_49f95dd2ddbb",
+    "exp_521dee21b6ba",
+    "exp_e1ee3f7b39b5",
+    "exp_02e407cf192e",
+    "exp_ea9535e35ed6",
+    "exp_edcce937461d",
+    "exp_de31be87f6da",
+    "exp_e3a6b0d9c03d",
+    "exp_b2e0e1c47bec",
+    "exp_991479be605c",
+    "exp_e0af385363dd",
+    "exp_17216c8bb6ab",
+    "exp_9259f59f2c7d",
+    "exp_50f16d7685d9",
+    "exp_21067c20947c"
+  ],
+  "context": {
+    "num_ctx": 8192,
+    "max_tokens": 2048,
+    "compact_cards": true,
+    "failure_clusters": 83,
+    "coverage_aware": true,
+    "max_hint_assets": 12,
+    "max_route_assets": 16,
+    "route_shape_coverage": true,
+    "min_route_support": 1,
+    "prefer_routes": false,
+    "coarse_routes": true,
+    "allow_usage_pre_resolution": true,
+    "proposer_version": "deterministic_v4",
+    "target_families": 40,
+    "chunks": 0,
+    "prompt_chars": [],
+    "max_prompt_chars": 0
+  }
+}

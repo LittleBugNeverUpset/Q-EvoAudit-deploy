@@ -1258,9 +1258,93 @@ def test_deterministic_singleton_over_resolution_route_aligns_hooks():
     action = route["action"]
     assert action["tool"] == "trace_symbol_def"
     assert action["when_gap"] == "primitive"
-    assert action["allow_pre_abstain"] is True
+    # Over-resolution clusters resolve without a gap; they guard null-field
+    # pre-resolution but must not enable pre-abstain by themselves.
+    assert not action.get("allow_pre_abstain")
     assert action["allow_pre_resolution"] is True
     assert shape_gate_violations(route, [card]) == []
+
+
+def test_over_resolution_route_rejected_when_matched_abstain_card_conflicts():
+    over_card = {
+        "card_id": "fc_over_conflict",
+        "batch": "w5_dev_seen146",
+        "structural": {
+            "language": "python", "call_family": "jwt.encode",
+            "primitive_hint": "unknown", "l4": True,
+            "source_rule_id": "py_jwt_encode",
+        },
+        "target": {
+            "fact_status": "Insufficient", "primitive": "UNKNOWN",
+            "mode_or_curve": None, "key_size": None,
+            "usage_context": "Test_Vector",
+        },
+        "predicted": {
+            "primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+            "key_size": None, "usage": "Test_Vector",
+        },
+        "feedback": {
+            "failure_keys": [
+                "crypto_error:mode_or_curve", "crypto_error:primitive",
+                "over_resolution",
+            ],
+            "failure_kinds": ["crypto_error", "over_resolution"],
+            "resolution_status": "resolved", "tool_calls": 0,
+            "tools_used": [], "gap_fields": [], "gap_types": {},
+        },
+    }
+    abstain_card = {
+        **over_card,
+        "card_id": "fc_under_conflict",
+        "batch": "exp_targeted_02",
+        "target": {
+            "fact_status": "Complete", "primitive": "HMAC",
+            "mode_or_curve": "HMAC-SHA256", "key_size": 48,
+            "usage_context": "Test_Vector",
+        },
+        "predicted": {
+            "primitive": "UNKNOWN", "mode": None, "curve": None,
+            "key_size": None, "usage": "Test_Vector",
+        },
+        "feedback": {
+            "failure_keys": ["under_resolution:unspecified"],
+            "failure_kinds": ["under_resolution"],
+            "resolution_status": "abstain", "tool_calls": 0,
+            "tools_used": [], "gap_fields": [], "gap_types": {},
+        },
+    }
+    assets = propose_deterministic(
+        [over_card, abstain_card], min_support=2, min_route_support=1,
+        coverage_aware=True, prefer_routes=True,
+        allow_usage_pre_resolution=True,
+        proposer_version="deterministic_v4")
+    routes = [a for a in assets if a["asset_type"] == "tool_route"]
+    assert all(not (a.get("action") or {}).get("allow_pre_abstain")
+               for a in routes if a["provenance"]["source_card_ids"] == [
+                   "fc_over_conflict"])
+    # A pre-abstain route from the under-resolution card would also match the
+    # over-resolution card; the full trigger-matched shape gate rejects it as
+    # a mixed Complete/Insufficient label-policy conflict.
+    assert routes == []
+    abstain_route = make_asset(
+        asset_type="tool_route",
+        title="Trace jwt encode before abstaining",
+        when={"language": "python", "call_family": "jwt.encode",
+              "l4": True, "primitive_hint": "unknown"},
+        action={
+            "tool": "trace_symbol_def", "when_gap": "primitive",
+            "expected_support": ["primitive", "mode"],
+            "allow_pre_abstain": True,
+            "args_template": {
+                "symbol": "{ticket.call_symbol}", "from_file": "{ticket.file}",
+            },
+        },
+        provenance={"source_card_ids": ["fc_under_conflict"]},
+    )
+    conflicts = shape_gate_violations(
+        abstain_route, [over_card, abstain_card])
+    assert any(v.startswith("label_conflict_pre_abstain")
+               for v in conflicts)
 
 
 def test_coverage_selection_prefers_route_at_equal_coverage():
