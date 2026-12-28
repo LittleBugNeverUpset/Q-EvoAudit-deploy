@@ -1194,11 +1194,48 @@ def _latest_active_assets(assets: Iterable[dict[str, Any]],
     return list(by_id.values())
 
 
+TWO_STAGE_EXACT_LANGUAGE = "two_stage_exact_language"
+SUPPORTED_RETRIEVAL_MODES = {"strict", "two_stage", TWO_STAGE_EXACT_LANGUAGE}
+ROUTE_STRUCTURAL_TRIGGER_KEYS = ("language", "l4", "call_family", "primitive_hint")
+
+
+def tool_route_trigger_matches(hint: dict[str, Any], ticket: Any) -> bool:
+    """Whether a route's concrete structural triggers match the ticket.
+
+    Retrieved payloads carry ``mismatched_keys`` from two-stage scoring; raw
+    asset dictionaries carry their full ``when`` block.  Both forms are
+    supported so runtime hooks and offline preflight use one rule.
+    """
+    when = hint.get("when")
+    if isinstance(when, dict):
+        features = ticket_features(ticket)
+        for key in ROUTE_STRUCTURAL_TRIGGER_KEYS:
+            if key in when and not condition_matches({key: when[key]}, features):
+                return False
+        return True
+    mismatched = hint.get("mismatched_keys")
+    if mismatched is not None:
+        return not any(
+            key in ROUTE_STRUCTURAL_TRIGGER_KEYS for key in mismatched)
+    return True
+
+
+def tool_route_has_trigger_key(hint: dict[str, Any], key: str) -> bool:
+    """Whether a route declared (and matched) a trigger key such as primitive_hint."""
+    when = hint.get("when")
+    if isinstance(when, dict):
+        return key in when
+    matched = hint.get("matched_keys")
+    if matched is not None:
+        return key in matched
+    return False
+
+
 def retrieve_assets(assets: Iterable[dict[str, Any]], features: dict[str, Any],
                     *, top_k: int = 3,
                     statuses: Iterable[str] = ("kept", "passed"),
                     retrieval_mode: str = "strict") -> list[dict[str, Any]]:
-    if retrieval_mode not in {"strict", "two_stage"}:
+    if retrieval_mode not in SUPPORTED_RETRIEVAL_MODES:
         raise ValueError(f"unsupported retrieval_mode: {retrieval_mode!r}")
     allowed_status = set(statuses)
     ranked: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
@@ -1223,7 +1260,8 @@ def retrieve_assets(assets: Iterable[dict[str, Any]], features: dict[str, Any],
             # language). Keep language as a soft recall signal for evidence
             # hints, but require an exact language match for tool_route so a
             # Java route cannot fire on a Python ticket (or vice versa).
-            if asset.get("asset_type") == "tool_route":
+            exact_language = retrieval_mode == TWO_STAGE_EXACT_LANGUAGE
+            if asset.get("asset_type") == "tool_route" or exact_language:
                 when_language = when.get("language")
                 if (when_language is not None
                         and not condition_matches(
@@ -1238,7 +1276,7 @@ def retrieve_assets(assets: Iterable[dict[str, Any]], features: dict[str, Any],
                 + 0.15 * min(1.0, specificity / 4.0)
                 + 0.10 * relevance + 0.10 * reliability, 4)
             extra = {
-                "retrieval_mode": "two_stage",
+                "retrieval_mode": retrieval_mode,
                 "semantic_score": semantic_score,
                 "matched_keys": matched_keys,
                 "mismatched_keys": mismatched_keys,
@@ -1343,7 +1381,8 @@ def render_experience_hints(
             # permission) must remain programmatic gap fallbacks; injecting
             # them into the model checklist can perturb already-supported
             # optional fields even when no route is executed.
-            if (item.get("retrieval_mode") == "two_stage"
+            if (item.get("retrieval_mode") in {
+                    "two_stage", TWO_STAGE_EXACT_LANGUAGE}
                     and not action.get("allow_pre_abstain")
                     and not action.get("allow_pre_resolution")):
                 continue

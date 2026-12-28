@@ -22,6 +22,7 @@ EXPERIENCE_ASSETS=${EXPERIENCE_ASSETS:-}
 EXPERIENCE_TOP_K=${EXPERIENCE_TOP_K:-3}
 EXPERIENCE_INCLUDE_CANDIDATES=${EXPERIENCE_INCLUDE_CANDIDATES:-0}
 EXPERIENCE_RETRIEVAL_MODE=${EXPERIENCE_RETRIEVAL_MODE:-}
+EXPERIENCE_ROUTE_POLICY=${EXPERIENCE_ROUTE_POLICY:-}
 FORCED_DIAGNOSTIC_TOOL=${FORCED_DIAGNOSTIC_TOOL:-none}
 OUT=${OUT:-../results/$RUN/results.jsonl}
 RUN_DIR=$(dirname "$OUT")
@@ -50,6 +51,7 @@ mkdir -p "$RUN_DIR"
   echo "experience_top_k: $EXPERIENCE_TOP_K"
   echo "experience_include_candidates: $EXPERIENCE_INCLUDE_CANDIDATES"
   echo "experience_retrieval_mode: ${EXPERIENCE_RETRIEVAL_MODE:-config/default}"
+  echo "experience_route_policy: ${EXPERIENCE_ROUTE_POLICY:-config/default}"
   echo "forced_diagnostic_tool: $FORCED_DIAGNOSTIC_TOOL"
   if [ -n "$EXPERIENCE_ASSETS" ] && [ -f "$EXPERIENCE_ASSETS" ]; then
     echo "experience_assets_sha256: $(sha256sum "$EXPERIENCE_ASSETS" | cut -d' ' -f1)"
@@ -77,6 +79,9 @@ if [ -n "$EXPERIENCE_ASSETS" ]; then
   ARGS+=(--experience-assets "$EXPERIENCE_ASSETS" --experience-top-k "$EXPERIENCE_TOP_K")
   if [ -n "$EXPERIENCE_RETRIEVAL_MODE" ]; then
     ARGS+=(--experience-retrieval-mode "$EXPERIENCE_RETRIEVAL_MODE")
+  fi
+  if [ -n "$EXPERIENCE_ROUTE_POLICY" ]; then
+    ARGS+=(--experience-route-policy "$EXPERIENCE_ROUTE_POLICY")
   fi
   if [ "$EXPERIENCE_INCLUDE_CANDIDATES" = "1" ]; then
     ARGS+=(--experience-include-candidates)

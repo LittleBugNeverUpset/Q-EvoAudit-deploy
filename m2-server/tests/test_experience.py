@@ -903,3 +903,100 @@ def test_flagged_tool_route_checklist_requires_relevant_missing_field():
         experience_hints=[route_mode],
     )
     assert hinted == base
+
+
+def test_two_stage_exact_language_rejects_cross_language_evidence_hint():
+    asset = _hint_asset()
+    java_jwt = ticket_features(_retrieval_ticket(
+        "java", "jwt.encode", primitive="HMAC"))
+    # Legacy two-stage keeps language soft for evidence_hint.
+    assert len(retrieve_assets(
+        [asset], java_jwt, retrieval_mode="two_stage")) == 1
+    # The opt-in exact-language mode rejects the cross-language evidence hint.
+    assert retrieve_assets(
+        [asset], java_jwt, retrieval_mode="two_stage_exact_language") == []
+    python_jwt = ticket_features(_retrieval_ticket(
+        "python", "jwt.encode", primitive="HMAC"))
+    exact = retrieve_assets(
+        [asset], python_jwt, retrieval_mode="two_stage_exact_language")
+    assert len(exact) == 1
+    assert exact[0]["retrieval_mode"] == "two_stage_exact_language"
+
+
+def test_two_stage_exact_language_keeps_passive_route_out_of_checklist():
+    passive = {
+        "asset_id": "exp_exact_passive",
+        "asset_type": "tool_route",
+        "retrieval_mode": "two_stage_exact_language",
+        "title": "Inspect mode only when a mode gap exists",
+        "action": {
+            "tool": "inspect_code_window",
+            "when_gap": "mode",
+            "expected_support": ["mode"],
+            "args_template": {
+                "file": "{ticket.file}", "line": "{ticket.line}", "radius": 20,
+            },
+            "allow_pre_abstain": False,
+            "allow_pre_resolution": False,
+        },
+    }
+    explicit = {
+        **passive,
+        "asset_id": "exp_exact_explicit",
+        "action": {**passive["action"], "allow_pre_abstain": True},
+    }
+    assert render_experience_hints([passive]) == []
+    rendered = render_experience_hints([explicit])
+    assert [item["id"] for item in rendered] == ["exp_exact_explicit"]
+
+
+def test_s0_cli_reads_p0_policy_and_exact_language_from_s5_config(
+        tmp_path, monkeypatch, capsys):
+    from m2agent import s0_cli
+    from m2agent.models import DummyModel
+
+    repo = tmp_path / "repos" / "demo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "a.py").write_text(
+        "def test_case(key):\n    token = jwt.encode(claims, key)\n",
+        encoding="utf-8")
+    ticket = _ticket()
+    ticket.update({"repo_id": "demo", "file": "src/a.py", "line": 2})
+    tickets_path = tmp_path / "tickets.jsonl"
+    tickets_path.write_text(json.dumps(ticket) + "\n", encoding="utf-8")
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({
+        "S0": {"max_rounds": 1, "max_tool_calls": 0, "max_tasks_per_round": 0},
+        "S2": {}, "S3": {"usage_resolver": "evidence_v2"},
+        "S5": {
+            "experience_retrieval": "two_stage_exact_language",
+            "experience_route_policy": "p0_guard_v1",
+        },
+    }), encoding="utf-8")
+    captured = {}
+    original_run_s0 = s0_cli.run_s0
+
+    def wrapped_run_s0(*args, **kwargs):
+        captured.update(kwargs)
+        return original_run_s0(*args, **kwargs)
+
+    class FakeOllama:
+        def __init__(self, **kwargs):
+            pass
+
+        def generate(self, messages):
+            return "not json"
+
+    monkeypatch.setattr(s0_cli, "OllamaModel", FakeOllama)
+    monkeypatch.setattr(s0_cli, "run_s0", wrapped_run_s0)
+    out = tmp_path / "results.jsonl"
+    rc = s0_cli.main([
+        "--tickets", str(tickets_path), "--repo-root", str(tmp_path / "repos"),
+        "--out", str(out), "--backend", "ollama", "--model", "fake",
+        "--scaffold-config", str(config_path), "--limit", "0",
+    ])
+    assert rc == 0
+    stdout = capsys.readouterr().out
+    assert '"experience_retrieval_mode": "two_stage_exact_language"' in stdout
+    assert '"experience_route_policy": "p0_guard_v1"' in stdout
+    assert captured["experience_route_policy"] == "p0_guard_v1"

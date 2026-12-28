@@ -1,0 +1,86 @@
+{
+  "version": "w5-rsi-p0-non-under-policy-v1",
+  "created": "2026-12-28",
+  "owner": "W5 seen-expansion v2 P0 guarded route/retrieval policy",
+  "policy": {
+    "retrieval_mode": "two_stage_exact_language",
+    "route_policy": "p0_guard_v1",
+    "exact_language_all_asset_types": true,
+    "structural_trigger_keys": [
+      "language",
+      "l4",
+      "call_family",
+      "primitive_hint"
+    ],
+    "disable_usage_pre_resolution": true,
+    "non_usage_pre_resolution_requires_missing_field": true,
+    "pre_abstain_requires_missing_field": true,
+    "gap_fill_requires_missing_field": true,
+    "fallback_requires_primitive_hint_not_progressed_missing_field": true,
+    "max_route_events_per_ticket": 1,
+    "post_route_outcome_guard": true
+  },
+  "scope": "Zero non-under route events in the conservative observed-phase envelope over 23 seen-expansion v2 folds; empty allowlist. Runtime audit still rejects every non-under action event.",
+  "definition_non_under_at_runtime": "Per seed, non-under means paired same-session control score_row under==0. P0 preflight envelope has 0 non-under events; all route events in the envelope are on baseline-under tickets.",
+  "allowed": [
+    "Only programmatic route events on baseline-under tickets in the observed runtime phase envelope may execute.",
+    "Only S0 hooks: pre_abstain (allowed when model abstains with 0 tool calls and no prior gaps), pre_resolution (non-usage fields only; usage disabled), gap_fill (passive route when gap has no valid tool), and fallback (supplemental when model tool made no progress, route has matched primitive_hint, missing field, expected_support, non-duplicate).",
+    "At most one route event per ticket.",
+    "Exact language match for all asset types in two_stage_exact_language mode; structurally matching tool_route triggers only.",
+    "Post-route outcome guard must pass: primitive non-null/non-UNKNOWN, required crypto fields non-null, route expected_support crypto fields non-null with field_evidence, and expected usage resolved."
+  ],
+  "forbidden": [
+    "Any non-under route or outcome event outside the empty allowlist.",
+    "Any cross-language retrieval or route action.",
+    "Any structurally mismatched tool_route rendered into the system checklist or executed.",
+    "Any usage pre-resolution route action.",
+    "Any route event without missing/unresolved gap field and expected_support alignment.",
+    "Any fallback without matched primitive_hint, progress, missing field, or non-duplicate args.",
+    "Any new resolution on non-under tickets or any label-aware correct-outcome loss.",
+    "Any change to candidates, config, retrieval policy, runtime top-k, seeds, temperature, or S0 hooks without a new freeze/preflight."
+  ],
+  "budget": {
+    "max_non_under_events_per_ticket_per_seed": 1,
+    "max_non_under_events_per_seed": 15,
+    "max_non_under_events_total_across_3_seeds": 45,
+    "max_cross_language_route_events": 0,
+    "max_new_resolutions_on_allowlist_tickets": 0,
+    "max_correct_losses_on_allowlist_tickets": 0
+  },
+  "allowlist_tuples": [],
+  "envelope_summary": {
+    "folds": 23,
+    "tickets": 466,
+    "shape_rows_evaluated": 3728,
+    "envelope_events": 28,
+    "envelope_events_under": 28,
+    "envelope_events_non_under": 0,
+    "envelope_events_under_by_phase": {
+      "fallback": 2,
+      "gap_fill": 10,
+      "pre_abstain": 14,
+      "pre_resolution": 2
+    },
+    "envelope_under_tickets": 16,
+    "historical_route_events_observed": 156,
+    "historical_route_events_retained_by_p0": 35,
+    "historical_route_events_dropped_by_p0": 121
+  },
+  "residual_risk": {
+    "synthetic_all_phase_sensitivity": {
+      "under_tickets": {
+        "fallback": 2,
+        "gap_fill": 16,
+        "pre_abstain": 13,
+        "pre_resolution": 10
+      },
+      "non_under_tickets": {
+        "fallback": 24,
+        "gap_fill": 37,
+        "pre_abstain": 28
+      },
+      "note": "Hypothetical phase flips beyond all observed control/trial row shapes; reported for risk transparency, not a runtime allowlist. Runtime audit permits zero non-under events."
+    },
+    "note": "Synthetic all-phase sensitivity is diagnostic risk transparency only. The runtime audit allowlist is empty, so any non-under event fails the run even if it matches a structurally trigger-matched ticket."
+  }
+}

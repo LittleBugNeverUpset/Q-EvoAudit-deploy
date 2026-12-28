@@ -23,6 +23,9 @@ from .experience import (
     apply_experience_tool_routes,
     find_experience_tool_route,
     render_experience_hints,
+    ticket_missing_fields,
+    tool_route_has_trigger_key,
+    tool_route_trigger_matches,
 )
 from .hypotheses import HypothesisPlan, pareto_front, score_hypothesis
 from .knowledge import KnowledgeBase, KnowledgeEvidence, build_ticket_query
@@ -1756,6 +1759,7 @@ def run_s0(
     usage_recall_threshold: float = DEFAULT_RECALL_THRESHOLD,
     max_usage_gaps: int = 2,
     experience_hints: Optional[Iterable[dict[str, Any]]] = None,
+    experience_route_policy: str = "legacy",
     forced_diagnostic_tool: Optional[str] = None,
     schema_profile: str = "legacy",
 ) -> S0Result:
@@ -1763,6 +1767,9 @@ def run_s0(
         raise ValueError(f"unsupported schema_profile: {schema_profile!r}")
     if usage_resolver not in {"legacy", "evidence_v2"}:
         raise ValueError(f"unsupported usage_resolver: {usage_resolver!r}")
+    if experience_route_policy not in {"legacy", "p0_guard_v1"}:
+        raise ValueError(
+            f"unsupported experience_route_policy: {experience_route_policy!r}")
     usage_recall_threshold = max(0.0, min(1.0, float(usage_recall_threshold)))
     max_usage_gaps = max(0, int(max_usage_gaps))
     hypothesis_k = max(1, min(int(hypothesis_k), 4))
@@ -1773,23 +1780,41 @@ def run_s0(
         elif forced_diagnostic_tool not in FORCED_DIAGNOSTIC_TOOLS:
             raise ValueError(
                 f"unsupported forced_diagnostic_tool: {forced_diagnostic_tool!r}")
-    experience_hints = list(experience_hints or [])
+    p0_route_policy = experience_route_policy == "p0_guard_v1"
+    retrieved_experience_hints = list(experience_hints or [])
     ticket_dict = (ticket if isinstance(ticket, dict)
                    else ticket.model_dump() if hasattr(ticket, "model_dump") else {})
+    experience_hints = retrieved_experience_hints
+    structurally_filtered_route_ids: list[str] = []
+    if p0_route_policy and experience_hints:
+        kept_hints = []
+        for item in experience_hints:
+            if (item.get("asset_type") == "tool_route"
+                    and not tool_route_trigger_matches(item, ticket_dict)):
+                structurally_filtered_route_ids.append(
+                    str(item.get("asset_id") or ""))
+                continue
+            kept_hints.append(item)
+        experience_hints = kept_hints
     rendered_experience = (render_experience_hints(
         experience_hints, ticket=ticket_dict)
                            if experience_hints else [])
     experience_audit = ({
-        "retrieved_count": len(experience_hints),
+        "retrieved_count": len(retrieved_experience_hints),
         "retrieved_asset_ids": [str(item.get("asset_id") or "")
-                                for item in experience_hints],
+                                for item in retrieved_experience_hints],
         "injected_count": len(rendered_experience),
         "injected_asset_ids": [str(item.get("id") or "")
                                for item in rendered_experience],
         "routes_applied": [],
         "delivery": (S0_EXPERIENCE_HINT_DELIVERY if rendered_experience
                      else "programmatic_only"),
-    } if experience_hints else {})
+    } if retrieved_experience_hints else {})
+    if p0_route_policy and experience_audit:
+        experience_audit["route_policy"] = experience_route_policy
+        experience_audit["structurally_filtered_route_ids"] = (
+            structurally_filtered_route_ids)
+        experience_audit["route_guard_blocks"] = []
     box = Toolbox(repo_root, max_calls=max_tool_calls,
                   knowledge_base=knowledge_base)
     repo_map = repository_map or RepoMap(repo_root)
@@ -1910,13 +1935,82 @@ def run_s0(
 
     pre_abstain_attempted = False
     pre_resolution_attempted = False
+    p0_route_events = 0
+
+    def _p0_hint_expected(hint: dict[str, Any], field_name: str) -> bool:
+        if not p0_route_policy:
+            return True
+        action = hint.get("action") or {}
+        return field_name in (action.get("expected_support") or [])
+
+    def _p0_route_budget_available() -> bool:
+        return not p0_route_policy or p0_route_events < 1
+
+    def _p0_route_outcome_guard_ok() -> bool:
+        if not p0_route_policy or not experience_audit.get("routes_applied"):
+            return True
+        reason: Optional[str] = None
+        primitive = fact.get("primitive")
+        if primitive in {None, "UNKNOWN"}:
+            reason = "primitive is missing or UNKNOWN after route evidence"
+        else:
+            for field_name in CRYPTO_FIELDS:
+                if field_name == "primitive":
+                    continue
+                if not _field_applicable(
+                        field_name, primitive, schema_profile=schema_profile):
+                    continue
+                if (_field_required(
+                        field_name, primitive, ticket,
+                        schema_profile=schema_profile)
+                        and fact.get(field_name) is None):
+                    reason = f"required field {field_name} is null after route"
+                    break
+        if reason is None:
+            applied_ids = {
+                str(item.get("asset_id") or "")
+                for item in experience_audit.get("routes_applied") or []
+            }
+            expected_fields: list[str] = []
+            for hint in experience_hints:
+                if str(hint.get("asset_id") or "") not in applied_ids:
+                    continue
+                action = hint.get("action") or {}
+                for field_name in action.get("expected_support") or []:
+                    name = str(field_name)
+                    if name not in expected_fields:
+                        expected_fields.append(name)
+            for field_name in expected_fields:
+                if field_name in CRYPTO_FIELDS:
+                    if fact.get(field_name) is None:
+                        reason = (
+                            f"route expected field {field_name} is null")
+                        break
+                    if not (field_evidence.get(field_name) or []):
+                        reason = (
+                            f"route expected field {field_name} lacks field_evidence")
+                        break
+                elif field_name == "usage":
+                    usage_value = str(fact.get("usage") or "").strip().lower()
+                    if usage_value in {"", "unknown", "manual_review"}:
+                        reason = "route expected usage is unresolved"
+                        break
+        if reason is None:
+            return True
+        blocks = experience_audit.setdefault("route_guard_blocks", [])
+        if reason not in blocks:
+            blocks.append(reason)
+        return False
 
     def _try_pre_abstain_route(round_number: int) -> bool:
         """Use one explicitly enabled tool route before accepting an early abstain."""
-        nonlocal pre_abstain_attempted
+        nonlocal pre_abstain_attempted, p0_route_events
         if (pre_abstain_attempted or not experience_hints or box.calls
-                or round_number >= max_rounds):
+                or round_number >= max_rounds
+                or not _p0_route_budget_available()):
             return False
+        p0_missing = (ticket_missing_fields(ticket_dict)
+                      if p0_route_policy else None)
         allowed_gap_fields = set(CRYPTO_FIELDS) | {"usage"}
         for hint in experience_hints:
             action = hint.get("action") or {}
@@ -1928,6 +2022,11 @@ def run_s0(
                          else when_gap)
             if gap_field not in allowed_gap_fields:
                 continue
+            if p0_route_policy:
+                if gap_field not in p0_missing:
+                    continue
+                if not _p0_hint_expected(hint, str(gap_field)):
+                    continue
             route_gap = EvidenceGap(
                 field=str(gap_field),
                 gap_type="pre_abstain_route",
@@ -1969,15 +2068,20 @@ def run_s0(
                 "phase": "pre_abstain",
                 "round": round_number,
             })
+            if p0_route_policy:
+                p0_route_events += 1
             return True
         return False
 
     def _try_pre_resolution_route(payload: dict[str, Any], round_number: int) -> bool:
         """Run an explicitly enabled route before accepting a null optional field."""
-        nonlocal pre_resolution_attempted
+        nonlocal pre_resolution_attempted, p0_route_events
         if (pre_resolution_attempted or not experience_hints or box.calls
-                or round_number >= max_rounds or payload.get("gaps")):
+                or round_number >= max_rounds or payload.get("gaps")
+                or not _p0_route_budget_available()):
             return False
+        p0_missing = (ticket_missing_fields(ticket_dict)
+                      if p0_route_policy else None)
         raw_fact = dict(payload.get("fact") or {})
         primitive = normalize_primitive(
             raw_fact.get("primitive"), schema_profile=schema_profile)
@@ -1993,6 +2097,15 @@ def run_s0(
                 field = str(raw_field or "")
                 if field not in allowed_pre_fields:
                     continue
+                if p0_route_policy:
+                    # Broad usage pre-resolution caused most of the v5
+                    # non-under perturbations; P0 disables it entirely.
+                    if field == "usage":
+                        continue
+                    if field not in p0_missing:
+                        continue
+                    if not _p0_hint_expected(hint, field):
+                        continue
                 if field == "usage":
                     usage_value = str(
                         raw_fact.get("usage") or "").strip().lower()
@@ -2058,6 +2171,8 @@ def run_s0(
                     "phase": "pre_resolution",
                     "round": round_number,
                 })
+                if p0_route_policy:
+                    p0_route_events += 1
                 return True
         return False
 
@@ -2145,7 +2260,15 @@ def run_s0(
                     usage_audit = usage_decision.to_audit()
                     fact["usage"] = usage_resolution.value or "Unknown"
                     if usage_decision.status == "resolved":
+                        if not _p0_route_outcome_guard_ok():
+                            return _result(
+                                "abstain",
+                                "route outcome guard blocked acceptance")
                         return _result("accepted", None)
+                    if not _p0_route_outcome_guard_ok():
+                        return _result(
+                            "abstain",
+                            "route outcome guard blocked acceptance")
                     return _result(
                         "accepted",
                         payload.get("abstain_reason")
@@ -2296,6 +2419,9 @@ def run_s0(
             return _result("abstain", "empty crypto fact and no gaps")
 
         if not gaps:
+            if not _p0_route_outcome_guard_ok():
+                return _result(
+                    "abstain", "route outcome guard blocked acceptance")
             return _result("accepted", None)
 
         feedback = [f"{g.field}: {g.why}" for g in gaps][:4]
@@ -2308,6 +2434,11 @@ def run_s0(
             _configure_gap(gap, ticket, gap_task_templates, from_file_required)
             route_hint = (find_experience_tool_route(experience_hints, gap.field)
                           if experience_hints else None)
+            if (route_hint is not None and p0_route_policy
+                    and (not _p0_route_budget_available()
+                         or not _p0_hint_expected(route_hint, gap.field)
+                         or gap.field not in ticket_missing_fields(ticket_dict))):
+                route_hint = None
             route_filled = False
             route_meta: Optional[dict[str, Any]] = None
             if route_hint and (not gap.tool or gap.tool not in ALLOWED_TOOLS):
@@ -2363,6 +2494,7 @@ def run_s0(
                 return True
 
             def _record_route(meta: Optional[dict[str, Any]], phase: str) -> None:
+                nonlocal p0_route_events
                 if not meta:
                     return
                 experience_audit["routes_applied"].append({
@@ -2370,6 +2502,8 @@ def run_s0(
                     "phase": phase,
                     "round": rounds,
                 })
+                if p0_route_policy:
+                    p0_route_events += 1
 
             if multi_hypothesis:
                 remaining_slots = max_tasks_per_round - executed
@@ -2463,15 +2597,30 @@ def run_s0(
 
             # A learned route supplements a valid model-selected tool instead
             # of replacing it. Attempt it once when a per-round slot remains.
+            fallback_allowed = True
+            if p0_route_policy:
+                fallback_allowed = bool(
+                    route_hint
+                    and _p0_route_budget_available()
+                    and not progressed
+                    and gap.field in ticket_missing_fields(ticket_dict)
+                    and _p0_hint_expected(route_hint, gap.field)
+                    and tool_route_has_trigger_key(route_hint, "primitive_hint")
+                )
             if (route_hint and not route_filled
-                    and executed < max_tasks_per_round):
+                    and executed < max_tasks_per_round and fallback_allowed):
                 route_gap = EvidenceGap(
                     field=gap.field, gap_type=gap.gap_type, why=gap.why,
                     tool=None, args={},
                 )
                 applied = apply_experience_tool_routes(
                     [route_gap], [route_hint], ticket_dict, only_missing=True)
-                if applied and route_gap.tool in ALLOWED_TOOLS:
+                duplicate_route = (
+                    p0_route_policy and applied
+                    and route_gap.tool == gap.tool
+                    and route_gap.args == gap.args
+                )
+                if applied and route_gap.tool in ALLOWED_TOOLS and not duplicate_route:
                     before_calls = len(box.calls)
                     executed += 1
                     route_progress = _execute(route_gap)
@@ -2538,6 +2687,9 @@ def run_s0(
             if (usage_resolver == "evidence_v2"
                     and not any(g.field in CRYPTO_FIELDS for g in gaps)
                     and any(fact.get(f) is not None for f in CRYPTO_FIELDS)):
+                if not _p0_route_outcome_guard_ok():
+                    return _result(
+                        "abstain", "route outcome guard blocked acceptance")
                 return _result("accepted", "usage evidence could not be extended")
             return _result("abstain", "no new evidence could be collected")
 
@@ -2563,6 +2715,9 @@ def run_s0(
                 and not plan_required_gaps(
                     fact, ticket, schema_profile=schema_profile)
             )
+            if (crypto_complete and p0_route_policy
+                    and not _p0_route_outcome_guard_ok()):
+                crypto_complete = False
             if usage_decision.status == "resolved" and crypto_complete:
                 gaps.clear()
                 return _result("accepted", None)
@@ -2571,6 +2726,8 @@ def run_s0(
             and not plan_required_gaps(
                 fact, ticket, schema_profile=schema_profile)
             and any(fact.get(f) is not None for f in CRYPTO_FIELDS)):
+        if not _p0_route_outcome_guard_ok():
+            return _result("abstain", "route outcome guard blocked acceptance")
         return _result("accepted", "round budget exhausted with unresolved usage")
     return _result("abstain", "round budget exhausted")
 

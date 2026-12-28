@@ -89,8 +89,13 @@ def main(argv: list[str] | None = None) -> int:
                     action=argparse.BooleanOptionalAction, default=False,
                     help="explicitly allow candidate-status assets during a trial run")
     ap.add_argument("--experience-retrieval-mode",
-                    choices=["strict", "two_stage"], default=None,
-                    help="asset recall mode: strict exact triggers or two-stage broad recall")
+                    choices=["strict", "two_stage", "two_stage_exact_language"],
+                    default=None,
+                    help="asset recall mode: strict exact triggers, broad two-stage, "
+                         "or two-stage with exact language for all asset types")
+    ap.add_argument("--experience-route-policy",
+                    choices=["legacy", "p0_guard_v1"], default=None,
+                    help="runtime tool_route policy: legacy hooks or P0 guarded hooks")
     ap.add_argument("--forced-diagnostic-tool",
                     choices=["none", "trace_symbol_def", "inspect_code_window"],
                     default="none",
@@ -192,9 +197,18 @@ def main(argv: list[str] | None = None) -> int:
         if args.experience_retrieval_mode is not None
         else str(s5_cfg.get("experience_retrieval") or "strict")
     )
-    if experience_retrieval_mode not in {"strict", "two_stage"}:
+    if experience_retrieval_mode not in {
+            "strict", "two_stage", "two_stage_exact_language"}:
         raise SystemExit(
             f"invalid experience_retrieval_mode: {experience_retrieval_mode!r}")
+    experience_route_policy = (
+        args.experience_route_policy
+        if args.experience_route_policy is not None
+        else str(s5_cfg.get("experience_route_policy") or "legacy")
+    )
+    if experience_route_policy not in {"legacy", "p0_guard_v1"}:
+        raise SystemExit(
+            f"invalid experience_route_policy: {experience_route_policy!r}")
     forced_diagnostic_tool = (None if args.forced_diagnostic_tool == "none"
                               else args.forced_diagnostic_tool)
     kb = None
@@ -325,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
                     usage_recall_threshold=usage_recall_threshold,
                     max_usage_gaps=max_usage_gaps,
                     experience_hints=experience_hints,
+                    experience_route_policy=experience_route_policy,
                     forced_diagnostic_tool=forced_diagnostic_tool,
                     schema_profile=schema_profile,
                 )
@@ -427,6 +442,7 @@ def main(argv: list[str] | None = None) -> int:
                "experience_assets_count": len(experience_assets),
                "experience_top_k": args.experience_top_k,
                "experience_retrieval_mode": experience_retrieval_mode,
+               "experience_route_policy": experience_route_policy,
                "experience_include_candidates": args.experience_include_candidates,
                "experience_asset_statuses": list(experience_statuses),
                "experience_counts": {str(k): v for k, v in sorted(experience_counts.items())},

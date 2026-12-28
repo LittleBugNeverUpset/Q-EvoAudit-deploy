@@ -1451,3 +1451,357 @@ def test_s0_evidence_v2_reresolves_after_last_round_tool_evidence(tmp_path):
     assert result.usage_resolution.method == "evidence_v2_direct"
     assert result.rounds == 2
     assert result.tool_calls == 2
+
+
+def _p0_route(**overrides):
+    from m2agent.experience import make_asset
+    kwargs = dict(
+        asset_type="tool_route",
+        title="P0 guarded route",
+        when={"language": "python", "call_family": "jwt.encode"},
+        action={
+            "tool": "inspect_code_window",
+            "when_gap": "primitive",
+            "expected_support": ["primitive"],
+            "allow_pre_abstain": True,
+            "args_template": {
+                "file": "{ticket.file}", "line": "{ticket.line}", "radius": 20,
+            },
+        },
+        status="kept",
+    )
+    kwargs.update(overrides)
+    return make_asset(**kwargs)
+
+
+def _p0_ticket(**overrides):
+    ticket = {
+        "ticket_id": "T-2026-999990",
+        "repo_id": "demo",
+        "file": "src/call.py",
+        "line": 2,
+        "language": "python",
+        "difficulty": "L4_Hard_Negative",
+        "l4_subtype": "TEST_CODE",
+        "candidate": {
+            "primitive": "UNKNOWN", "call": "jwt.encode",
+            "unresolved_slots": ["algorithm"], "literal_params": {},
+        },
+    }
+    ticket.update(overrides)
+    return ticket
+
+
+def test_p0_filters_structurally_mismatched_route_from_checklist(tmp_path):
+    repo = tmp_path
+    (repo / "src").mkdir()
+    (repo / "src" / "call.py").write_text(
+        "def use():\n    return jwt.encode(claims, key)\n", encoding="utf-8")
+    ticket = _p0_ticket()
+    from m2agent.experience import retrieve_assets, ticket_features
+    route = _p0_route(when={
+        "language": "python", "call_family": "jwt.encode", "l4": False,
+    })
+    hints = retrieve_assets(
+        [route], ticket_features(ticket), top_k=1, statuses=("kept",),
+        retrieval_mode="two_stage")
+    assert hints and "l4" in hints[0]["mismatched_keys"]
+    abstain = json.dumps({"resolution": "Abstain", "abstain_reason": "missing"})
+    result = run_s0(
+        ticket, repo, DummyModel([abstain]),
+        max_rounds=3, max_tool_calls=2,
+        usage_resolver="evidence_v2", experience_hints=hints,
+        experience_route_policy="p0_guard_v1",
+    )
+    assert result.status == "abstain"
+    assert result.tool_calls == 0
+    assert result.experience_audit["retrieved_count"] == 1
+    assert result.experience_audit["injected_count"] == 0
+    assert result.experience_audit["structurally_filtered_route_ids"] == [
+        route["asset_id"]]
+    assert result.experience_audit["routes_applied"] == []
+    assert result.experience_audit["route_policy"] == "p0_guard_v1"
+
+
+def test_p0_disables_usage_pre_resolution(tmp_path):
+    repo = tmp_path
+    (repo / "src").mkdir()
+    (repo / "src" / "A.java").write_text(
+        "class A {\n"
+        "  void f() {\n"
+        "    KeyPairGenerator k = KeyPairGenerator.getInstance(\"ML-KEM\");\n"
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    ticket = {
+        "ticket_id": "T-2026-999989",
+        "repo_id": "demo",
+        "file": "src/A.java",
+        "line": 3,
+        "language": "java",
+        "difficulty": "L1_Direct",
+        "candidate": {
+            "primitive": "ML-KEM", "call": "getInstance",
+            "unresolved_slots": ["usage_role"], "literal_params": {},
+        },
+    }
+    from m2agent.experience import retrieve_assets, ticket_features
+    route = _p0_route(
+        when={"language": "java", "call_family": "getinstance",
+              "primitive_hint": "ml-kem"},
+        action={
+            "tool": "find_calls", "when_gap": "usage",
+            "expected_support": ["usage"],
+            "allow_pre_resolution": True,
+            "args_template": {"symbol": "{ticket.call}", "max_hits": 10},
+        },
+        status="candidate",
+    )
+    hints = retrieve_assets(
+        [route], ticket_features(ticket), top_k=1, statuses=("candidate",))
+    assert hints
+    response = json.dumps({
+        "fact": {"primitive": "ML-KEM", "mode": "ML-KEM-768",
+                 "curve": None, "key_size": None},
+        "usage_candidates": [],
+        "field_evidence": {"primitive": ["ev_0"], "mode": ["ev_0"]},
+        "gaps": [],
+    })
+    result = run_s0(
+        ticket, repo, DummyModel([response, response]),
+        max_rounds=3, max_tool_calls=2,
+        usage_resolver="evidence_v2", experience_hints=hints,
+        experience_route_policy="p0_guard_v1",
+    )
+    assert not any(
+        route.get("phase") == "pre_resolution"
+        for route in result.experience_audit.get("routes_applied") or []
+    )
+
+
+def test_p0_pre_abstain_requires_missing_field_and_expected_support(tmp_path):
+    repo = tmp_path
+    (repo / "src").mkdir()
+    (repo / "src" / "A.java").write_text(
+        "class A { void f() { /* key */ } }\n", encoding="utf-8")
+    ticket = _p0_ticket(
+        language="java", file="src/A.java", line=1,
+        difficulty="L1_Direct", l4_subtype=None,
+        candidate={
+            "primitive": "AES", "call": "Cipher.getInstance",
+            "unresolved_slots": ["usage"], "literal_params": {},
+        },
+    )
+    abstain = json.dumps({"resolution": "Abstain", "abstain_reason": "unknown usage"})
+    for route in (
+        _p0_route(
+            when={"language": "java"},
+            action={
+                "tool": "inspect_code_window", "when_gap": "primitive",
+                "expected_support": ["primitive"],
+                "allow_pre_abstain": True,
+                "args_template": {
+                    "file": "{ticket.file}", "line": "{ticket.line}",
+                    "radius": 20,
+                },
+            },
+        ),
+        _p0_route(
+            when={"language": "java"},
+            action={
+                "tool": "inspect_code_window", "when_gap": "usage",
+                "expected_support": ["primitive"],
+                "allow_pre_abstain": True,
+                "args_template": {
+                    "file": "{ticket.file}", "line": "{ticket.line}",
+                    "radius": 20,
+                },
+            },
+        ),
+    ):
+        result = run_s0(
+            ticket, repo, DummyModel([abstain]),
+            max_rounds=3, max_tool_calls=2,
+            usage_resolver="evidence_v2", experience_hints=[route],
+            experience_route_policy="p0_guard_v1",
+        )
+        assert result.experience_audit["routes_applied"] == []
+        assert not any(
+            route.get("phase") == "pre_abstain"
+            for route in result.experience_audit.get("routes_applied") or []
+        )
+
+
+def test_p0_fallback_requires_primitive_hint_anchor(tmp_path):
+    repo = tmp_path
+    (repo / "src").mkdir()
+    (repo / "src" / "A.java").write_text(
+        "class A {\n"
+        '  void f() throws Exception {\n'
+        '    Cipher.getInstance("AES/GCM/NoPadding");\n'
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    ticket = {
+        "ticket_id": "T-2026-999988",
+        "repo_id": "demo",
+        "file": "src/A.java",
+        "line": 3,
+        "language": "java",
+        "difficulty": "L1_Direct",
+        "candidate": {
+            "primitive": "AES", "call": "Cipher.getInstance",
+            "unresolved_slots": ["key_size"], "literal_params": {},
+        },
+    }
+    first = json.dumps({
+        "fact": {"primitive": "AES", "mode": "GCM", "key_size": None,
+                 "usage": "Data_At_Rest_Encryption"},
+        "usage_candidates": [{"usage": "Data_At_Rest_Encryption",
+                              "evidence_ids": ["ev_0"], "confidence": 0.9}],
+        "field_evidence": {"primitive": ["ev_0"], "mode": ["ev_0"]},
+        "gaps": [{"field": "key_size", "gap_type": "missing_value",
+                  "why": "not in window", "tool": "inspect_code_window",
+                  "args": {"file": "missing.java", "line": 1, "radius": 5}}],
+    })
+    from m2agent.experience import retrieve_assets, ticket_features
+    route = _p0_route(
+        when={"language": "java", "call_family": "cipher.getinstance",
+              "primitive_hint": "aes"},
+        action={
+            "tool": "inspect_code_window", "when_gap": "key_size",
+            "expected_support": ["key_size"],
+            "allow_pre_abstain": False, "allow_pre_resolution": False,
+            "args_template": {
+                "file": "{ticket.file}", "line": "{ticket.line}",
+                "radius": 20,
+            },
+        },
+    )
+    hints = retrieve_assets(
+        [route], ticket_features(ticket), top_k=1, statuses=("kept",))
+    assert hints and "primitive_hint" in hints[0]["matched_keys"]
+    result = run_s0(
+        ticket, repo, DummyModel([first]),
+        max_rounds=1, max_tool_calls=4, max_tasks_per_round=2,
+        usage_resolver="evidence_v2", experience_hints=hints,
+        experience_route_policy="p0_guard_v1",
+    )
+    assert any(
+        item.get("phase") == "fallback"
+        and item.get("gap_field") == "key_size"
+        for item in result.experience_audit.get("routes_applied") or []
+    )
+
+    route_no_anchor = _p0_route(
+        when={"language": "java", "call_family": "cipher.getinstance"},
+        action=dict(route["action"]),
+        status="candidate",
+    )
+    hints_no_anchor = retrieve_assets(
+        [route_no_anchor], ticket_features(ticket), top_k=1,
+        statuses=("candidate",))
+    assert hints_no_anchor
+    result_no_anchor = run_s0(
+        ticket, repo, DummyModel([first]),
+        max_rounds=1, max_tool_calls=4, max_tasks_per_round=2,
+        usage_resolver="evidence_v2", experience_hints=hints_no_anchor,
+        experience_route_policy="p0_guard_v1",
+    )
+    assert not any(
+        item.get("phase") == "fallback"
+        for item in result_no_anchor.experience_audit.get("routes_applied") or []
+    )
+
+
+def test_p0_post_route_outcome_guard_blocks_null_expected_field(tmp_path):
+    repo = tmp_path
+    (repo / "src").mkdir()
+    (repo / "src" / "call.py").write_text(
+        "def use():\n    return jwt.encode(claims, key)\n", encoding="utf-8")
+    ticket = _p0_ticket()
+    route = _p0_route(action={
+        "tool": "inspect_code_window", "when_gap": "primitive",
+        "expected_support": ["primitive", "mode"],
+        "allow_pre_abstain": True,
+        "args_template": {
+            "file": "{ticket.file}", "line": "{ticket.line}", "radius": 20,
+        },
+    })
+    abstain = json.dumps({"resolution": "Abstain", "abstain_reason": "missing"})
+    incomplete = json.dumps({
+        "fact": {"primitive": "ML-DSA", "mode": None, "curve": None,
+                 "key_size": None, "usage": "Test_Vector"},
+        "field_evidence": {"primitive": ["ev_2"]},
+        "usage_candidates": [{"usage": "Test_Vector",
+                              "evidence_ids": ["ev_2"], "confidence": 1.0}],
+        "gaps": [{"field": "mode", "gap_type": "missing_value",
+                  "why": "mode missing", "tool": "grep_repo",
+                  "args": {"pattern": "jwt.encode", "max_hits": 5}}],
+        "confidence": 0.9,
+    })
+    blocked = run_s0(
+        ticket, repo, DummyModel([abstain, incomplete]),
+        max_rounds=2, max_tool_calls=2,
+        usage_resolver="evidence_v2", experience_hints=[route],
+        experience_route_policy="p0_guard_v1",
+        schema_profile="expansion-v1",
+    )
+    assert blocked.status == "abstain"
+    assert "route outcome guard blocked acceptance" in (blocked.reason or "")
+    assert blocked.experience_audit["routes_applied"]
+    assert any(
+        "mode" in reason
+        for reason in blocked.experience_audit.get("route_guard_blocks") or []
+    )
+
+    complete = json.dumps({
+        "fact": {"primitive": "HMAC", "mode": "HMAC-SHA256", "curve": None,
+                 "key_size": None, "usage": "Test_Vector"},
+        "field_evidence": {
+            "primitive": ["ev_2"], "mode": ["ev_2"],
+        },
+        "usage_candidates": [{"usage": "Test_Vector",
+                              "evidence_ids": ["ev_2"], "confidence": 1.0}],
+        "gaps": [], "confidence": 0.9,
+    })
+    ok = run_s0(
+        ticket, repo, DummyModel([abstain, complete]),
+        max_rounds=3, max_tool_calls=2,
+        usage_resolver="evidence_v2", experience_hints=[route],
+        experience_route_policy="p0_guard_v1",
+        schema_profile="expansion-v1",
+    )
+    assert ok.status == "accepted"
+    assert ok.experience_audit["routes_applied"]
+    assert not ok.experience_audit.get("route_guard_blocks")
+
+
+def test_p0_no_asset_prompt_messages_match_legacy(tmp_path):
+    repo = _repo(tmp_path)
+    ticket = _ticket()
+    abstain = json.dumps({"resolution": "Abstain", "abstain_reason": "no evidence"})
+
+    class RecordingModel(DummyModel):
+        def __init__(self, responses):
+            super().__init__(responses)
+            self.calls = []
+
+        def generate(self, messages):
+            self.calls.append(messages)
+            return super().generate(messages)
+
+    legacy_model = RecordingModel([abstain])
+    p0_model = RecordingModel([abstain])
+    run_s0(
+        ticket, repo, legacy_model, max_rounds=1, max_tool_calls=0,
+        usage_resolver="evidence_v2", schema_profile="expansion-v1",
+    )
+    run_s0(
+        ticket, repo, p0_model, max_rounds=1, max_tool_calls=0,
+        usage_resolver="evidence_v2", schema_profile="expansion-v1",
+        experience_route_policy="p0_guard_v1",
+    )
+    assert legacy_model.calls == p0_model.calls
