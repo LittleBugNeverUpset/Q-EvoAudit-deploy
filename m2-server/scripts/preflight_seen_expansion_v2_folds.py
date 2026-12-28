@@ -906,13 +906,12 @@ def _render_md(report: dict[str, Any]) -> str:
     gate = report["gate_pass_summary"]
     folds = report["folds"]
     lines = [
-        "# Seen Expansion 466 — 23-fold Zero-GPU Preflight",
+        f"# {report.get('title', 'Seen Expansion 466 — 23-fold Zero-GPU Preflight')}",
         "",
         f"Version: `{report['version']}`",
         "",
-        "Scope: 23 repo-level LORO folds over the frozen seen-expansion v2 "
-        "pool (466 tickets / 23 repos), using the frozen 466 A0 baseline "
-        "(`w5-pqc-name-fix-v1`). Retrieval policy: "
+        f"Scope: {report['scope'].get('scope_description', '23 repo-level LORO folds over the frozen seen-expansion v2 pool (466 tickets / 23 repos), using the frozen 466 A0 baseline (`w5-pqc-name-fix-v1`)')}. "
+        "Retrieval policy: "
         f"`{report['scope'].get('retrieval_policy')}`. No model/GPU call; "
         "no asset promotion; W4-heldout 152, unseen-dev 154, and test_v1 "
         "untouched.",
@@ -1029,6 +1028,15 @@ def main(argv: list[str] | None = None) -> int:
                     action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--reuse", action="store_true",
                     help="reuse existing candidates.jsonl without re-proposing")
+    ap.add_argument("--report-version",
+                    default="seen-expansion-466-v2-folds-preflight-v5")
+    ap.add_argument("--folds-version",
+                    default="seen-expansion-loro-fold-v2")
+    ap.add_argument("--baseline",
+                    default=("deploy/results/m4_w5_rsi_27b_a0_seen_expansion466_"
+                             "pqc_name_v1/rep1/results.jsonl"))
+    ap.add_argument("--title", default=None)
+    ap.add_argument("--scope-description", default=None)
     args = ap.parse_args(argv)
 
     labels = {
@@ -1291,15 +1299,18 @@ def main(argv: list[str] | None = None) -> int:
     pooled_gate["candidate_schema_errors"] = schema_errors_total
 
     report = {
-        "version": "seen-expansion-466-v2-folds-preflight-v5",
+        "version": args.report_version,
+        "title": args.title or "Seen Expansion 466 — 23-fold Zero-GPU Preflight",
         "scope": {
-            "folds_version": "seen-expansion-loro-fold-v2",
+            "folds_version": args.folds_version,
             "folds_dir": str(args.folds_dir),
             "labels": str(args.labels),
             "candidates_root": str(args.candidates_root),
-            "baseline": (
-                "deploy/results/m4_w5_rsi_27b_a0_seen_expansion466_"
-                "pqc_name_v1/rep1/results.jsonl"),
+            "baseline": args.baseline,
+            "scope_description": args.scope_description or (
+                "23 repo-level LORO folds over the frozen seen-expansion v2 "
+                "pool (466 tickets / 23 repos), using the frozen 466 A0 "
+                "baseline (`w5-pqc-name-fix-v1`)"),
             "proposer": {
                 "mode": "deterministic",
                 "version": "deterministic_v4",

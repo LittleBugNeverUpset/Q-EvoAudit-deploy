@@ -1,0 +1,76 @@
+{
+  "version": "seen-expansion-loro-fold-v3",
+  "fold_id": "fold_11_exp_pyca_bcrypt",
+  "heldout_repo": "exp_pyca_bcrypt",
+  "heldout_tickets": 6,
+  "train_tickets": 560,
+  "train_repos": [
+    "exp_apache_commons_codec",
+    "exp_apache_commons_crypto",
+    "exp_apache_shiro",
+    "exp_argon2_cffi",
+    "exp_aws_encryption_sdk_java",
+    "exp_aws_encryption_sdk_python",
+    "exp_bc_java",
+    "exp_django",
+    "exp_keycloak",
+    "exp_netty",
+    "exp_pyca_cryptography",
+    "exp_tink_java",
+    "exp_tink_py",
+    "seed_pyjwt",
+    "seed_python_ecdsa",
+    "seed_python_rsa",
+    "unseen_javacard_fido2",
+    "unseen_jeap_crypto",
+    "unseen_jwskate",
+    "unseen_kafka_e2ee",
+    "unseen_python_jose",
+    "unseen_spring_ruoyi"
+  ],
+  "train_failure_cards": 135,
+  "failure_counts": {
+    "crypto_error:key_size": 13,
+    "crypto_error:mode_or_curve": 31,
+    "crypto_error:primitive": 9,
+    "over_resolution": 31,
+    "under_resolution:curve": 4,
+    "under_resolution:key_size": 4,
+    "under_resolution:mode": 14,
+    "under_resolution:primitive": 5,
+    "under_resolution:unspecified": 22,
+    "under_resolution:usage": 36,
+    "usage_error:usage": 3
+  },
+  "files": {
+    "train": {
+      "path": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_pqc_name_v3/fold_11_exp_pyca_bcrypt/train.jsonl",
+      "sha256": "aa39be2d35d707ef959117437e14a4f4c0c0260eb657cf8a8378098b71f13b0a"
+    },
+    "eval_repo": {
+      "path": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_pqc_name_v3/fold_11_exp_pyca_bcrypt/eval_repo.jsonl",
+      "sha256": "058cd25b88014a69ccbc0fd816293f87fd0416c75ddc7afb1eb19909c824ee58"
+    },
+    "train_failure_cards": {
+      "path": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_pqc_name_v3/fold_11_exp_pyca_bcrypt/train_failure_cards.jsonl",
+      "sha256": "ae343a7cf51f14c1a35dafba1fd272e241792bbfc8c90778cb19edc6c810f3d2"
+    },
+    "baseline_A0_rep1": {
+      "path": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_pqc_name_v3/fold_11_exp_pyca_bcrypt/baseline_A0_rep1.jsonl",
+      "sha256": "6913936a5fac960680e406c8d7eba8c2ace9e747d35b5b4cfba8f992995ec48b"
+    },
+    "baseline_A0_rep2": {
+      "path": "deploy/m2-server/data/rsi_batches/loro_seen_expansion_pqc_name_v3/fold_11_exp_pyca_bcrypt/baseline_A0_rep2.jsonl",
+      "sha256": "6913936a5fac960680e406c8d7eba8c2ace9e747d35b5b4cfba8f992995ec48b"
+    }
+  },
+  "protocol": {
+    "schema_profile": "expansion-v1",
+    "training_baseline": "A0 (no experience assets)",
+    "training_source": "A0 failure cards on the other 22 seen repos only",
+    "heldout_repo_excluded_from_training": true,
+    "unseen_eval_included": false,
+    "w4_heldout_included": false,
+    "test_v1_included": false
+  }
+}

@@ -340,6 +340,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--results-root", default=str(DEFAULT_RESULTS))
     ap.add_argument("--out-json", default=str(DEFAULT_OUT_JSON))
     ap.add_argument("--out-md", default=str(DEFAULT_OUT_MD))
+    ap.add_argument("--expected-folds", type=int, default=23)
+    ap.add_argument("--expected-candidates", type=int, default=630)
+    ap.add_argument("--expected-unique-assets", type=int, default=31)
+    ap.add_argument("--report-version", default="w5-seen-expansion-v2-p0-preflight-v1")
+    ap.add_argument("--labels-split", default="seen_expansion_pool_v2")
+    ap.add_argument("--title", default="Seen expansion v2 23-fold P0 guard preflight")
     args = ap.parse_args(argv)
 
     folds_dir = Path(args.folds_dir)
@@ -577,8 +583,10 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     gates = {
-        "completed_all_folds": len(fold_dirs) == 23,
-        "candidate_library_complete": total_candidates == 630 and len(unique_assets) == 31,
+        "completed_all_folds": len(fold_dirs) == args.expected_folds,
+        "candidate_library_complete": (
+            total_candidates == args.expected_candidates
+            and len(unique_assets) == args.expected_unique_assets),
         "all_candidates_gate_pass": not gate_failures,
         "all_assets_privacy_policy_clean": not gate_failures,
         "cross_language_retrieval_zero": not cross_language_retrieved,
@@ -598,7 +606,7 @@ def main(argv: list[str] | None = None) -> int:
     passed = all(gates.values())
 
     result = {
-        "version": "w5-seen-expansion-v2-p0-preflight-v1",
+        "version": args.report_version,
         "created": "2026-12-28",
         "policy": {
             "retrieval_mode": RETRIEVAL_MODE,
@@ -618,7 +626,7 @@ def main(argv: list[str] | None = None) -> int:
             "labels": str(args.labels),
             "candidates_root": str(candidates_root),
             "observed_results_root": str(results_root),
-            "labels_split": "seen_expansion_pool_v2",
+            "labels_split": args.labels_split,
             "heldout_touched": False,
             "unseen_dev_touched": False,
             "test_v1_touched": False,
@@ -689,7 +697,7 @@ def main(argv: list[str] | None = None) -> int:
                         encoding="utf-8")
 
     lines = [
-        "# Seen expansion v2 23-fold P0 guard preflight",
+        f"# {args.title}",
         "",
         f"- Policy: retrieval=`{RETRIEVAL_MODE}`, route=`{ROUTE_POLICY}`",
         f"- Passed all gates: **{passed}**",
