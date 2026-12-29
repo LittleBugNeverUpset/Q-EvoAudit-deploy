@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_12_exp_pyca_cryptography",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "5fa3cf795d6f987ca7357898168e4ce03f663f136a738a314c8b00d180db369a",
+  "candidate_count": 28,
+  "completed_at": "2026-12-28T19:33:11.555360+00:00"
+}

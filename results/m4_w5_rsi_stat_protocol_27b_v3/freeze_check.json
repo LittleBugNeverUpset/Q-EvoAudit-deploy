@@ -1,0 +1,19 @@
+{
+  "version": "w5-rsi-p0-guard-freeze-check-v3",
+  "manifest": "data/experience/loro_seen_expansion_pqc_name_v3_p0_guard_v1/freeze_manifest.json",
+  "manifest_sha256": "63f6d197ab77deb267ffc3f100e8e2ce23c7ac93e9a0338305952649d7b04bec",
+  "server_root": "/home/littlebug/Workspace/Projects/Q-EvoAudit-deploy/m2-server",
+  "workspace_root": "/home/littlebug/Workspace/Projects",
+  "checked_files": 227,
+  "candidate_folds": 23,
+  "candidate_rows": 644,
+  "unique_assets": 36,
+  "candidate_by_type": {
+    "evidence_hint": 276,
+    "tool_route": 368
+  },
+  "candidate_files_identical_to_source": 23,
+  "prompt_identity_ok": true,
+  "passed": true,
+  "errors": []
+}

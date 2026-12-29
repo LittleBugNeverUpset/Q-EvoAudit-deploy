@@ -1,0 +1,14 @@
+{
+  "version": "w5-stat-protocol-fold-complete-v1",
+  "fold_id": "fold_10_exp_netty",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "reps": 3,
+  "temperature": 0.3,
+  "candidates_sha256": "f8d2edf26f90f156bb71eb512d09aa5ad88da839b7f028948a253dbf199a6d35",
+  "candidate_count": 28,
+  "completed_at": "2026-12-28T19:04:24.575265+00:00"
+}

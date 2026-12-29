@@ -1,0 +1,98 @@
+{
+  "version": "w5-stat-protocol-proposer-preflight-v1",
+  "folds": [
+    {
+      "fold_id": "fold_01_exp_apache_commons_codec",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_02_exp_apache_commons_crypto",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_03_exp_apache_shiro",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_04_exp_argon2_cffi",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_05_exp_aws_encryption_sdk_java",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_06_exp_aws_encryption_sdk_python",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_07_exp_bc_java",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_08_exp_django",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_09_exp_keycloak",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_10_exp_netty",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_11_exp_pyca_bcrypt",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_12_exp_pyca_cryptography",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_13_exp_tink_java",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_14_exp_tink_py",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_15_seed_pyjwt",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_16_seed_python_ecdsa",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_17_seed_python_rsa",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_18_unseen_javacard_fido2",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_19_unseen_jeap_crypto",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_20_unseen_jwskate",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_21_unseen_kafka_e2ee",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_22_unseen_python_jose",
+      "candidates": 28
+    },
+    {
+      "fold_id": "fold_23_unseen_spring_ruoyi",
+      "candidates": 28
+    }
+  ],
+  "total_candidates": 644
+}
